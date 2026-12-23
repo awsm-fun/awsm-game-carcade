@@ -36,6 +36,7 @@ void headless_click(bridge_header *bridge, float ndc_x, float ndc_y);       // l
 void headless_hover(bridge_header *bridge, float ndc_x, float ndc_y);       // the pointer, no event
 // A right-button mouse drag by (dx, dy) CSS pixels.
 void headless_right_drag(bridge_header *bridge, float dx_px, float dy_px);
+void headless_wheel(bridge_header *bridge, float dy_px); // the mouse wheel, positive: down
 // A finger swiping (dx, dy) CSS pixels at a steady speed over `duration_ms`.
 void headless_swipe(bridge_header *bridge, float dx_px, float dy_px, uint32_t duration_ms);
 // The end of a page frame: a FRAME_MARK at `time_us` on the frame clock.

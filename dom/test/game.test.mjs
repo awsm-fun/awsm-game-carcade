@@ -2,7 +2,7 @@
 // and the order in the table.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clockText, standings } from '../hud.js';
+import { bestText, clockText, standings } from '../hud.js';
 import { CAR, CUE, EVENT, HUD, MENU, PHASE, SCREEN } from '../layout.js';
 import { Lessons } from '../lessons.js';
 import { addScore, readScores } from '../scores.js';
@@ -26,6 +26,12 @@ test('a broken high score list is an empty one, and a broken line is left out', 
   assert.deepEqual(readScores(storage({ scores: '7' })), []);
   const mixed = JSON.stringify([null, { name: '<b>', score: 9 }, { name: 'OK1', score: 'x' }, { name: 'OK2', score: 5 }]);
   assert.deepEqual(readScores(storage({ scores: mixed })).map((e) => e.name), ['OK2']);
+});
+
+test('helping with a wreck is not called a wreck', () => {
+  assert.equal(bestText(100, 1), 'One wreck worth 100');
+  assert.equal(bestText(400, 3), '3 wrecks in a row, +400');
+  assert.equal(bestText(40, 0), 'Helped with a wreck, +40');
 });
 
 test('settings are remembered, told to the game, and survive nonsense', () => {

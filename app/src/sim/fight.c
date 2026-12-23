@@ -615,6 +615,9 @@ void fight_rams(sim_match *m, const b3Vec3 before[SIM_CARS], const sim_events *h
         }
         int a = hit->car, b = hit->other - SIM_TAG_CAR;
         if (b >= 0 && b < SIM_CARS) {
+            if (m->cars[a].wrecked > 0 || m->cars[b].wrecked > 0) {
+                continue; // a burnt-out hull is only in the way
+            }
             float closing = b3Distance(before[a], before[b]);
             // Any shove counts, if it ends in the sea.
             m->cars[a].last_by = (int8_t)b;

@@ -111,7 +111,7 @@ static const arena_piece BOARDWALK_PIECES[] = {
     {ARENA_BOX, ARENA_SURFACE_METAL, {12.7f, 0.0f, 95.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 0.4f, 9.0f}},
     {ARENA_BOX, ARENA_SURFACE_METAL, {0.0f, 0.0f, 103.7f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.25f, 0.4f, 13.0f}},
     // gangway
-    {ARENA_BOX, ARENA_SURFACE_METAL, {14.5013f, -0.409973f, 68.247f}, {0.00799138f, -0.196919f, 0.00160514f, 0.980386f}, {2.1f, 0.2f, 11.6554f}},
+    {ARENA_BOX, ARENA_SURFACE_METAL, {10.0f, -0.409969f, 68.2465f}, {0.00883617f, 0.0f, 0.0f, 0.999961f}, {2.3f, 0.2f, 10.7517f}},
     // kicker
     {ARENA_WEDGE, ARENA_SURFACE_WOOD, {-30.0f, 0.6f, -30.0f}, {0.0f, 1.0f, 0.0f, 6.12323e-17f}, {3.0f, 0.6f, 2.5f}},
     {ARENA_WEDGE, ARENA_SURFACE_WOOD, {33.0f, 0.65f, 26.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {3.0f, 0.65f, 2.5f}},

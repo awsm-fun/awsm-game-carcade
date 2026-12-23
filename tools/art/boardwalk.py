@@ -116,7 +116,8 @@ def build():
     a.wall((-12.7, 78), (-12.7, 104), -0.4, 0.8, 0.5, METAL, "barge_rail")
     a.wall((12.7, 86), (12.7, 104), -0.4, 0.8, 0.5, METAL, "barge_rail")
     a.wall((-13, 103.7), (13, 103.7), -0.4, 0.8, 0.5, METAL, "barge_rail")
-    a.slab((19, -0.02, PIER_Z1 - 0.5), (10, -0.4, 79), 4.2, 0.4, METAL, "gangway")
+    # On a line of the bots' map (nav.c looks every 4 m), or they never find it.
+    a.slab((10, -0.02, PIER_Z1 - 0.5), (10, -0.4, 79), 4.6, 0.4, METAL, "gangway")
 
     # ── Small jumps ──
     a.ramp(-30, 0, -30, 180, 6, 5, 1.2, WOOD, "kicker")

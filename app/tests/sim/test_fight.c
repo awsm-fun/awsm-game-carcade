@@ -268,7 +268,103 @@ static void test_stuck_is_no_repair(void) {
     CHECK(car(0)->score == 0 && car(0)->deaths == 0);
 }
 
+static void test_choosing_a_weapon(void) {
+    duel(30.0f, 0);
+    arm(0, SIM_WEAPON_ROCKET);
+    car(0)->ammo[SIM_WEAPON_SEEKER] = car(0)->ammo[SIM_WEAPON_PINBALL] = 1;
+    static const sim_weapon ORDER[] = {SIM_WEAPON_SEEKER, SIM_WEAPON_PINBALL, SIM_WEAPON_ROCKET};
+    for (int i = 0; i < 3; ++i) {
+        press(0, SIM_BUTTON_NEXT);
+        CHECK(car(0)->weapon == (int8_t)ORDER[i]);
+    }
+    press(0, SIM_BUTTON_PREVIOUS);
+    CHECK(car(0)->weapon == SIM_WEAPON_PINBALL);
+    // What is empty is passed over.
+    car(0)->ammo[SIM_WEAPON_SEEKER] = 0;
+    press(0, SIM_BUTTON_PREVIOUS);
+    CHECK(car(0)->weapon == SIM_WEAPON_ROCKET);
+}
+
+// Next to an explosion hurts too, and most of all next to a car that blows up.
+static void test_blasts(void) {
+    duel(30.0f, 0);
+    put(2, 3.5f, 30.0f, 0.0f);
+    arm(0, SIM_WEAPON_ROCKET);
+    press(0, SIM_BUTTON_WEAPON);
+    run(60);
+    float splash = 100.0f - car(2)->health;
+    CHECK(splash > 1.0f && splash < 0.5f * ROCKET_DAMAGE);
+
+    duel(30.0f, 0);
+    put(2, 3.5f, 30.0f, 0.0f);
+    run(2);
+    fight_wreck(match(), 1, 0, SIM_BY_GUN, nullptr);
+    CHECK(car(2)->health < 99.0f && car(2)->last_by == 0);
+    CHECK(car(3)->health == 100.0f);
+}
+
+// Thrown into a wall by a rival hurts, and the rival did it.
+static void test_thrown_at_a_wall(void) {
+    for (int thrown = 0; thrown < 2; ++thrown) {
+        duel(40.0f, 0);
+        put(0, -200.0f, -12.0f, 0.0f);
+        run(5);
+        if (thrown) {
+            car(0)->last_by = 1;
+            car(0)->last_tick = match()->tick;
+        }
+        b3Body_SetLinearVelocity(car(0)->body, (b3Vec3){0.0f, 0.0f, 25.0f});
+        run(40);
+        CHECK(thrown ? car(0)->health < 95.0f : car(0)->health == 100.0f);
+    }
+}
+
+static float ram_with(bool turbo, bool parry) {
+    duel(40.0f, 0);
+    put(1, 0.0f, 8.0f, 1.5708f);
+    run(5);
+    b3Body_SetLinearVelocity(car(0)->body, (b3Vec3){0.0f, 0.0f, 20.0f});
+    car(0)->turbo = 1.0f;
+    for (int t = 0; t < 30 && car(0)->ram_wait[1] == 0; ++t) {
+        in[0].buttons = turbo ? SIM_BUTTON_TURBO : 0;
+        in[1].buttons = parry && t % 2 == 0 ? SIM_BUTTON_PARRY : 0;
+        in[0].drive = 127;
+        run(1);
+    }
+    CHECK(car(0)->ram_wait[1] > 0);
+    return 100.0f - car(1)->health;
+}
+
+static void test_turbo_and_parry_in_a_ram(void) {
+    float plain = ram_with(false, false);
+    CHECK(plain > 5.0f);
+    CHECK(ram_with(true, false) > 1.2f * plain);
+    CHECK(ram_with(false, true) == 0.0f); // the one that parries is unhurt...
+    CHECK(seen[SIM_EVENT_PARRY] == 2);    // ... and wins
+    CHECK(car(0)->health < 95.0f);
+}
+
+// A burnt-out hull hurts nobody, and whose it was gets nothing for it.
+static void test_a_wreck_is_nobody(void) {
+    duel(8.0f, 60 * SIM_HZ * 5);
+    fight_wreck(match(), 1, 2, SIM_BY_GUN, nullptr);
+    car(0)->last_by = -1;
+    car(0)->shield = 0;
+    forget();
+    in[0].drive = 127;
+    run(60);
+    CHECK(seen[SIM_EVENT_HIT] >= 1);
+    CHECK(car(0)->last_by == -1);
+    fight_wreck(match(), 0, -1, SIM_BY_FALL, nullptr);
+    CHECK(car(0)->score == -50 && car(1)->score == 0);
+}
+
 int main(void) {
+    test_choosing_a_weapon();
+    test_blasts();
+    test_thrown_at_a_wall();
+    test_turbo_and_parry_in_a_ram();
+    test_a_wreck_is_nobody();
     test_gun();
     test_rocket_and_wall();
     test_seeker();

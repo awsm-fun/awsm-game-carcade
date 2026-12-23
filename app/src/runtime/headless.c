@@ -123,6 +123,12 @@ void headless_right_drag(bridge_header *bridge, float dx_px, float dy_px) {
     push(bridge, BRIDGE_RING_DOM_TO_APP, &up);
 }
 
+void headless_wheel(bridge_header *bridge, float dy_px) {
+    bridge_record turn = {.type = BRIDGE_EV_WHEEL};
+    turn.f[0] = dy_px;
+    push(bridge, BRIDGE_RING_DOM_TO_APP, &turn);
+}
+
 void headless_swipe(bridge_header *bridge, float dx_px, float dy_px, uint32_t duration_ms) {
     constexpr uint32_t MOVES = 10;
     constexpr uint32_t START_US = 5'000'000; // any time: only differences matter

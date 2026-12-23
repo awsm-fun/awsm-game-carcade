@@ -250,7 +250,87 @@ static void test_marks_over_rivals(void) {
     fixture_free(f);
 }
 
+static void test_the_mouse_fights(void) {
+    fixture *f = fixture_driving();
+    sim_car *car = (sim_car *)(uintptr_t)me(f);
+    car->ammo[SIM_WEAPON_ROCKET] = car->ammo[SIM_WEAPON_SEEKER] = car->ammo[SIM_WEAPON_PINBALL] = 2;
+    car->weapon = SIM_WEAPON_ROCKET;
+    headless_wheel(f->bridge, 100.0f);
+    run(f, 0.1f);
+    CHECK(car->weapon == SIM_WEAPON_SEEKER);
+    headless_wheel(f->bridge, -100.0f);
+    run(f, 0.1f);
+    CHECK(car->weapon == SIM_WEAPON_ROCKET);
+    headless_right_drag(f->bridge, 0.0f, 0.0f);
+    run(f, 0.1f);
+    CHECK(car->ammo[SIM_WEAPON_ROCKET] == 1);
+    CHECK(f->outbox.cues_by_id[SIM_EVENT_SHOT] == 0);
+    fixture_free(f);
+}
+
+static void test_settings(void) {
+    fixture *f = fixture_driving();
+    run(f, 1.0f);
+    float fov = runtime_get_camera(&f->runtime)->fov_y;
+    headless_menu(f->bridge, GAME_MENU_WIDE, 120);
+    run(f, 0.1f);
+    CHECK_NEAR(runtime_get_camera(&f->runtime)->fov_y, 1.2f * fov, 0.01);
+    headless_menu(f->bridge, GAME_MENU_CAMERA, FOLLOW_BONNET);
+    run(f, 0.1f);
+    CHECK(f->runtime.game.follow.mode == FOLLOW_BONNET);
+    // The same bang, with the shaking turned off and on.
+    for (int percent = 0; percent <= 100; percent += 100) {
+        headless_menu(f->bridge, GAME_MENU_SHAKE, (uint32_t)percent);
+        sim_car *car = (sim_car *)(uintptr_t)me(f);
+        car->weapon = SIM_WEAPON_ROCKET;
+        car->ammo[SIM_WEAPON_ROCKET] = 1;
+        car->wrecked = 0;
+        car_place(car, (b3Vec3){-14.0f, 0.02f, -40.0f}, arena_yaw(3.14159f)); // at the hall
+        float most = 0.0f;
+        headless_key(f->bridge, BRIDGE_KEY_WEAPON, true);
+        for (int i = 0; i < 60; ++i) {
+            run(f, 1.0f / (float)APP_STEP_HZ);
+            most = fmaxf(most, f->runtime.game.follow.shake);
+        }
+        headless_key(f->bridge, BRIDGE_KEY_WEAPON, false);
+        run(f, 1.0f);
+        CHECK(percent == 0 ? most == 0.0f : most > 0.1f);
+    }
+    // Leaving a match goes back to the title.
+    headless_menu(f->bridge, GAME_MENU_TITLE, 0);
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE);
+    fixture_free(f);
+}
+
+// Wrecked, one sees who did it for a moment, and then oneself again.
+static void test_the_camera_looks_at_who_did_it(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->cars[2].weapon = SIM_WEAPON_ROCKET;
+    match->cars[2].ammo[SIM_WEAPON_ROCKET] = 1;
+    match->cars[0].health = 1.0f;
+    // Right behind me, with a rocket.
+    b3Vec3 ahead = b3RotateVector(match->cars[0].rotation, b3Vec3_axisZ);
+    car_place(&match->cars[2], b3MulAdd(match->cars[0].position, -10.0f, ahead),
+              match->cars[0].rotation);
+    match->cars[2].bot = (sim_bot){.skill = 3, .rival = 0, .pickup = -1, .node = -1};
+    bool saw = false;
+    for (int i = 0; i < 600 && !saw; ++i) {
+        run(f, 1.0f / (float)APP_STEP_HZ);
+        saw = f->runtime.game.watched == 2;
+    }
+    CHECK(match->cars[0].deaths == 1);
+    CHECK(saw);
+    run(f, 4.0f);
+    CHECK(f->runtime.game.watched == 0);
+    fixture_free(f);
+}
+
 int main(void) {
+    test_the_mouse_fights();
+    test_settings();
+    test_the_camera_looks_at_who_did_it();
     test_everything_that_moves_is_drawn();
     test_a_new_match_puts_the_old_one_away();
     test_keys_and_sticks_drive();

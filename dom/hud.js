@@ -38,6 +38,12 @@ export function clockText(seconds) {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
+/** The line in the results about your best moment: `row` wrecks in a row, 0 for helping. */
+export function bestText(points, row) {
+  if (row > 1) return `${row} wrecks in a row, +${points}`;
+  return row === 1 ? `One wreck worth ${points}` : `Helped with a wreck, +${points}`;
+}
+
 export const mark = (seat) =>
   `<svg class="mark seat-${seat + 1}" viewBox="0 0 24 24" aria-hidden="true"><path d="${SEATS[seat].shape}"/></svg>`;
 
@@ -240,7 +246,7 @@ export class MatchHud {
       case EVENT.POINTS:
         if (who !== me) break;
         if (value > this.#best.points) {
-          this.#best = { points: value, text: other > 1 ? `${other} wrecks in a row, +${value}` : `One wreck worth ${value}` };
+          this.#best = { points: value, text: bestText(value, other) };
         }
         this.shout(value > 0 ? `+${value}` : `−${-value}`, value > 0 ? 'points' : 'bad', 1500, other > 1 ? `×${other}` : other === 0 && value > 0 ? 'for helping' : '');
         break;
