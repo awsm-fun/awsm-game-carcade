@@ -256,6 +256,19 @@ static void test_pickups(void) {
     CHECK_NEAR(car(0)->health, 75.0f, 0.01);
 }
 
+// Nothing loose stands on a pickup: one would see neither.
+static void test_pickups_stand_free(void) {
+    const arena_spec *arena = arena_get_spec(ARENA_BOARDWALK);
+    for (int i = 0; i < arena->pickup_count; ++i) {
+        for (int k = 0; k < arena->prop_count; ++k) {
+            const float *a = arena->pickups[i].position, *b = arena->props[k].place.position;
+            float apart = b3Distance((b3Vec3){a[0], a[1], a[2]}, (b3Vec3){b[0], b[1], b[2]});
+            if (apart < 2.5f) printf("prop %d is %.1f m from pickup %d\n", k, (double)apart, i);
+            CHECK(apart >= 2.5f);
+        }
+    }
+}
+
 // What was pushed into the sea is back where it stood, once nobody is there.
 static void test_loose_things_come_back(void) {
     sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 5});
@@ -389,6 +402,7 @@ static void test_a_wreck_is_nobody(void) {
 }
 
 int main(void) {
+    test_pickups_stand_free();
     test_loose_things_come_back();
     test_choosing_a_weapon();
     test_blasts();

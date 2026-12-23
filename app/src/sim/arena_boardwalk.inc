@@ -182,7 +182,7 @@ static const arena_prop BOARDWALK_PROPS[] = {
     {ARENA_PROP_BIN, {{38.0f, 0.51f, -46.0f}, 0.0f}},
     {ARENA_PROP_BIN, {{-40.0f, 0.51f, -46.0f}, 0.0f}},
     {ARENA_PROP_BIN, {{14.0f, 0.51f, 16.0f}, 0.0f}},
-    {ARENA_PROP_BIN, {{-14.0f, 0.51f, 0.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{-16.0f, 0.51f, -8.0f}, 0.0f}},
     {ARENA_PROP_BIN, {{36.0f, 0.51f, 4.0f}, 0.0f}},
     {ARENA_PROP_BIN, {{-34.0f, 0.51f, 30.0f}, 0.0f}},
 };

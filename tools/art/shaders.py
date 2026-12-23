@@ -138,7 +138,9 @@ for (var i = 0; i < 3; i = i + 1) {
 let thick = (1.0 - smoothstep(0.35, 0.95, far + (0.42 - cloud) * (1.1 + age * 0.9))) * (1.0 - smoothstep(0.72, 1.0, far));
 // Fire first, from white over orange to red, then what it leaves.
 let burn = clamp(1.0 - age / max(m.burn, 0.001), 0.0, 1.0);
-let heat = burn * smoothstep(0.15, 0.85, thick * (0.35 + 0.9 * cloud) + burn * 0.45);
+var heat = burn * smoothstep(0.15, 0.85, thick * (0.35 + 0.9 * cloud) + burn * 0.45);
+// What goes on burning is a flame, orange with dark folds. Only a blast is white.
+if (m.loops > 0.0) { heat *= 0.14 + 0.52 * smoothstep(0.25, 0.75, cloud); }
 let fire = m.heat * (vec3<f32>(1.0, 0.16, 0.02) * smoothstep(0.02, 0.45, heat) + vec3<f32>(0.8, 0.55, 0.12) * smoothstep(0.35, 0.8, heat)
     + vec3<f32>(0.5, 0.6, 0.55) * smoothstep(0.75, 1.0, heat));
 // Smoke is lit by the low sun from one side, and by the sky.
@@ -155,8 +157,8 @@ BEAM = """
 let up = material_uv(input, 0u).y;
 let c = material_vertex_color(input, 0u).rgb;
 let facing = abs(dot(normalize(input.world_normal), input.surface_to_camera));
-let left = pow(1.0 - up, 2.2) * smoothstep(0.0, 0.9, facing);
-return TransparentShadingOutput(vec4<f32>(c * left * 0.55, 0.0));
+let left = pow(1.0 - up, 1.6) * pow(facing, 2.5);
+return TransparentShadingOutput(vec4<f32>(c * left * 0.40, 0.0));
 """
 
 FX_UNIFORMS = [

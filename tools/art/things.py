@@ -116,7 +116,7 @@ def pickup(color, thing, size=1.0):
     for i in range(20):
         a, b = 2 * math.pi * i / 20, 2 * math.pi * (i + 1) / 20
         at = lambda c, y: (0.62 * math.sin(c), y, 0.62 * math.cos(c))
-        pillar.face([at(a, -0.88), at(b, -0.88), at(b, 4.6), at(a, 4.6)], color, [at(a, 0), at(b, 0), at(b, 0), at(a, 0)],
+        pillar.face([at(a, -0.88), at(b, -0.88), at(b, 5.6), at(a, 5.6)], color, [at(a, 0), at(b, 0), at(b, 0), at(a, 0)],
                     uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
     art.put("beam", pillar)
     return art
@@ -229,7 +229,7 @@ EFFECTS = {
     "fx_splash": [(30, 3.4, {"up": 1.0, "flat": 1.6}, dict(size=0.35, size_end=1.1, burst=2.0, rise=3.5, fall=7.0, alpha=0.75, spread=0.15, tint=color3(0.80, 0.82, 0.84)))],
     # These run by themselves, on a car.
     "fx_fire": [
-        (22, 1.35, {"flat": 0.3, "up": 1.0}, dict(size=0.52, size_end=0.26, loops=0.9, burst=0.7, rise=2.6, burn=0.95, heat=4.2, alpha=0.15)),
+        (20, 1.7, {"flat": 0.3, "up": 1.0}, dict(size=0.46, size_end=0.20, loops=0.8, burst=0.7, rise=2.9, burn=0.85, heat=1.5, alpha=0.10)),
         (20, 1.0, {"flat": 0.3, "up": 1.0}, dict(size=0.60, size_end=2.3, loops=0.36, burst=0.8, rise=6.5, alpha=0.85, drift=2.4, tint=color3(0.12, 0.11, 0.11))),
     ],
     "fx_smoke": [(7, 0.25, {"flat": 0.4, "up": 1.0}, dict(size=0.16, size_end=0.85, loops=0.8, burst=0.8, rise=1.9, alpha=0.6, drift=1.0, tint=color3(0.30, 0.29, 0.29)))],

@@ -35,6 +35,8 @@ static const char *const PICKUP_NODES[SIM_PICKUP_KINDS] = {
 static const vec3 WHEEL_HUB = {0.0f, 17.5f, 4.0f};
 constexpr float WHEEL_RADIUS = 11.0f;
 constexpr float WHEEL_SPEED = 0.09f; // rad/s
+static const vec3 CAROUSEL = {-22.0f, 0.0f, 24.0f};
+constexpr float CAROUSEL_SPEED = 0.42f;
 constexpr float SEA = -8.2f;
 
 static vec3 to_vec3(b3Vec3 v) {
@@ -96,6 +98,10 @@ static void step_scenery(runtime_state *runtime, const game_state *game, bool te
         runtime_set_pose(runtime, (uint32_t)(SLOT_GONDOLAS + i), vec3_add(WHEEL_HUB, at),
                          quat_from_axis_angle((vec3){1.0f, 0.0f, 0.0f}, swing), teleport);
     }
+    runtime_set_pose(runtime, SLOT_CAROUSEL, CAROUSEL,
+                     quat_from_axis_angle((vec3){0.0f, 1.0f, 0.0f},
+                                          fmodf(game->time * CAROUSEL_SPEED, 2.0f * MATH3D_PI)),
+                     teleport);
 }
 
 void view_begin(runtime_state *runtime, game_state *game) {
@@ -152,6 +158,7 @@ void view_begin(runtime_state *runtime, game_state *game) {
         runtime_spawn_node(runtime, (uint32_t)(SLOT_GONDOLAS + i), "gondola", WHEEL_HUB,
                            quat_identity());
     }
+    runtime_spawn_node(runtime, SLOT_CAROUSEL, "carousel", CAROUSEL, quat_identity());
     step_scenery(runtime, game, true);
 }
 

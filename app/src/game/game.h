@@ -39,7 +39,8 @@ enum {
     SLOT_WHEEL = SLOT_TURBOS + SIM_CARS, // the Ferris wheel
     SLOT_GONDOLAS = SLOT_WHEEL + 1,
     GAME_GONDOLAS = 12,
-    SLOT_SKIDS = SLOT_GONDOLAS + GAME_GONDOLAS,
+    SLOT_CAROUSEL = SLOT_GONDOLAS + GAME_GONDOLAS, // its horses
+    SLOT_SKIDS = SLOT_CAROUSEL + 1,
     GAME_SKIDS = 160, // two metres of rubber each
     SLOT_EFFECTS = SLOT_SKIDS + GAME_SKIDS,
     GAME_EFFECTS = 96, // blasts, puffs and tracers at once

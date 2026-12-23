@@ -396,6 +396,7 @@ static void test_the_shield_turns_with_the_car(void) {
 
 static void test_the_wheel_turns(void) {
     fixture *f = fixture_driving();
+    quat horses = runtime_get_slot(&f->runtime, SLOT_CAROUSEL)->rotation;
     vec3 hub = slot_position(f, SLOT_WHEEL), before = slot_position(f, SLOT_GONDOLAS);
     run(f, 5.0f);
     for (int i = 0; i < GAME_GONDOLAS; ++i) {
@@ -404,6 +405,7 @@ static void test_the_wheel_turns(void) {
         CHECK(slot_position(f, SLOT_GONDOLAS + i).y > 5.0f); // over the cars
     }
     CHECK(vec3_length(vec3_sub(slot_position(f, SLOT_GONDOLAS), before)) > 0.3f);
+    CHECK(fabsf(runtime_get_slot(&f->runtime, SLOT_CAROUSEL)->rotation.y - horses.y) > 0.2f);
     fixture_free(f);
 }
 

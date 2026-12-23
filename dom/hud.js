@@ -151,7 +151,7 @@ export class MatchHud {
         this.#say(tag.querySelector('.who'), nameOf(hud, i));
         this.#fill(tag.querySelector('.life'), car(hud, i, CAR.HEALTH));
       } else {
-        this.#placeAround(tag, car(hud, i, CAR.ANGLE));
+        this.#placeAround(tag, car(hud, i, CAR.ANGLE), 0.92);
       }
     }
 
@@ -178,16 +178,16 @@ export class MatchHud {
     heat.classList.toggle('jammed', hud[HUD.JAMMED] === 1);
 
     p.threat.hidden = hud[HUD.THREAT] !== 1;
-    if (!p.threat.hidden) this.#placeAround(p.threat, hud[HUD.THREAT_AT]);
+    if (!p.threat.hidden) this.#placeAround(p.threat, hud[HUD.THREAT_AT], 0.62);
 
     const now = performance.now();
     while (this.#words.length > 0 && this.#words[0].until < now) this.#words.shift().element.remove();
   }
 
-  // On an oval around the middle: up is ahead.
-  #placeAround(element, angle) {
-    element.style.left = `${(50 + 42 * Math.sin(angle)).toFixed(2)}%`;
-    element.style.top = `${(48 - 36 * Math.cos(angle)).toFixed(2)}%`;
+  // On an oval around the middle: up is ahead. `far` is 1 at the edge of the picture.
+  #placeAround(element, angle, far) {
+    element.style.left = `${(50 + 50 * far * Math.sin(angle)).toFixed(2)}%`;
+    element.style.top = `${(48 - 46 * far * Math.cos(angle)).toFixed(2)}%`;
     element.style.setProperty('--turn', `${angle.toFixed(3)}rad`);
   }
 

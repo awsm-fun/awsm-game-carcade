@@ -8,7 +8,7 @@ import math
 import random
 
 import boardwalk
-from boardwalk import COASTER_X, COASTER_Y, DECK, PIER_X, PIER_Z1, SHORE_X, SHORE_Z0, SHORE_Z1, WHEEL, WHEEL_RADIUS
+from boardwalk import COASTER_X, COASTER_Y, DECK, LOW_X0, LOW_Y, PIER_X, PIER_Z1, RAILS, SHORE_X, SHORE_Z0, SHORE_Z1, WHEEL, WHEEL_RADIUS
 from bundle import Mesh, ball
 from kit import Art, beam, grid, lathe, shade, text, tube, two_sided, width
 from layout import quat, rotate
@@ -621,6 +621,11 @@ def barge(art, piece):
     x, y, z = piece.half
     top(art, piece, "paint", shade(TEAL, 0.85), 2.0)
     art.put("paint", beam((x, y + 1.6, z), 0.08, shade(CORAL, 0.55), faces="xXzZy", step=3), (0, -1.62, 0), frame=piece)
+    # The hull down into the water, red under the line and dark with weed at it.
+    top_, line = -y - 3.2, SEA - piece.position[1]
+    for y1, y0, inset, color in ((top_, line + 1.3, 0.0, shade(NAVY, 1.5)), (line + 1.3, line + 1.05, 0.0, WHITE),
+                                 (line + 1.05, line + 0.35, 0.0, shade(CORAL, 0.5)), (line + 0.35, line - 2.0, 0.0, (0.05, 0.07, 0.05))):
+        art.put("paint", beam((x - 0.02, (y1 - y0) / 2, z - 0.02), 0.0, color, faces="xXzZ", step=3), (0, (y1 + y0) / 2, 0), frame=piece)
     # Tyres along its side, weed and rust where the water reaches.
     for s in (-1, 1):
         for i in range(7):
@@ -708,6 +713,31 @@ def markings(art):
         mesh = Mesh()
         mesh.face([(x, 0.012, z) for x, z in corners], color)
         art.put("paint", mesh)
+
+    # Yellow and black wherever the railing has gone: here one falls, or jumps.
+    def hazard(from_, to, y=0.0):
+        (x0, z0), (x1, z1) = from_, to
+        far = math.hypot(x1 - x0, z1 - z0)
+        dx, dz = (x1 - x0) / far, (z1 - z0) / far
+        n = max(1, round(far / 1.1))
+        for i in range(n):
+            # Slanted, and 0.7 wide, to the left of the way from one end to the other.
+            a, b = far * i / n, far * (i + 1) / n
+            lean = lambda t: min(max(t + 0.5, 0.0), far)
+            corners = [(a, 0.0), (b, 0.0), (lean(b), 0.7), (lean(a), 0.7)]
+            mesh = Mesh()
+            mesh.face([(x0 + dx * t + dz * w, y + 0.014, z0 + dz * t - dx * w) for t, w in corners], (shade(MUSTARD, 0.9), DARK)[i % 2])
+            art.put("paint", mesh)
+
+    for side, rails in RAILS.items():
+        edge = SHORE_Z1 + 0.2
+        for z0, z1 in rails + [(PIER_Z1, PIER_Z1)]:
+            if z0 - edge > 2:
+                ends = (side * PIER_X, edge + 0.2), (side * PIER_X, z0 - 0.2)
+                hazard(*(ends if side > 0 else ends[::-1]))
+            edge = z1
+    hazard((21.8, PIER_Z1), (-21.8, PIER_Z1))
+    hazard((LOW_X0, 12.8), (LOW_X0, 5.2), LOW_Y)
 
     # A ring road around the wheel, in dashes.
     for i in range(28):
