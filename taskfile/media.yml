@@ -8,6 +8,27 @@
 version: '3'
 
 tasks:
+  # What the scene is made from, in the order it is needed. Only media/original and
+  # media/live change, and neither is in git: keep a copy of what you like.
+  surfaces:
+    desc: Work out the textures (wood, concrete, paint, the cars' liveries) into media/original/textures/
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - blender -b --python-exit-code 1 --python tools/art/textures.py
+      - blender -b --python-exit-code 1 --python tools/art/livery.py
+
+  sky:
+    desc: Work out the sky, its reflections and its light into media/original/sky/
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - sh tools/art/bake_sky.sh
+
+  scene:
+    desc: Build the scene the game loads into media/live/bundle/ (needs Blender, and media:surfaces and media:sky once)
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - blender -b --python-exit-code 1 --python tools/art/carcade.py -- media/live/bundle
+
   build:
     desc: Copy the scene bundle and the Basis transcoder + worker into dist/, then dist/media.stamp
     dir: '{{.ROOT_DIR}}'

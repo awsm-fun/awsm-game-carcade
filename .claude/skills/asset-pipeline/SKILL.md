@@ -1,13 +1,25 @@
 ---
 name: asset-pipeline
-description: How to make, save, recover and export carcade's assets with Blender, awsm-scene and awsm-audio, and how they get into the game. Use when starting or working in any of these editors, importing models or textures, making sounds, exporting a bundle, or after an editor crash.
+description: How carcade's scene and other assets are made - by scripts in tools/art run with Blender, with awsm-scene and awsm-audio to try things out - and how they get into the game. Use when starting or working in any of these editors, importing models or textures, making sounds, exporting a bundle, or after an editor crash.
 ---
 
 # From idea to game asset
 
-The game loads what **awsm-scene** and **awsm-audio** export, and nothing else.
-Anything may be used on the way there: Blender, ffmpeg, a script, a baker.
-Check that a tool exists (`command -v`) before planning around it.
+**Scripts make the scene.** `tools/art/` works out everything one sees and writes
+`media/live/bundle/`, the same format that awsm-scene exports. Never edit that folder by
+hand, and don't export into it: change the script and run it again. A script can be read,
+reviewed and repeated, and it knows the pieces the game collides with.
+
+| To change | Run |
+| --- | --- |
+| Textures and liveries (`textures.py`, `livery.py`) | `task media:surfaces` |
+| The sky and its light (`sky.py`) | `task media:sky` |
+| Anything else: the arena, cars, props, effects, shaders, light | `task media:scene` |
+| What the arena's walls and ramps are for the match (`boardwalk.py`) | `python3 tools/art/boardwalk.py`, then `task media:scene` |
+
+Then `task build`, and look at it in the game. Use the editors, Blender's window, ffmpeg
+or anything else to try out an idea; what you keep goes into a script. Check that a tool
+exists (`command -v`) before planning around it.
 
 | Stage | Where it lives |
 | --- | --- |
@@ -24,13 +36,13 @@ worktree doesn't have it: link it from the main checkout
 
 ## Which tool
 
-- **Blender** for shape: cars, props, bevels, UVs, baking. A Python script that
-  builds the model is the best source, because it can be read, reviewed and run
-  again. The tools ending in `_for_cli` run Blender in the background; the others
-  need it open with its add-on running.
-- **awsm-scene** for everything that depends on the game's own renderer: final
-  materials, custom shaders, light, environment, effects, cameras. Blender's
-  picture won't match the game's, so don't polish these there.
+- **Blender**, run by the scripts, for shape: bevels, lettering, shade in the corners.
+  The tools ending in `_for_cli` run it in the background; the others need it open
+  with its add-on running.
+- **The game itself** to judge materials, light, shaders and effects: Blender's picture
+  won't match it. Build into another folder and compare before you replace the scene.
+- **awsm-scene** to try out what depends on the renderer, such as a new shader: it
+  shows at once what a rebuild shows in a minute.
 - If one of them fights you, try the other. A polished result matters more than
   where it was made.
 
@@ -104,18 +116,18 @@ of this.
 - 1 unit is 1 metre, +Y is up. Apply scale and rotation in Blender before export.
 - `purge_unused` before exporting, `get_memory_stats` to see what it costs.
 
-## Exporting
+## The scene's format
 
-1. Save first.
-2. `export_player_bundle` with a `name`, and `out_dir` set to the full path of
-   `media/live/bundle`. Keep textures compressed (KTX2) and meshes too (meshopt):
-   `set_bundle_options` stores that in the project.
-3. Run the game with it and compare with the editor. They can differ, and only the
-   game counts.
-4. Check the size against the budget in the `art-direction` skill.
+`bundle.py` writes `scene.toml`, the models and the shaders for the version of
+awsm-renderer in `renderer/Cargo.toml`. The renderer skips keys it doesn't know without a
+word, so `tools/art/pack/` looks for them and stops. After an upgrade, change the version in
+its `Cargo.toml` too, run `task media:scene`, and compare pictures from before and after:
+a value can also change its meaning. `app/src/game/view.c` finds nodes by name; change one only together
+with it.
 
-Never edit an exported file by hand. Change the project and export again. (The
-first scene, a box, was written by hand; the first export replaces it.)
+Models are packed by `tools/art/pack/`. The site sends models and textures as they are, so
+their size on disk is what players download. Check it against the budget in the
+`art-direction` skill.
 
 ## Sound
 

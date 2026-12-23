@@ -327,7 +327,113 @@ static void test_the_camera_looks_at_who_did_it(void) {
     fixture_free(f);
 }
 
+static int shown(const fixture *f, int first, int count) {
+    int n = 0;
+    for (int i = first; i < first + count; ++i) {
+        n += runtime_get_slot(&f->runtime, (uint32_t)i)->active ? 1 : 0;
+    }
+    return n;
+}
+
+static void test_a_slide_leaves_rubber(void) {
+    fixture *f = fixture_driving();
+    CHECK(shown(f, SLOT_SKIDS, GAME_SKIDS) == 0);
+    car_place(&((sim_match *)(uintptr_t)sim_get())->cars[0], (b3Vec3){34.0f, 0.02f, -8.0f},
+              arena_yaw(0.0f));
+    headless_key(f->bridge, BRIDGE_KEY_FORWARD, true);
+    run(f, 1.3f);
+    CHECK(shown(f, SLOT_SKIDS, GAME_SKIDS) == 0); // rolling leaves nothing
+    headless_key(f->bridge, BRIDGE_KEY_HANDBRAKE, true);
+    headless_key(f->bridge, BRIDGE_KEY_RIGHT, true);
+    run(f, 1.2f);
+    int marks = shown(f, SLOT_SKIDS, GAME_SKIDS);
+    CHECK(marks >= 4);
+    // Every piece lies on the ground.
+    for (uint32_t i = 0; i < GAME_SKIDS; ++i) {
+        const runtime_slot *slot = runtime_get_slot(&f->runtime, SLOT_SKIDS + i);
+        CHECK(!slot->active || fabsf(slot->position.y) < 0.2f);
+    }
+    headless_key(f->bridge, BRIDGE_KEY_FORWARD, false);
+    headless_key(f->bridge, BRIDGE_KEY_HANDBRAKE, false);
+    headless_key(f->bridge, BRIDGE_KEY_RIGHT, false);
+    run(f, 30.0f);
+    CHECK(shown(f, SLOT_SKIDS, GAME_SKIDS) == 0); // and is worn off in the end
+    fixture_free(f);
+}
+
+static void test_damage_shows(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    CHECK(shown(f, SLOT_BURNS, SIM_CARS) == 0);
+    match->cars[1].health = 20.0f;
+    run(f, 0.1f);
+    CHECK(shown(f, SLOT_BURNS, SIM_CARS) == 1 && f->runtime.game.shown_burns[1] == 1);
+    match->cars[1].wrecked = 100;
+    run(f, 0.1f);
+    CHECK(f->runtime.game.shown_burns[1] == 2);
+    // In the sea it goes out.
+    b3Body_SetTransform(match->cars[1].body, (b3Pos){90.0f, -8.0f, 90.0f}, b3Quat_identity);
+    run(f, 0.1f);
+    CHECK(shown(f, SLOT_BURNS, SIM_CARS) == 0);
+    fixture_free(f);
+}
+
+// The shield is as long as the car, so it has to turn with it.
+static void test_the_shield_turns_with_the_car(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    car_place(&match->cars[1], (b3Vec3){20.0f, 0.02f, -30.0f}, arena_yaw(1.0f));
+    match->cars[1].shield = 120;
+    run(f, 0.5f);
+    const runtime_slot *shield = runtime_get_slot(&f->runtime, SLOT_SHIELDS + 1);
+    const runtime_slot *car = runtime_get_slot(&f->runtime, SLOT_CARS + 1);
+    CHECK(shield->active);
+    CHECK_NEAR(fabsf(shield->rotation.x * car->rotation.x + shield->rotation.y * car->rotation.y +
+                     shield->rotation.z * car->rotation.z + shield->rotation.w * car->rotation.w),
+               1.0, 0.001);
+    fixture_free(f);
+}
+
+static void test_the_wheel_turns(void) {
+    fixture *f = fixture_driving();
+    quat horses = runtime_get_slot(&f->runtime, SLOT_CAROUSEL)->rotation;
+    vec3 hub = slot_position(f, SLOT_WHEEL), before = slot_position(f, SLOT_GONDOLAS);
+    run(f, 5.0f);
+    for (int i = 0; i < GAME_GONDOLAS; ++i) {
+        vec3 off = vec3_sub(slot_position(f, SLOT_GONDOLAS + i), hub);
+        CHECK_NEAR(vec3_length(off), 11.0, 0.01);
+        CHECK(slot_position(f, SLOT_GONDOLAS + i).y > 5.0f); // over the cars
+    }
+    CHECK(vec3_length(vec3_sub(slot_position(f, SLOT_GONDOLAS), before)) > 0.3f);
+    CHECK(fabsf(runtime_get_slot(&f->runtime, SLOT_CAROUSEL)->rotation.y - horses.y) > 0.2f);
+    fixture_free(f);
+}
+
+// A minute of four bots, with a renderer that is always a tenth of a second behind.
+static void test_nothing_is_lost_on_the_way(void) {
+    fixture *f = fixture_new();
+    for (int i = 0; i < 600; ++i) {
+        if (i == 590) { // everything goes and comes at once
+            CHECK(shown(f, SLOT_SKIDS, GAME_SKIDS) > 20);
+            headless_menu(f->bridge, GAME_MENU_RESTART, 0);
+        }
+        for (int step = 0; step < 6; ++step) {
+            runtime_step(&f->runtime, 1.0f / (float)APP_STEP_HZ);
+        }
+        headless_drain(f->bridge, &f->outbox);
+    }
+    for (int i = 0; i < BRIDGE_RING_COUNT; ++i) {
+        CHECK(atomic_load(&bridge_get_ring(f->bridge, i)->dropped) == 0);
+    }
+    fixture_free(f);
+}
+
 int main(void) {
+    test_a_slide_leaves_rubber();
+    test_damage_shows();
+    test_the_shield_turns_with_the_car();
+    test_the_wheel_turns();
+    test_nothing_is_lost_on_the_way();
     test_the_mouse_fights();
     test_settings();
     test_the_camera_looks_at_who_did_it();

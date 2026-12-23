@@ -10,10 +10,12 @@ from layout import CONCRETE, METAL, SAND, WOOD, Layout
 DECK = 1.2  # how thick decks are
 SHORE_X, SHORE_Z0, SHORE_Z1 = 62, -72, -42
 PIER_X, PIER_Z1 = 40, 58
+# Where the pier still has its railing, along z: west (-1) and east (1).
+RAILS = {-1: [(-40, -30), (-8, 4), (14, 24), (44, 57)], 1: [(-41, -24), (-10, 8), (46, 57)]}
 LOW_Y, LOW_X0, LOW_Z0, LOW_Z1 = -3.2, -62, -26, 42
 COASTER_Y, COASTER_X, COASTER_W = 7.0, 51, 7.5
-WHEEL = (0, 15.0, 4)  # the hub
-WHEEL_RADIUS = 13.0
+WHEEL = (0, 17.5, 4)  # the hub: high enough that what hangs from it clears the cars
+WHEEL_RADIUS = 11.0
 
 
 def build():
@@ -21,6 +23,8 @@ def build():
 
     # ── The shore: a concrete promenade with shops behind it ──
     a.box(-SHORE_X, SHORE_X, -DECK, 0, SHORE_Z0, SHORE_Z1, CONCRETE, "promenade")
+    # It stands on a wall in the water: nobody gets under the street, nor the camera.
+    a.box(-SHORE_X - 2, SHORE_X + 2, -10.4, -DECK, SHORE_Z0 - 8, SHORE_Z1 - 0.6, CONCRETE, "sea_wall")
     a.box(-SHORE_X - 1, SHORE_X + 1, 0, 9, SHORE_Z0 - 8, SHORE_Z0, CONCRETE, "shops")
     a.box(-SHORE_X - 2, -SHORE_X, 0, 6, SHORE_Z0, SHORE_Z1, CONCRETE, "end_wall")
     a.box(SHORE_X, SHORE_X + 2, 0, 6, SHORE_Z0, SHORE_Z1, CONCRETE, "end_wall")
@@ -45,8 +49,7 @@ def build():
     # Its railing, with gaps where it has gone.
     for side in (-1, 1):
         x = side * (PIER_X - 0.3)
-        runs = [(-40, -30), (-8, 4), (14, 24), (44, 57)] if side < 0 else [(-41, -24), (-10, 8), (46, 57)]
-        for z in runs:
+        for z in RAILS[side]:
             a.wall((x, z[0]), (x, z[1]), 0, 1.1)
     a.wall((-PIER_X, PIER_Z1 - 0.3), (-22, PIER_Z1 - 0.3), 0, 1.1)
     a.wall((22, PIER_Z1 - 0.3), (PIER_X, PIER_Z1 - 0.3), 0, 1.1)
@@ -112,7 +115,7 @@ def build():
 
     # ── The end of the pier: a jump to the barge, and a plank back ──
     a.ramp(0, 0, PIER_Z1 - 6, 0, 11, 12, 3.6, WOOD, "big_ramp")
-    a.box(-13, 13, -1.6, -0.4, 78, 104, METAL, "barge")
+    a.box(-13, 13, -10.4, -0.4, 78, 104, METAL, "barge")  # down into the water
     a.wall((-12.7, 78), (-12.7, 104), -0.4, 0.8, 0.5, METAL, "barge_rail")
     a.wall((12.7, 86), (12.7, 104), -0.4, 0.8, 0.5, METAL, "barge_rail")
     a.wall((-13, 103.7), (13, 103.7), -0.4, 0.8, 0.5, METAL, "barge_rail")
@@ -136,7 +139,7 @@ def build():
         a.prop("BARREL", x + 0.3, y + 0.56, z + 0.95)
     for x, z in ((6, -20), (-26, 6), (10, 8), (-16, 34), (0, 90), (4, 94)):
         a.prop("BALL", x, 0.81 if z < 70 else 0.41, z)
-    for x, z in ((-20, -44), (0, -44), (20, -44), (38, -46), (-40, -46), (14, 16), (-14, 0), (36, 4), (-34, 30)):
+    for x, z in ((-20, -44), (0, -44), (20, -44), (38, -46), (-40, -46), (14, 16), (-16, -8), (36, 4), (-34, 30)):
         a.prop("BIN", x, 0.51, z)
 
     # ── Things to pick up: weak ones on the way, good ones where it costs you ──

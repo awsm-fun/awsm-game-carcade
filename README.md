@@ -4,10 +4,10 @@ Four ridiculous cars, big weapons, and no game server: a car combat game for the
 browser, played straight between the players.
 
 **It is early.** So far it is you against three bots, all in the same car, for five
-minutes on a pier made of plain shapes. There is a machine gun, three weapons to pick
-up, and the sea to push each other into. No sound yet, and no other players. Under it is what the rest needs: C game code, WebGPU
-drawing in a thread of its own, and physics that every browser computes the same way
-and can rewind.
+minutes on a pier at golden hour. There is a machine gun, three weapons to pick up, and
+the sea to push each other into. No sound yet, and no other players. Under it is what
+the rest needs: C game code, WebGPU drawing in a thread of its own, and physics that
+every browser computes the same way and can rewind.
 
 | Read | About |
 | --- | --- |
@@ -46,15 +46,16 @@ flowchart LR
 - `app/src/game/`: the game around the match: input, camera, what is drawn where.
 - `app/tests/`: tests without a browser. `test_drive` prints how each car handles.
 - `tools/art/`: scripts that make the arena, for the match and for the drawing alike.
-  `python3 tools/art/boardwalk.py` writes the shapes the match uses, and
-  `python3 tools/art/greybox.py media/live/bundle` a plain scene to drive around in.
-  It replaces only a scene it made itself.
+  `python3 tools/art/boardwalk.py` writes the shapes the match uses. `task media:scene`
+  builds everything one sees, with Blender: `pier.py` the Boardwalk, `marlin.py` the car,
+  `things.py` props and effects, `shaders.py` what glows, burns and shimmers.
 - `dom/`: the page. `game.js` says which keys reach the game, `hud.js` draws what lies
   over the match, `screens.js` the title, pause, settings and results, `game.css` their look.
 - `media/live/bundle/`: the scene the renderer loads (`scene.toml` and `assets/`). What
   it is made from is in `media/original/`. Media is too big for git, so all of `media/`
   is ignored. Without a scene the tests run, but the game doesn't: copy `media/live/`
-  from another checkout, or make the plain one with `greybox.py` above.
+  from another checkout, or make it: `task media:surfaces`, `task media:sky` and
+  `task media:scene`, in that order.
 - `app/src/agree/`: how four browsers agree on one match, with rollback. Not in the
   game yet. `app/tests/agree/` tries it on simulated bad networks and cheats.
 - `app/src/lobby/`: the lobby that introduces players, in C. `lobby.c` has the rules,

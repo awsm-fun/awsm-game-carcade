@@ -173,7 +173,9 @@ body:not([data-screen='play']) .match {
 
 .match-rival.beside {
   transform: translate(-50%, -50%);
-  font-size: 1.15em;
+  font-size: 1.6em;
+  /* A dark edge around mark and arrow, so that neither is lost on the boards. */
+  filter: drop-shadow(0 0 1px #1d0f2e) drop-shadow(0 0 2px #1d0f2e);
 }
 
 .match-rival.beside :is(.who, .life) {

@@ -34,8 +34,16 @@ enum {
     SLOT_PICKUPS = SLOT_SHOTS + SIM_SHOTS,
     SLOT_SHIELDS = SLOT_PICKUPS + SIM_PICKUPS, // one for each car
     SLOT_CROWN = SLOT_SHIELDS + SIM_CARS,
-    SLOT_EFFECTS = SLOT_CROWN + 1,
-    GAME_EFFECTS = 24, // flashes and tracers at once
+    SLOT_BURNS = SLOT_CROWN + 1, // a car's smoke, or the fire of a wreck
+    SLOT_TURBOS = SLOT_BURNS + SIM_CARS,
+    SLOT_WHEEL = SLOT_TURBOS + SIM_CARS, // the Ferris wheel
+    SLOT_GONDOLAS = SLOT_WHEEL + 1,
+    GAME_GONDOLAS = 12,
+    SLOT_CAROUSEL = SLOT_GONDOLAS + GAME_GONDOLAS, // its horses
+    SLOT_SKIDS = SLOT_CAROUSEL + 1,
+    GAME_SKIDS = 160, // two metres of rubber each
+    SLOT_EFFECTS = SLOT_SKIDS + GAME_SKIDS,
+    GAME_EFFECTS = 96, // blasts, puffs and tracers at once
     GAME_SLOT_COUNT = SLOT_EFFECTS + GAME_EFFECTS,
 };
 
@@ -44,11 +52,16 @@ enum {
 // Something that is only drawn, for a few steps.
 typedef struct game_effect {
     uint8_t left, life; // steps
-    bool grows;         // a flash; or else it flies
-    float size;         // of a flash, m
+    bool puffs;         // it faces the camera and is told its age; or else it flies
     vec3 position, step;
     quat rotation;
 } game_effect;
+
+// The rubber a sliding tyre leaves.
+typedef struct game_skid {
+    bool sliding;
+    vec3 from; // where the piece that comes next starts
+} game_skid;
 
 typedef struct game_state {
     int screen;  // game_screen
@@ -70,9 +83,14 @@ typedef struct game_state {
 
     game_effect effects[GAME_EFFECTS];
     int next_effect;
+    game_skid skids[SIM_CARS][SIM_WHEELS];
+    uint16_t skid_left[GAME_SKIDS]; // steps until it is gone
+    int next_skid;
     // What each slot shows now, or 0: a kind, plus one.
     uint8_t shown_shots[SIM_SHOTS], shown_pickups[SIM_PICKUPS], shown_wrecks[SIM_CARS];
-    bool shown_shields[SIM_CARS], shown_crown;
+    uint8_t shown_burns[SIM_CARS];
+    bool shown_shields[SIM_CARS], shown_turbos[SIM_CARS], shown_crown;
+    float shield_flare[SIM_CARS];             // 1 .. 0, bright when it comes up
     float wheel_angles[SIM_CARS][SIM_WHEELS]; // how far each has turned
 } game_state;
 

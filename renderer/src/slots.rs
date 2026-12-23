@@ -44,6 +44,7 @@
 //! The same holds for spawned copies, which are created directly under the
 //! root.
 
+use awsm_renderer::bind_groups::BindGroupCreate;
 use awsm_renderer::materials::{Material, MaterialKey};
 use awsm_renderer::meshes::MeshKey;
 use awsm_renderer::transforms::{Transform, TransformKey};
@@ -614,6 +615,11 @@ fn own_instance(renderer: &mut AwsmRenderer, key: MaterialKey) -> Option<Materia
         &renderer.dynamic_materials,
         &renderer.extras_pool,
     );
+    // awsm-renderer 0.49 forgets the see-through pass when its buffer of materials
+    // grows, and a new copy there would read zeros. This event rebinds it.
+    renderer
+        .bind_groups
+        .mark_create(BindGroupCreate::DeformDataResize);
     report(
         renderer.set_material_temporal(own, temporal),
         "SPAWN: the copy's material's TAA class",

@@ -248,6 +248,59 @@ static void test_pickups(void) {
     car(0)->health = 30.0f;
     run(2);
     CHECK_NEAR(car(0)->health, 75.0f, 0.01);
+    // A shield lets nothing through, for a while.
+    match()->pickups[0] = (sim_pickup){.kind = SIM_PICKUP_SHIELD};
+    run(2);
+    CHECK(car(0)->shield > 100);
+    fight_hurt(match(), 0, 1, 30.0f, SIM_BY_GUN, nullptr);
+    CHECK_NEAR(car(0)->health, 75.0f, 0.01);
+}
+
+// Nothing loose stands on a pickup: one would see neither.
+static void test_pickups_stand_free(void) {
+    const arena_spec *arena = arena_get_spec(ARENA_BOARDWALK);
+    for (int i = 0; i < arena->pickup_count; ++i) {
+        for (int k = 0; k < arena->prop_count; ++k) {
+            const float *a = arena->pickups[i].position, *b = arena->props[k].place.position;
+            float apart = b3Distance((b3Vec3){a[0], a[1], a[2]}, (b3Vec3){b[0], b[1], b[2]});
+            if (apart < 2.5f)
+                printf("prop %d is %.1f m from pickup %d\n", k, (double)apart, i);
+            CHECK(apart >= 2.5f);
+        }
+    }
+}
+
+// The barge and the street are solid down into the water, or the camera looks into
+// them from below.
+static void test_nothing_hangs_in_the_air(void) {
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 5});
+    for (float y = -1.0f; y > -9.0f; y -= 1.0f) {
+        b3RayResult hit =
+            b3World_CastRayClosest(match()->world, (b3Pos){0.0f, y, 70.0f},
+                                   (b3Vec3){0.0f, 0.0f, 20.0f}, b3DefaultQueryFilter());
+        CHECK(hit.hit);
+        hit = b3World_CastRayClosest(match()->world, (b3Pos){20.0f, y, -36.0f},
+                                     (b3Vec3){0.0f, 0.0f, -20.0f}, b3DefaultQueryFilter());
+        CHECK(hit.hit);
+    }
+}
+
+// What was pushed into the sea is back where it stood, once nobody is there.
+static void test_loose_things_come_back(void) {
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 5});
+    sim_prop *prop = &match()->props[0];
+    const float *home = arena_get_spec(ARENA_BOARDWALK)->props[0].place.position;
+    b3Body_SetTransform(prop->body, (b3Pos){90.0f, -20.0f, 90.0f}, b3Quat_identity);
+    run(2);
+    CHECK(prop->gone > 0);
+    put(0, home[0] + 5.0f, home[2], 0.0f);
+    run(PROP_BACK + 10);
+    CHECK(prop->gone > 0); // somebody is in the way
+    put(0, home[0] + 20.0f, home[2] + 10.0f, 0.0f);
+    run(30);
+    CHECK(prop->gone == 0);
+    b3Vec3 at = b3ToVec3(b3Body_GetPosition(prop->body));
+    CHECK(b3Distance(at, (b3Vec3){home[0], home[1], home[2]}) < 0.5f);
 }
 
 // Someone who can't get away is put elsewhere, and is still as damaged as before.
@@ -283,6 +336,11 @@ static void test_choosing_a_weapon(void) {
     car(0)->ammo[SIM_WEAPON_SEEKER] = 0;
     press(0, SIM_BUTTON_PREVIOUS);
     CHECK(car(0)->weapon == SIM_WEAPON_ROCKET);
+    // By its number, if there is any of it.
+    press(0, SIM_BUTTON_FIRST << SIM_WEAPON_PINBALL);
+    CHECK(car(0)->weapon == SIM_WEAPON_PINBALL);
+    press(0, SIM_BUTTON_FIRST << SIM_WEAPON_SEEKER);
+    CHECK(car(0)->weapon == SIM_WEAPON_PINBALL);
 }
 
 // Next to an explosion hurts too, and most of all next to a car that blows up.
@@ -360,6 +418,9 @@ static void test_a_wreck_is_nobody(void) {
 }
 
 int main(void) {
+    test_nothing_hangs_in_the_air();
+    test_pickups_stand_free();
+    test_loose_things_come_back();
     test_choosing_a_weapon();
     test_blasts();
     test_thrown_at_a_wall();
