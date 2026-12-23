@@ -336,11 +336,179 @@ static void test_choosing_a_weapon(void) {
     car(0)->ammo[SIM_WEAPON_SEEKER] = 0;
     press(0, SIM_BUTTON_PREVIOUS);
     CHECK(car(0)->weapon == SIM_WEAPON_ROCKET);
-    // By its number, if there is any of it.
-    press(0, SIM_BUTTON_FIRST << SIM_WEAPON_PINBALL);
+    // By its number: the second of what it carries.
+    press(0, SIM_BUTTON_FIRST << 1);
     CHECK(car(0)->weapon == SIM_WEAPON_PINBALL);
-    press(0, SIM_BUTTON_FIRST << SIM_WEAPON_SEEKER);
+    press(0, SIM_BUTTON_FIRST << 2); // there is no third
     CHECK(car(0)->weapon == SIM_WEAPON_PINBALL);
+    // The horn's bit comes right after them, and chooses nothing.
+    for (int w = 0; w < SIM_WEAPONS; ++w) {
+        car(0)->ammo[w] = 1;
+    }
+    press(0, SIM_BUTTON_HORN);
+    CHECK(car(0)->weapon == SIM_WEAPON_PINBALL);
+}
+
+static int kinds(int i) {
+    int n = 0;
+    for (int w = 0; w < SIM_WEAPONS; ++w) {
+        n += car(i)->ammo[w] > 0 ? 1 : 0;
+    }
+    return n;
+}
+
+// The proving ground has no pickups, so this one is on the pier.
+static void test_three_kinds_at_most(void) {
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 5});
+    const float *at = arena_get_spec(ARENA_BOARDWALK)->pickups[0].position;
+    car(0)->ammo[SIM_WEAPON_ROCKET] = 1;
+    car(0)->ammo[SIM_WEAPON_SEEKER] = 2;
+    car(0)->ammo[SIM_WEAPON_PINBALL] = 3;
+    car(0)->weapon = SIM_WEAPON_ROCKET;
+    match()->pickups[0] = (sim_pickup){.kind = SIM_WEAPON_ZAPPER};
+    car_place(car(0), (b3Vec3){at[0], at[1], at[2]}, b3Quat_identity);
+    run(2);
+    // The rockets are chosen, so the seekers had to go.
+    CHECK(kinds(0) == SIM_CARRIED);
+    CHECK(car(0)->ammo[SIM_WEAPON_ROCKET] == 1 && car(0)->ammo[SIM_WEAPON_ZAPPER] == 2);
+    CHECK(car(0)->ammo[SIM_WEAPON_SEEKER] == 0 && car(0)->weapon == SIM_WEAPON_ROCKET);
+}
+
+// ── The other weapons ──────────────────────────────────────────────────────
+
+static void test_gum(void) {
+    duel(30.0f, 0);
+    arm(0, SIM_WEAPON_GUM);
+    press(0, SIM_BUTTON_WEAPON);
+    run(40);
+    CHECK(seen[SIM_EVENT_STICK] == 1 && last[SIM_EVENT_STICK].other == -1);
+    b3Vec3 patch = last[SIM_EVENT_STICK].where;
+    CHECK(patch.z < car(0)->position.z - 2.0f && b3AbsFloat(patch.y) < 0.1f); // behind it
+
+    // Someone drives into it, and hardly gets on until it lets go.
+    put(0, 60.0f, 60.0f, 0.0f);
+    put(1, patch.x, patch.z - 12.0f, 0.0f);
+    run(2);
+    in[1].drive = 127;
+    for (int t = 0; t < 120 && car(1)->gummed == 0; ++t) {
+        run(1);
+    }
+    CHECK(car(1)->gummed > 0 && car(1)->last_by == 0);
+    CHECK_NEAR(100.0f - car(1)->health, GUM_DAMAGE, 0.01);
+    run(GUM_HOLDS / 2);
+    CHECK(car(1)->speed < 6.0f);
+    run(GUM_HOLDS / 2 + 1);
+    CHECK(car(1)->gummed == 0 && seen[SIM_EVENT_SNAP] == 1);
+    CHECK(car(1)->speed > 6.0f);
+    // It is used up.
+    forget();
+    in[1].drive = 0;
+    put(1, patch.x, patch.z, 0.0f);
+    run(30);
+    CHECK(car(1)->gummed == 0 && seen[SIM_EVENT_STICK] == 0);
+}
+
+static void test_a_hop_gets_out_of_gum(void) {
+    duel(30.0f, 0);
+    car(1)->gummed = GUM_HOLDS;
+    run(5);
+    CHECK(car(1)->gummed > 0);
+    press(1, SIM_BUTTON_HOP);
+    run(8);
+    CHECK(car(1)->gummed == 0 && seen[SIM_EVENT_SNAP] == 1);
+}
+
+static void test_zapper(void) {
+    duel(20.0f, 0);
+    put(2, 12.0f, 24.0f, 0.0f); // near the one that is hit
+    put(3, 70.0f, 20.0f, 0.0f); // not near anyone
+    run(5);
+    car(1)->turbo = car(2)->turbo = car(3)->turbo = 1.0f;
+    arm(0, SIM_WEAPON_ZAPPER);
+    press(0, SIM_BUTTON_WEAPON);
+    CHECK(seen[SIM_EVENT_ZAP] == 2);
+    CHECK_NEAR(100.0f - car(1)->health, ZAPPER_DAMAGE, 0.01);
+    CHECK_NEAR(100.0f - car(2)->health, ZAPPER_DAMAGE * ZAPPER_FADES, 0.01);
+    CHECK(car(3)->health == 100.0f && car(0)->health == 100.0f);
+    CHECK(car(1)->turbo < 0.5f && car(2)->turbo < 0.5f && car(3)->turbo > 0.9f);
+
+    // Thrown back by a bumper.
+    duel(20.0f, 0);
+    arm(0, SIM_WEAPON_ZAPPER);
+    in[1].buttons = SIM_BUTTON_PARRY;
+    run(2);
+    in[1].buttons = 0;
+    press(0, SIM_BUTTON_WEAPON);
+    CHECK(car(1)->health == 100.0f && car(0)->last_by == 1);
+    CHECK_NEAR(100.0f - car(0)->health, ZAPPER_DAMAGE, 0.01);
+
+    // Nobody there: only sparks.
+    duel(90.0f, 0);
+    arm(0, SIM_WEAPON_ZAPPER);
+    press(0, SIM_BUTTON_WEAPON);
+    CHECK(seen[SIM_EVENT_ZAP] == 1 && seen[SIM_EVENT_HURT] == 0);
+}
+
+static void test_remote(void) {
+    duel(20.0f, 0);
+    arm(0, SIM_WEAPON_REMOTE);
+    car(0)->ammo[SIM_WEAPON_REMOTE] = 1;
+    press(0, SIM_BUTTON_WEAPON);
+    run(40);
+    CHECK(seen[SIM_EVENT_STICK] == 1 && last[SIM_EVENT_STICK].other == 1);
+    CHECK(car(1)->health == 100.0f);
+    CHECK(car(0)->weapon == SIM_WEAPON_REMOTE); // still to be pressed
+    // It rides along, and goes off when told to.
+    put(1, 40.0f, 40.0f, 1.0f);
+    put(2, 43.0f, 40.0f, 1.0f);
+    run(30);
+    CHECK(car(1)->health == 100.0f);
+    press(0, SIM_BUTTON_WEAPON);
+    CHECK(car(1)->health < 70.0f && car(2)->health < 95.0f && car(0)->health == 100.0f);
+    CHECK(car(0)->weapon == -1);
+
+    // By itself, after a while; also off a wall or the ground.
+    duel(90.0f, 0);
+    arm(0, SIM_WEAPON_REMOTE);
+    press(0, SIM_BUTTON_WEAPON);
+    run(120);
+    CHECK(seen[SIM_EVENT_STICK] == 1 && seen[SIM_EVENT_EXPLODE] == 0);
+    run(REMOTE_LASTS + 10);
+    CHECK(seen[SIM_EVENT_EXPLODE] == 1);
+}
+
+// Tag: ram someone, and it is theirs.
+static void test_a_remote_is_passed_on(void) {
+    duel(20.0f, 0);
+    arm(0, SIM_WEAPON_REMOTE);
+    press(0, SIM_BUTTON_WEAPON);
+    run(40);
+    CHECK(last[SIM_EVENT_STICK].other == 1);
+    put(1, 40.0f, 0.0f, 0.0f);
+    put(2, 40.0f, 12.0f, 1.57f);
+    run(5);
+    b3Body_SetLinearVelocity(car(1)->body, (b3Vec3){0.0f, 0.0f, 20.0f});
+    run(40);
+    CHECK(seen[SIM_EVENT_STICK] == 2 && last[SIM_EVENT_STICK].other == 2);
+}
+
+static void test_skyrocket(void) {
+    // It comes down around whoever stands still ahead.
+    duel(50.0f, 0);
+    arm(0, SIM_WEAPON_SKYROCKET);
+    press(0, SIM_BUTTON_WEAPON);
+    float top = 0.0f;
+    for (int t = 0; t < 240; ++t) {
+        run(1);
+        for (int i = 0; i < SIM_SHOTS; ++i) {
+            const sim_shot *shot = &match()->shots[i];
+            top = shot->live ? b3MaxFloat(top, shot->position.y) : top;
+        }
+    }
+    CHECK(top > 9.0f); // over the roofs
+    CHECK(seen[SIM_EVENT_EXPLODE] == SKYROCKETS);
+    CHECK(car(1)->health < 92.0f && car(1)->health > 20.0f);
+    CHECK(car(0)->health == 100.0f);
 }
 
 // Next to an explosion hurts too, and most of all next to a car that blows up.
@@ -422,6 +590,13 @@ int main(void) {
     test_pickups_stand_free();
     test_loose_things_come_back();
     test_choosing_a_weapon();
+    test_three_kinds_at_most();
+    test_gum();
+    test_a_hop_gets_out_of_gum();
+    test_zapper();
+    test_remote();
+    test_a_remote_is_passed_on();
+    test_skyrocket();
     test_blasts();
     test_thrown_at_a_wall();
     test_turbo_and_parry_in_a_ram();
