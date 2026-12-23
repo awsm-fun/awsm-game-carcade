@@ -385,7 +385,12 @@ static void test_pushing_is_not_stuck(void) {
     }
     b3Vec3 held = me()->position;
     in[0].drive = -127; // and it backs out by itself
-    run(120);
+    for (int t = 0; t < 120; ++t) {
+        run(1);
+        for (int i = 0; i < events.count; ++i) {
+            CHECK(events.list[i].type != SIM_EVENT_PLACED || events.list[i].car != 0);
+        }
+    }
     CHECK(b3Distance(held, me()->position) > 5.0f);
 }
 
