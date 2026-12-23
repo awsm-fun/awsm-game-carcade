@@ -5,8 +5,9 @@ make sure they all run the same one.
 
 > **Status:** this is the design, and it is not in the game yet. A prototype of it has
 > run in four real browsers, and its simulated-network tests (`task lab:test`) are the
-> starting point for the real thing. What exists here so far: signature checks in C, tests
-> that four browsers can connect directly, and a deployed lobby that only answers pings.
+> starting point for the real thing. What exists here so far: the lobby, signature checks
+> in C, and tests that four browsers can connect directly. The game doesn't talk to the
+> lobby yet.
 
 ## The idea in three sentences
 
@@ -121,6 +122,15 @@ sequenceDiagram
   a lucky one.
 - Friends play as a full four, through an invite link. A pair can't join strangers,
   because two of four can block every vote.
+- At most one account in a match with strangers is new (its first such match was less than
+  a day ago), until someone has waited 10 seconds.
+- Only players with the same version of the game meet.
+
+**If the lobby restarts**, it forgets everyone, and running matches don't notice. The
+players connect again and bring their signed line-up. The match's id in it carries a mark
+that only this lobby can make, so it recognizes its own matches, and nobody can invent one.
+Someone who took an open seat later gets a pass with the same kind of mark. So everyone
+proves their own seat, and nobody has to be believed about someone else's.
 
 ## Who you are
 
@@ -181,7 +191,8 @@ At the end, all four sign the result.
 
 | | |
 | --- | --- |
-| `app/src/lobby/`, `cloudflare/lobby/` | The lobby's rules, and the Worker that runs them (a skeleton) |
+| `app/src/lobby/`, `cloudflare/lobby/` | The lobby's rules and messages (`lobby_wire.h`), and the Worker that runs them |
+| `app/tests/lobby/` | The rules one by one, except how the lobby picks between several good groups, and 19 evenings with a simulated crowd: bad routers, quitters, cheats, a lobby that restarts |
 | `app/vendored/monocypher/`, `app/tests/net/` | Checking signatures |
 | `e2e/platform.spec.ts` | Four real browsers: keys that can't be read out, direct connections |
 | `app/tests/golden/` | Matches from the prototype, tick by tick, to test against |

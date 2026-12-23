@@ -34,10 +34,11 @@ tasks:
     failfast: true
     deps: [wrangler-dev, watch]
 
+  # LOCAL lets pages on this computer connect, not just the published one.
   wrangler-dev:
     internal: true
     cmds:
-      - '{{.WRANGLER}} dev -c {{.WRANGLER_CONFIG}} --local --ip 127.0.0.1 --port {{.PORT_LOBBY_DEV}} --show-interactive-dev-session=false'
+      - '{{.WRANGLER}} dev -c {{.WRANGLER_CONFIG}} --local --ip 127.0.0.1 --port {{.PORT_LOBBY_DEV}} --var LOCAL:1 --show-interactive-dev-session=false'
 
   # wrangler reloads the Worker itself when lobby.wasm changes.
   watch:
