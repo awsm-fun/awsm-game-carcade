@@ -263,7 +263,8 @@ static void test_pickups_stand_free(void) {
         for (int k = 0; k < arena->prop_count; ++k) {
             const float *a = arena->pickups[i].position, *b = arena->props[k].place.position;
             float apart = b3Distance((b3Vec3){a[0], a[1], a[2]}, (b3Vec3){b[0], b[1], b[2]});
-            if (apart < 2.5f) printf("prop %d is %.1f m from pickup %d\n", k, (double)apart, i);
+            if (apart < 2.5f)
+                printf("prop %d is %.1f m from pickup %d\n", k, (double)apart, i);
             CHECK(apart >= 2.5f);
         }
     }
