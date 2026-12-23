@@ -128,10 +128,6 @@ def fight(scene):
 
 def things(scene):
     """All that moves."""
-    for i, paint in enumerate(PAINT):
-        scene.mesh(f"car_marlin_{i + 1}", car(paint), roughness=0.35, template=True)
-    scene.mesh("wreck_marlin", car(CHAR, wreck=True), roughness=0.95, template=True)
-    scene.mesh("wheel_marlin", wheel(), roughness=0.6, template=True)
     scene.mesh("prop_crate", box((0.55, 0.55, 0.55), (0.78, 0.55, 0.28)), template=True)
     scene.mesh("prop_barrel", cylinder(0.38, 0.55, (0.15, 0.35, 0.65), 16), roughness=0.5, template=True)
     scene.mesh("prop_ball", ball(0.8, (0.95, 0.95, 0.92), (0.9, 0.2, 0.15)), roughness=0.4, template=True)
@@ -144,6 +140,10 @@ def build():
     golden_hour.light(scene)
     scene.mesh("boardwalk", arena(boardwalk.build()))
     scene.mesh("sea", Mesh().add(box((900, 0.1, 900), (0.04, 0.16, 0.22)), (0, -8.2, 0)), roughness=0.25)
+    for i, paint in enumerate(PAINT):
+        scene.mesh(f"car_marlin_{i + 1}", car(paint), roughness=0.35, template=True)
+    scene.mesh("wreck_marlin", car(CHAR, wreck=True), roughness=0.95, template=True)
+    scene.mesh("wheel_marlin", wheel(), roughness=0.6, template=True)
     things(scene)
     scene.camera((0, 6, -60), 0, -10)
     return scene

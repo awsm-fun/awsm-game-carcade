@@ -14,6 +14,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import golden_hour  # noqa: E402
 import greybox  # noqa: E402
 import kit  # noqa: E402
+import marlin  # noqa: E402
 import pier  # noqa: E402
 import shaders  # noqa: E402
 from bundle import Mesh, Scene  # noqa: E402
@@ -44,6 +45,40 @@ def surface(scene, name, metres, normal=1.0, worn=True, wet=1.0):
     return material
 
 
+def picture(scene, name, kind):
+    return {"asset": scene.texture(TEXTURES / f"{name}.ktx2", kind), "sampler": {"anisotropy": 8}}
+
+
+def cars(scene, shader):
+    """Four Marlins in their paint, a burnt one, and a wheel."""
+    art = marlin.finish(marlin.car())
+    glow = lambda strength: {"shader": shader["glow"], "uniforms": {"strength": ("f32", strength)}, "shadow": False}
+    parts = {
+        "trim": {"roughness": 0.55},
+        "metal": {"metallic": 1.0, "roughness": 0.24},
+        "glass": {"base": (0.012, 0.016, 0.022), "roughness": 0.05},
+        "lamp": glow(5.0), "tail": glow(3.0),
+    }
+    for seat in range(4):
+        name = f"car_marlin_{seat + 1}"
+        scene.group(name, template=True)
+        scene.mesh("paint", art["paint"], group=name, metallic=1.0, roughness=1.0, normal_scale=0.8,
+                   base_color_texture=picture(scene, f"livery_{seat + 1}_color", "albedo"),
+                   normal_texture=picture(scene, "livery_normal", "normal"),
+                   metallic_roughness_texture=picture(scene, "livery_surface", "metallic_roughness"),
+                   occlusion_texture=picture(scene, "livery_surface", "metallic_roughness"),
+                   extensions={"clearcoat": {"factor": 1.0, "roughness_factor": 0.05}})
+        for part, look in parts.items():
+            scene.mesh(part, art[part], group=name, **look)
+    scene.mesh("wreck_marlin", marlin.wreck(art), roughness=0.9, template=True)
+    wheel = marlin.wheel()
+    scene.group("wheel_marlin", template=True)
+    scene.mesh("tyre", wheel["tyre"], group="wheel_marlin", roughness=0.86)
+    scene.mesh("rim", wheel["metal"], group="wheel_marlin", metallic=1.0, roughness=0.3)
+    for name, one in (("car", art), ("wheel", wheel)):
+        print(name, sum(len(m.indices) // 3 for m in one.surfaces.values()), "triangles")
+
+
 def main(folder):
     start = time.time()
     scene = Scene("carcade", golden_hour.settings())
@@ -66,6 +101,7 @@ def main(folder):
     scene.mesh("pier_glow", art["glow"], shader=shader["glow"], uniforms={"strength": ("f32", 4.0)}, shadow=False)
     scene.mesh("sea", kit.grid((-1400, pier.SEA, 1400), (2800, 0, 0), (0, 0, -2800), 2, 2), shader=shader["sea"], shadow=False)
 
+    cars(scene, shader)
     greybox.things(scene)
     scene.camera((0, 6, -60), 0, -10)
     scene.write(folder)
