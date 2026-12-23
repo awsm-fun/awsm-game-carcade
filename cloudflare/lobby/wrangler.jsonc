@@ -11,6 +11,8 @@
   // Migrations are append-only.
   "durable_objects": { "bindings": [{ "name": "LOBBY", "class_name": "LobbyRoom" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LobbyRoom"] }],
+  // Where the game's page is: the only one that may connect.
+  "vars": { "PAGE_ORIGIN": "https://cdn.awsm.fun" },
   // Our own log lines only: the invocation logs keep each player's address.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // Attached on every deploy (and created in a fresh account): no dashboard step.
