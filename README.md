@@ -49,11 +49,12 @@ flowchart LR
   `python3 tools/art/greybox.py media/live/bundle` a plain scene to drive around in.
   It replaces only a scene it made itself.
 - `dom/game.js`: which keys reach the game, and the HUD's words.
-- `media/live/bundle/`: the scene the renderer loads (`scene.toml` and `assets/`). What it is made from is in `media/original/`.
-  Media is too big for git, so all of `media/` is ignored. Without a scene the
+- `media/live/bundle/`: the scene the renderer loads (`scene.toml` and `assets/`). What
+  it is made from is in `media/original/`. Media is too big for git, so all of `media/` is ignored. Without a scene the
   tests run, but the game doesn't: copy `media/live/` from another checkout, or
   make the plain one with `greybox.py` above.
-- `app/src/lobby/`: the lobby that will introduce players, in C. A skeleton so far.
+- `app/src/lobby/`: the lobby that introduces players, in C. `lobby.c` has the rules,
+  `lobby_wire.h` every message between browser and lobby.
 - `cloudflare/lobby/`: the Cloudflare Worker that runs it, as `lobby.wasm`.
 - `taskfile/config.yml`: ports, names and addresses. Secrets are in `.env` (`.env.example`).
 - `e2e/`: browser tests.
