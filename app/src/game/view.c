@@ -433,8 +433,7 @@ static void step_marks(runtime_state *runtime, game_state *game) {
             runtime_set_pose(runtime, slot, middle, to_quat(car->rotation), false);
         }
         if (on) {
-            // Flares up, then lets one see the car. Written every step: the first
-            // copy of a shader has no values of its own until one is written.
+            // Flares up, then lets one see the car.
             float flare = game->shield_flare[c];
             runtime_set_slot_uniform(runtime, slot, "strength", 0.65f + 1.6f * flare);
             game->shield_flare[c] = flare * 0.93f;
