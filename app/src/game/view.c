@@ -428,9 +428,18 @@ static void step_marks(runtime_state *runtime, game_state *game) {
             car->wrecked == 0 && car->shield > 0 && (car->shield > 45 || car->shield % 10 < 6);
         if (on != game->shown_shields[c]) {
             game->shown_shields[c] = on;
-            show(runtime, slot, on ? "fx_shield" : nullptr, middle, rotation);
+            show(runtime, slot, on ? "fx_shield" : nullptr, middle, to_quat(car->rotation));
         } else if (on) {
-            runtime_set_pose(runtime, slot, middle, rotation, false);
+            runtime_set_pose(runtime, slot, middle, to_quat(car->rotation), false);
+        }
+        if (on) {
+            // Flares up, then lets one see the car. Written every step: the first
+            // copy of a shader has no values of its own until one is written.
+            float flare = game->shield_flare[c];
+            runtime_set_slot_uniform(runtime, slot, "strength", 0.65f + 1.6f * flare);
+            game->shield_flare[c] = flare * 0.93f;
+        } else if (car->shield == 0) {
+            game->shield_flare[c] = 1.0f;
         }
     }
 }
