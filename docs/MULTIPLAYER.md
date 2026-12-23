@@ -176,19 +176,29 @@ At the end, all four sign the result.
    pause.
 2. Nothing unsigned reaches the game. Every signature includes the match it is for.
 3. Who may vote depends only on what is already settled, never on what one browser
-   happens to see.
+   happens to see. It is everyone who has moved lately, except those thrown out. Only
+   moments in which at least three played count as "lately": if all four computers sleep,
+   the voters stay the same, and the match goes on when they wake.
 4. A browser that was reloaded doesn't vote on anything it may have voted on before.
 5. No browser starts a match without checking the signed line-up itself.
 6. Whether a list may be voted for never changes while the vote goes on. Otherwise some
    could be bound to a list that nobody else accepts any more, and the match would stop.
+   So everyone checks everything in it, also what they know already, and a list with
+   anything wrong in it doesn't count at all.
+7. Whoever is thrown out stays out, even when their seat goes to somebody else. The
+   newcomer starts with nothing: no vote until they have moved, and no old proofs or
+   moves against them.
 
 ## What it doesn't do
 
 - It can't stop a program from playing for someone: perfect aim looks like good aim.
 - Every browser knows the whole match, so there are no secrets to hide from a modified
   one.
-- Two cheats who work together can block the voting in a match of four. That stops the
-  match, but doesn't win it.
+- It holds against one cheat, not against two who work together. Two of four can stop the
+  match. If they also vote both ways, they can get the two honest players to settle
+  different things.
+- Anyone with a new key can ask for an empty seat. So a cheat could ask for it too, with a
+  second key, and then there are two. How to choose who gets the seat is still open.
 - It can't lose two at once. A newcomer gets a vote only some seconds after the seat was
   empty. If someone else leaves for good before that, the match stays paused. A player
   whose connection comes back can end a pause, but one who reloaded can't: they may not
