@@ -32,8 +32,8 @@ static const char *const PICKUP_NODES[SIM_PICKUP_KINDS] = {
 };
 
 // The Ferris wheel's middle and size, as in tools/art/boardwalk.py.
-static const vec3 WHEEL_HUB = {0.0f, 15.0f, 4.0f};
-constexpr float WHEEL_RADIUS = 13.0f;
+static const vec3 WHEEL_HUB = {0.0f, 17.5f, 4.0f};
+constexpr float WHEEL_RADIUS = 11.0f;
 constexpr float WHEEL_SPEED = 0.09f; // rad/s
 constexpr float SEA = -8.2f;
 

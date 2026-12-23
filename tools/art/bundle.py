@@ -9,6 +9,7 @@ import math
 import pathlib
 import shutil
 import struct
+import subprocess
 import sys
 import uuid
 
@@ -158,12 +159,13 @@ def hull(rings, color=(1, 1, 1)):
 
 
 def write_glb(path, mesh):
+    """Rounded to a millimetre, which packs much better."""
     count = len(mesh.positions)
     wide = count > 65535
     chunks = [
-        b"".join(struct.pack("<3f", *p) for p in mesh.positions),
+        b"".join(struct.pack("<3f", *(round(c * 1024) / 1024 for c in p)) for p in mesh.positions),
         b"".join(struct.pack("<3f", *n) for n in mesh.normals),
-        b"".join(struct.pack("<2f", *t) for t in mesh.uvs),
+        b"".join(struct.pack("<2f", *(round(c * 4096) / 4096 for c in t)) for t in mesh.uvs),
         b"".join(struct.pack("<4B", *(round(max(0, min(1, c)) * 255) for c in (*k, 1))) for k in mesh.colors),
         struct.pack(f"<{len(mesh.indices)}{'I' if wide else 'H'}", *mesh.indices),
     ]
@@ -240,6 +242,7 @@ class Scene:
         self.name, self.settings = name, settings or {}
         self.meshes, self.files, self.textures, self.shaders = {}, {}, {}, []
         self.nodes, self.groups = [], {}
+        self.moving = set()  # meshes that a shader moves
 
     # ── Files ──
 
@@ -290,7 +293,9 @@ class Scene:
         """A node with a mesh. `template`: only copies of it are seen. `more`: whatever else
         the renderer's material has, or for a `shader` the (type, value) of its `uniforms`."""
         label = f"{group}/{name}" if group else name
-        asset, variant = make_id("mesh " + label), make_id("variant " + label)
+        # The same mesh twice is one file.
+        asset = next((a for a, m in self.meshes.items() if m is mesh), make_id("mesh " + label))
+        variant = make_id("variant " + label)
         self.meshes[asset] = mesh
         if shader is None:
             instance = {"asset": make_id("material " + label), "inline": {
@@ -298,6 +303,8 @@ class Scene:
                 "emissive": floats(emissive), "double_sided": False, "vertex_colors_enabled": True, "shading": "pbr", **more,
             }}
         else:
+            if any(s[0] == shader and s[3] is not None for s in self.shaders):
+                self.moving.add(asset)
             instance = {"asset": shader, "uniform_overrides": {k: {"kind": t, "value": v} for k, (t, v) in (uniforms or {}).items()}}
         self._node(name, {"mesh": {
             "mesh": asset, "selected_variant": variant, "shadow": {"cast": shadow, "receive": True},
@@ -347,5 +354,7 @@ class Scene:
             "assets": table, "custom_materials": custom, "nodes": self.nodes,
         })
         scene.write_text(MADE_BY + text + "\n")
+        pack = pathlib.Path(__file__).parent / "pack/Cargo.toml"
+        subprocess.run(["cargo", "run", "--release", "--quiet", "--manifest-path", pack, "--", assets, *sorted(self.moving)], check=True)
         size = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
         print(f"{self.name}: {len(self.meshes)} meshes, {len(self.textures)} textures, {size / 1e6:.2f} MB")

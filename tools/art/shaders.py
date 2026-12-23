@@ -74,6 +74,9 @@ return OpaqueShadingOutput(color, 1.0);
 # its particle flies to (so that the mesh is as big as the effect), its uv says which
 # corner it is, and its normal is three random numbers. The game turns the copy towards
 # the camera and says how old it is: `age`, 0 .. 1. With `loops` it runs by itself.
+#
+# What a see-through shader returns is already multiplied by its alpha, so light can also
+# be added without covering anything.
 
 # A shader here is the inside of a function, so what two of them share is pasted in.
 FX_AGE = """
@@ -116,7 +119,8 @@ let far = length(corner);
 if (m.stretch > 0.0) {
     let body = smoothstep(1.0, 0.0, abs(corner.y)) * smoothstep(1.0, 0.2, abs(corner.x));
     let hot = m.heat * (1.0 - age * 0.7) * mix(vec3<f32>(1.0, 0.30, 0.06), vec3<f32>(1.0, 0.78, 0.42), (1.0 - age) * body);
-    return TransparentShadingOutput(vec4<f32>(hot, body * m.alpha * (1.0 - age * age)));
+    let left = body * m.alpha * (1.0 - age * age);
+    return TransparentShadingOutput(vec4<f32>(hot * left, left));
 }
 var cloud = 0.0;
 var q = corner * 1.7 + dice.xy * 37.0 + vec2<f32>(0.0, -age * 1.2);
@@ -131,7 +135,7 @@ for (var i = 0; i < 3; i = i + 1) {
     q = q * 2.1 + 3.7;
     weight *= 0.6;
 }
-let thick = smoothstep(1.0, 0.25, far + (cloud - 0.45) * 1.15);
+let thick = (1.0 - smoothstep(0.35, 0.95, far + (0.42 - cloud) * 1.1)) * (1.0 - smoothstep(0.72, 1.0, far));
 // Fire first, from white over orange to red, then what it leaves.
 let burn = clamp(1.0 - age / max(m.burn, 0.001), 0.0, 1.0);
 let heat = burn * smoothstep(0.15, 0.85, thick * (0.35 + 0.9 * cloud) + burn * 0.45);
@@ -139,11 +143,11 @@ let fire = m.heat * (vec3<f32>(1.0, 0.16, 0.02) * smoothstep(0.02, 0.45, heat) +
     + vec3<f32>(0.5, 0.6, 0.55) * smoothstep(0.75, 1.0, heat));
 // Smoke is lit by the low sun from one side, and by the sky.
 let side = clamp(0.5 + 0.38 * corner.y + 0.30 * corner.x + (cloud - 0.5) * 0.9, 0.0, 1.0);
-let smoke = m.tint * mix(vec3<f32>(0.34, 0.30, 0.38), vec3<f32>(1.55, 1.12, 0.78), side);
+let smoke = m.tint * mix(vec3<f32>(0.20, 0.18, 0.23), vec3<f32>(1.10, 0.76, 0.52), side);
 let fade = smoothstep(0.0, 0.06, age) * pow(1.0 - age, 1.3);
 let glow = clamp(heat * 1.6, 0.0, 1.0);
 let alpha = thick * mix(m.alpha * fade, clamp(thick * 1.3, 0.0, 1.0), glow);
-return TransparentShadingOutput(vec4<f32>(mix(smoke, fire, glow), clamp(alpha, 0.0, 1.0)));
+return TransparentShadingOutput(vec4<f32>(mix(smoke, fire, glow) * alpha, alpha));
 """
 
 FX_UNIFORMS = [
@@ -162,7 +166,8 @@ let cell = abs(fract(uv + vec2<f32>(0.5 * floor(uv.y), 0.0)) - 0.5);
 let grid = smoothstep(0.42, 0.50, max(cell.x, cell.y));
 let wave = 0.5 + 0.5 * sin(input.world_position.y * 7.0 - time * 6.0);
 let light = rim * 1.4 + grid * 0.22 * (0.4 + wave) + 0.03;
-return TransparentShadingOutput(vec4<f32>(input.material.color * input.material.strength, clamp(light, 0.0, 0.8)));
+// Light that only adds: hardly any alpha.
+return TransparentShadingOutput(vec4<f32>(input.material.color * input.material.strength * light, clamp(light * 0.25, 0.0, 0.3)));
 """
 
 # Rubber on the boards. Its age only fades it.
@@ -171,7 +176,8 @@ let uv = material_uv(input, 0u);
 let across = smoothstep(0.0, 0.2, uv.x) * smoothstep(1.0, 0.8, uv.x);
 let tread = 0.75 + 0.25 * smoothstep(0.2, 0.5, abs(fract(uv.x * 4.0) - 0.5) * 2.0);
 let grit = 0.72 + 0.28 * sin(uv.y * 41.0 + sin(uv.x * 23.0) * 2.0);
-return TransparentShadingOutput(vec4<f32>(vec3<f32>(0.006, 0.005, 0.005), across * tread * grit * 0.62 * (1.0 - input.material.age)));
+let dark = across * tread * grit * 0.62 * (1.0 - input.material.age);
+return TransparentShadingOutput(vec4<f32>(vec3<f32>(0.006, 0.005, 0.005) * dark, dark));
 """
 
 

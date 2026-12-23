@@ -200,7 +200,7 @@ def color3(*rgb):
 EFFECTS = {
     # A rocket, or a car, going up: fire that turns to smoke, and sparks.
     "fx_blast": [
-        (26, 1.9, {"up": 0.6}, dict(size=0.7, size_end=1.75, burst=4.0, rise=2.6, burn=0.42, heat=16.0, alpha=0.62, spread=0.12, drift=0.8)),
+        (26, 1.9, {"up": 0.6}, dict(size=0.7, size_end=1.75, burst=4.0, rise=2.6, burn=0.42, heat=16.0, alpha=0.85, spread=0.12, drift=0.8)),
         (34, 5.5, {"up": 0.75, "start": 0.3}, dict(size=0.045, size_end=0.02, burst=2.2, rise=2.0, fall=5.0, stretch=7.0, heat=26.0, alpha=1.0, spread=0.1)),
     ],
     # Something small: a bullet that hits, a scrape.
@@ -210,18 +210,18 @@ EFFECTS = {
     ],
     "fx_muzzle": [(5, 0.16, {}, dict(size=0.16, size_end=0.26, burst=2.0, rise=0.0, burn=1.2, heat=20.0, alpha=0.0, spread=0.0))],
     # Behind a rocket.
-    "fx_trail": [(3, 0.22, {}, dict(size=0.16, size_end=0.62, burst=2.0, rise=0.35, burn=0.10, heat=14.0, alpha=0.42, spread=0.1, drift=0.3))],
+    "fx_trail": [(3, 0.22, {}, dict(size=0.16, size_end=0.62, burst=2.0, rise=0.35, burn=0.10, heat=14.0, alpha=0.6, spread=0.1, drift=0.3))],
     # Off the tyres.
-    "fx_tyre": [(4, 0.45, {"up": 0.8}, dict(size=0.24, size_end=1.05, burst=2.2, rise=0.7, alpha=0.30, spread=0.15, drift=0.6, tint=color3(0.62, 0.58, 0.55)))],
-    "fx_dust": [(6, 1.5, {"up": 1.0, "flat": 0.35}, dict(size=0.30, size_end=1.2, burst=2.6, rise=0.5, alpha=0.30, spread=0.1, drift=0.5, tint=color3(0.62, 0.50, 0.38)))],
+    "fx_tyre": [(4, 0.45, {"up": 0.8}, dict(size=0.24, size_end=1.05, burst=2.2, rise=0.7, alpha=0.5, spread=0.15, drift=0.6, tint=color3(0.62, 0.58, 0.55)))],
+    "fx_dust": [(6, 1.5, {"up": 1.0, "flat": 0.35}, dict(size=0.30, size_end=1.2, burst=2.6, rise=0.5, alpha=0.5, spread=0.1, drift=0.5, tint=color3(0.62, 0.50, 0.38)))],
     # Into the sea.
     "fx_splash": [(30, 3.4, {"up": 1.0, "flat": 1.6}, dict(size=0.35, size_end=1.1, burst=2.0, rise=3.5, fall=7.0, alpha=0.75, spread=0.15, tint=color3(0.80, 0.82, 0.84)))],
     # These run by themselves, on a car.
     "fx_fire": [
-        (14, 0.75, {"flat": 0.3, "up": 1.0}, dict(size=0.42, size_end=0.30, loops=0.9, burst=0.7, rise=1.5, burn=1.0, heat=9.0, alpha=0.25)),
-        (12, 0.6, {"flat": 0.3, "up": 1.0}, dict(size=0.40, size_end=1.6, loops=0.42, burst=0.8, rise=4.2, alpha=0.55, drift=1.4, tint=color3(0.13, 0.12, 0.12))),
+        (22, 1.35, {"flat": 0.3, "up": 1.0}, dict(size=0.62, size_end=0.42, loops=0.9, burst=0.7, rise=2.3, burn=1.05, heat=9.0, alpha=0.25)),
+        (20, 1.0, {"flat": 0.3, "up": 1.0}, dict(size=0.60, size_end=2.3, loops=0.36, burst=0.8, rise=6.5, alpha=0.85, drift=2.4, tint=color3(0.12, 0.11, 0.11))),
     ],
-    "fx_smoke": [(7, 0.25, {"flat": 0.4, "up": 1.0}, dict(size=0.16, size_end=0.85, loops=0.8, burst=0.8, rise=1.9, alpha=0.34, drift=1.0, tint=color3(0.30, 0.29, 0.29)))],
+    "fx_smoke": [(7, 0.25, {"flat": 0.4, "up": 1.0}, dict(size=0.16, size_end=0.85, loops=0.8, burst=0.8, rise=1.9, alpha=0.6, drift=1.0, tint=color3(0.30, 0.29, 0.29)))],
 }
 
 
@@ -282,7 +282,8 @@ def add(scene, shader, surface):
     bubble = ball(1.0, (1, 1, 1), sides=40)
     bubble.uvs = [(math.atan2(p[0], p[2]) / (2 * math.pi) + 0.5, p[1] * 0.5 + 0.5) for p in bubble.positions]
     bubble.positions = [(x * 1.55, y * 1.35, z * 2.95) for x, y, z in bubble.positions]
-    scene.mesh("fx_shield", bubble, template=True, shader=shader["shield"], shadow=False)
+    scene.mesh("fx_shield", bubble, template=True, shader=shader["shield"], shadow=False,
+               uniforms={"color": color3(0.10, 0.75, 1.0), "strength": ("f32", 1.3)})
     skid = Mesh()
     skid.face([(-0.12, 0, 1.0), (0.12, 0, 1.0), (0.12, 0, -1.0), (-0.12, 0, -1.0)], (1, 1, 1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
     scene.mesh("fx_skid", skid, template=True, shader=shader["skid"], shadow=False)

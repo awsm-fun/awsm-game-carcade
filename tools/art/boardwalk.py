@@ -12,8 +12,8 @@ SHORE_X, SHORE_Z0, SHORE_Z1 = 62, -72, -42
 PIER_X, PIER_Z1 = 40, 58
 LOW_Y, LOW_X0, LOW_Z0, LOW_Z1 = -3.2, -62, -26, 42
 COASTER_Y, COASTER_X, COASTER_W = 7.0, 51, 7.5
-WHEEL = (0, 15.0, 4)  # the hub
-WHEEL_RADIUS = 13.0
+WHEEL = (0, 17.5, 4)  # the hub: high enough that what hangs from it clears the cars
+WHEEL_RADIUS = 11.0
 
 
 def build():
