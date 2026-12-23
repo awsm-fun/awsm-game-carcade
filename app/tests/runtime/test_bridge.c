@@ -62,6 +62,14 @@ static void test_layout(void) {
     CHECK(b->timing_capacity == BRIDGE_TIMING_CAPACITY);
     CHECK(b->timing_stride == sizeof(bridge_timing));
     end = b->timing_offset + b->timing_capacity * b->timing_stride;
+    CHECK(end <= b->hud_offset);
+    end = b->hud_offset + (uint32_t)sizeof(bridge_hud);
+    for (int i = 0; i < BRIDGE_BYTES_COUNT; ++i) {
+        CHECK(b->bytes_offset[i] % BRIDGE_ALIGN == 0);
+        CHECK(b->bytes_offset[i] >= end);
+        end = b->bytes_offset[i] + b->bytes_header_size + BRIDGE_BYTES_CAPACITY;
+        CHECK(bridge_get_bytes(b, i)->capacity == BRIDGE_BYTES_CAPACITY);
+    }
     CHECK(end <= b->total_size);
 
     // Freshly zeroed.
@@ -204,6 +212,131 @@ static void test_ring_counter_wrap(void) {
     bridge_destroy(b);
 }
 
+// ── Byte rings ──
+
+static uint8_t sent[BRIDGE_MESSAGE_MAX], got[BRIDGE_MESSAGE_MAX];
+
+static void fill(uint8_t *bytes, uint32_t length, uint32_t seed) {
+    for (uint32_t i = 0; i < length; ++i) {
+        bytes[i] = (uint8_t)(seed * 31u + i * 7u);
+    }
+}
+
+// Messages of every length come out whole and in order, also those that go
+// round the end of the ring, and when the counters wrap at 2^32.
+static void test_bytes_of_any_length(void) {
+    bridge_header *b = bridge_create(60.0f);
+    bridge_bytes *ring = bridge_get_bytes(b, BRIDGE_BYTES_DOM_TO_APP);
+    const uint32_t start = 0u - 3u * BRIDGE_BYTES_CAPACITY; // wraps on the way
+    atomic_store(&ring->head, start);
+    atomic_store(&ring->tail, start);
+    bridge_message out;
+    CHECK(!bridge_bytes_pop(ring, &out, got));
+    uint32_t next_read = 0, length_of[4000];
+    for (uint32_t i = 0; i < 4000; ++i) {
+        length_of[i] = i < 40 ? i : i == 40 ? BRIDGE_MESSAGE_MAX : (i * 7919u) % 1101u;
+        fill(sent, length_of[i], i);
+        bridge_message in = {.length = length_of[i], .type = i, .u = {i ^ 5u, ~i}};
+        CHECK(bridge_bytes_push(ring, &in, sent, false));
+        while (next_read + 9 < i || (i == 3999 && next_read < 4000)) {
+            bool right = bridge_bytes_pop(ring, &out, got) && out.type == next_read &&
+                         out.length == length_of[next_read] && out.u[0] == (next_read ^ 5u) &&
+                         out.u[1] == ~next_read;
+            fill(sent, length_of[next_read], next_read);
+            right = right && memcmp(sent, got, length_of[next_read]) == 0;
+            CHECK(right);
+            next_read += 1;
+        }
+    }
+    CHECK(!bridge_bytes_pop(ring, &out, got));
+    CHECK(atomic_load(&ring->head) < start); // it did wrap
+    CHECK(atomic_load(&ring->dropped) == 0 && atomic_load(&ring->broken) == 0);
+    bridge_destroy(b);
+}
+
+// All that three players send at once to someone who comes back.
+static void test_bytes_hold_a_burst(void) {
+    bridge_header *b = bridge_create(60.0f);
+    bridge_bytes *ring = bridge_get_bytes(b, BRIDGE_BYTES_DOM_TO_APP);
+    for (int i = 0; i < 3 * 40; ++i) {
+        CHECK(bridge_bytes_push(ring, &(bridge_message){.length = 1100}, sent, true));
+    }
+    bridge_destroy(b);
+}
+
+static void test_bytes_full(void) {
+    bridge_header *b = bridge_create(60.0f);
+    bridge_bytes *ring = bridge_get_bytes(b, BRIDGE_BYTES_APP_TO_DOM);
+    const bridge_message packet = {.length = 1000, .type = 1}, answer = {.length = 64, .type = 2};
+    fill(sent, 1000, 3);
+    uint32_t packets = 0, answers = 0;
+    while (bridge_bytes_push(ring, &packet, sent, true)) {
+        packets += 1;
+    }
+    CHECK(atomic_load(&ring->dropped) == 1);
+    // There is still room for what may not get lost.
+    while (bridge_bytes_push(ring, &answer, sent, false)) {
+        answers += 1;
+    }
+    CHECK(answers >= BRIDGE_BYTES_KEPT / 80u);
+    CHECK(atomic_load(&ring->dropped) == 2);
+    CHECK(atomic_load(&ring->head) <= BRIDGE_BYTES_CAPACITY);
+    // What was refused left no trace, and what got in is unharmed.
+    bridge_message out;
+    for (uint32_t i = 0; i < packets + answers; ++i) {
+        CHECK(bridge_bytes_pop(ring, &out, got) && out.type == (i < packets ? 1u : 2u));
+        CHECK(memcmp(sent, got, out.length) == 0);
+    }
+    CHECK(!bridge_bytes_pop(ring, &out, got));
+    // Longer than any message may be.
+    CHECK(!bridge_bytes_push(ring, &(bridge_message){.length = BRIDGE_MESSAGE_MAX + 1u}, sent,
+                             false));
+    CHECK(!bridge_bytes_push(ring, &(bridge_message){.length = UINT32_MAX}, sent, false));
+    CHECK(atomic_load(&ring->broken) == 0);
+    bridge_destroy(b);
+}
+
+// Counters and lengths that make no sense. The sanitizers of the debug build
+// notice a read or write outside; here the reader starts afresh every time.
+static void test_bytes_believe_nothing(void) {
+    bridge_header *b = bridge_create(60.0f);
+    bridge_bytes *ring = bridge_get_bytes(b, BRIDGE_BYTES_APP_TO_DOM); // last in the block
+    bridge_message out;
+    const struct {
+        uint32_t tail, waiting, length;
+    } CASES[] = {
+        {0, 16, 4},                // longer than what is there
+        {0, 64, UINT32_MAX},       // rounding it up gives 0
+        {0, 64, UINT32_MAX - 15u}, // with its head, too
+        {0, BRIDGE_BYTES_CAPACITY, BRIDGE_MESSAGE_MAX + 1u},
+        {0, BRIDGE_BYTES_CAPACITY + 4u, 8}, // more than fits
+        {0, UINT32_MAX - 3u, 8},            // the reader is ahead
+        {0, 8, 0},                          // half a head
+        {0, 30, 4},                         // not whole words
+        {2, 64, 4},
+        {BRIDGE_BYTES_CAPACITY - 4u, 16, 1}, // round the end
+    };
+    for (size_t i = 0; i < sizeof CASES / sizeof CASES[0]; ++i) {
+        uint32_t tail = CASES[i].tail;
+        memset(ring + 1, 0, BRIDGE_BYTES_CAPACITY);
+        memcpy((uint8_t *)(ring + 1) + tail, &CASES[i].length, 4);
+        atomic_store(&ring->tail, tail);
+        atomic_store(&ring->head, tail + CASES[i].waiting);
+        CHECK(!bridge_bytes_pop(ring, &out, got));
+        CHECK(atomic_load(&ring->broken) == i + 1);
+        CHECK(atomic_load(&ring->tail) == atomic_load(&ring->head));
+    }
+    // And it works again afterwards.
+    atomic_store(&ring->head, 0);
+    atomic_store(&ring->tail, 0);
+    CHECK(bridge_bytes_push(ring, &(bridge_message){.length = 5, .type = 9}, sent, false));
+    CHECK(bridge_bytes_pop(ring, &out, got) && out.type == 9 && out.length == 5);
+    // A reader that claims to be ahead: nothing is written.
+    atomic_store(&ring->tail, atomic_load(&ring->head) + 4u);
+    CHECK(!bridge_bytes_push(ring, &(bridge_message){.length = 5}, sent, false));
+    bridge_destroy(b);
+}
+
 static void test_snapshot_seqlock(void) {
     bridge_header *b = bridge_create(60.0f);
 
@@ -301,6 +434,10 @@ int main(void) {
     test_ring_fifo_and_wraparound();
     test_ring_full_drops();
     test_ring_counter_wrap();
+    test_bytes_of_any_length();
+    test_bytes_hold_a_burst();
+    test_bytes_full();
+    test_bytes_believe_nothing();
     test_snapshot_seqlock();
     test_input_readers();
     test_timing_table();

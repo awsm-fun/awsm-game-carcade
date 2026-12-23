@@ -132,6 +132,16 @@
 // Records per event ring. Must be a power of two.
 #define BRIDGE_RING_CAPACITY 1024u
 
+// Bytes in each of the two byte rings. Must be a power of two. A player who comes
+// back is sent 40 settled blocks by each of the three others at once: about 110 KB.
+#define BRIDGE_BYTES_CAPACITY (256u * 1024u)
+
+// The most one message can carry. The lobby's longest is a little over 8 KB.
+#define BRIDGE_MESSAGE_MAX (16u * 1024u)
+
+// What messages that may get lost must leave free, for those that may not.
+#define BRIDGE_BYTES_KEPT (32u * 1024u)
+
 // ── Header ─────────────────────────────────────────────────────────────────
 
 // Index into bridge_header.ring_offset.
@@ -141,6 +151,13 @@ enum {
     BRIDGE_RING_APP_TO_RENDERER = 2,
     BRIDGE_RING_APP_TO_DOM = 3,
     BRIDGE_RING_COUNT = 4,
+};
+
+// Index into bridge_header.bytes_offset.
+enum {
+    BRIDGE_BYTES_DOM_TO_APP = 0,
+    BRIDGE_BYTES_APP_TO_DOM = 1,
+    BRIDGE_BYTES_COUNT = 2,
 };
 
 typedef struct bridge_header {
@@ -200,8 +217,10 @@ typedef struct bridge_header {
     uint32_t hud_offset; // 116  the bridge_hud
     uint32_t hud_words;  // 120  how many numbers it holds
 
-    uint32_t reserved1; // 124
-} bridge_header;        // 128
+    uint32_t bytes_header_size;                // 124  bytes before a byte ring's first byte
+    uint32_t bytes_offset[BRIDGE_BYTES_COUNT]; // 128  each points at a bridge_bytes
+    uint32_t reserved[14];                     // 136
+} bridge_header;                               // 192
 
 // ── Input state (dom → app) ────────────────────────────────────────────────
 
@@ -444,6 +463,40 @@ typedef struct bridge_record {
     }; //  8
 } bridge_record; // 64
 
+// ── Byte rings ─────────────────────────────────────────────────────────────
+//
+// For messages of any length: packets from and to the other players, and what
+// the app asks of the page (sign this, close that) with its answers. The rings
+// above only hold records of one size.
+//
+// A message is a bridge_message, its bytes, and up to three bytes of padding, so
+// that the next one starts on a word again. It goes on at the start of the ring
+// when it reaches the end.
+//
+// The writer never waits: a message that doesn't fit is left out whole, and
+// counted in `dropped`. One that may get lost (a packet: those get lost anyway)
+// is already left out when less than BRIDGE_BYTES_KEPT would stay free, so that a
+// flood of them can't push out one that may not.
+//
+// The reader believes nothing: whatever the counters and lengths say, it stays
+// inside the ring. When they make no sense it can't know where the next message
+// starts, so it skips all that is waiting and counts that in `broken`.
+
+typedef struct bridge_bytes {
+    _Atomic uint32_t head;    //  0  bytes ever written  (writer only)
+    _Atomic uint32_t tail;    //  4  bytes ever read     (reader only)
+    uint32_t capacity;        //  8  power of two
+    _Atomic uint32_t dropped; // 12  messages there was no room for
+    _Atomic uint32_t broken;  // 16  times the reader had to start afresh
+    uint32_t reserved[11];    // 20
+} bridge_bytes;               // 64, followed by `capacity` bytes
+
+typedef struct bridge_message {
+    uint32_t length; //  0  of the bytes that follow, at most BRIDGE_MESSAGE_MAX
+    uint32_t type;   //  4  the game's own (ONLINE_* in game/online.h)
+    uint32_t u[2];   //  8  two numbers that go with it
+} bridge_message;    // 16
+
 enum { BRIDGE_HUD_WORDS = 126 };
 
 // What the page shows over the picture, as numbers: written whole by the app
@@ -648,7 +701,7 @@ static inline uint32_t bridge_hash(const char *name) {
 
 static_assert(sizeof(_Atomic uint32_t) == 4, "atomics must be plain 32-bit words");
 
-static_assert(sizeof(bridge_header) == 128, "bridge_header size");
+static_assert(sizeof(bridge_header) == 192, "bridge_header size");
 static_assert(offsetof(bridge_header, step_hz) == 16, "bridge_header.step_hz");
 static_assert(offsetof(bridge_header, frame_tick) == 20, "bridge_header.frame_tick");
 static_assert(offsetof(bridge_header, latest_step) == 24, "bridge_header.latest_step");
@@ -664,6 +717,8 @@ static_assert(offsetof(bridge_header, frame_time_valid) == 100, "bridge_header.f
 static_assert(offsetof(bridge_header, timing_offset) == 104, "bridge_header.timing_offset");
 
 static_assert(offsetof(bridge_header, hud_offset) == 116, "bridge_header.hud_offset");
+static_assert(offsetof(bridge_header, bytes_header_size) == 124, "bridge_header.bytes_header_size");
+static_assert(offsetof(bridge_header, bytes_offset) == 128, "bridge_header.bytes_offset");
 
 static_assert(sizeof(bridge_hud) == 512, "bridge_hud size");
 static_assert(offsetof(bridge_hud, words) == 8, "bridge_hud.words");
@@ -701,6 +756,12 @@ static_assert(offsetof(bridge_snapshot_header, camera) == 16, "bridge_snapshot_h
 static_assert(sizeof(bridge_ring) == 64, "bridge_ring size");
 static_assert(offsetof(bridge_ring, capacity) == 8, "bridge_ring.capacity");
 static_assert(offsetof(bridge_ring, dropped) == 12, "bridge_ring.dropped");
+
+static_assert(sizeof(bridge_bytes) == 64, "bridge_bytes size");
+static_assert(offsetof(bridge_bytes, broken) == 16, "bridge_bytes.broken");
+static_assert(sizeof(bridge_message) == 16, "bridge_message size");
+static_assert((BRIDGE_BYTES_CAPACITY & (BRIDGE_BYTES_CAPACITY - 1u)) == 0,
+              "byte ring capacity must be a power of two");
 
 static_assert(sizeof(bridge_record) == 64, "bridge_record size");
 static_assert(sizeof(bridge_timing) == 64, "bridge_timing size");
@@ -784,6 +845,20 @@ bool bridge_ring_push(bridge_ring *ring, const bridge_record *record);
 
 // Consumer side. Returns false when the ring is empty.
 bool bridge_ring_pop(bridge_ring *ring, bridge_record *out);
+
+// ── Byte rings ──
+
+bridge_bytes *bridge_get_bytes(bridge_header *bridge, int which); // BRIDGE_BYTES_*
+
+// Writer side: copies `message` and its `message->length` bytes in. `may_be_lost`:
+// give up already when only the kept room is left. Returns false, and counts it,
+// when it didn't fit.
+bool bridge_bytes_push(bridge_bytes *ring, const bridge_message *message, const uint8_t *bytes,
+                       bool may_be_lost);
+
+// Reader side: copies the next message out. `bytes` has room for
+// BRIDGE_MESSAGE_MAX. Returns false when there is none.
+bool bridge_bytes_pop(bridge_bytes *ring, bridge_message *message, uint8_t *bytes);
 
 // ── Snapshots (the app publishes one per fixed step) ──
 //

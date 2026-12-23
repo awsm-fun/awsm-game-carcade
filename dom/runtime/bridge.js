@@ -41,6 +41,8 @@ export const LAYOUT = {
     timing_stride: 112,
     hud_offset: 116,
     hud_words: 120,
+    bytes_header_size: 124,
+    bytes_offset: 128, // [2], indexed by bytes_index
   },
   // bridge_input
   input: {
@@ -88,12 +90,18 @@ export const LAYOUT = {
   hud_block: { sequence: 0, words: 8 },
   // bridge_ring
   ring: { head: 0, tail: 4, capacity: 8, dropped: 12 },
+  // bridge_bytes, and BRIDGE_BYTES_KEPT: what messages that may get lost leave free.
+  bytes: { head: 0, tail: 4, capacity: 8, dropped: 12, broken: 16, kept: 32 * 1024 },
+  // bridge_message, and BRIDGE_MESSAGE_MAX: the most bytes one can carry.
+  message: { length: 0, type: 4, u: 8, max: 16 * 1024 },
   // bridge_record: `payload` is the u[14] / f[14] union.
   record: { type: 0, step: 4, payload: 8 },
   // sizeof(...), in bytes
-  size: { ring: 64, record: 64, timing: 64 },
+  size: { ring: 64, bytes: 64, message: 16, record: 64, timing: 64 },
   // BRIDGE_RING_*
   ring_index: { DOM_TO_APP: 0, APP_TO_DOM: 3 },
+  // BRIDGE_BYTES_*
+  bytes_index: { DOM_TO_APP: 0, APP_TO_DOM: 1 },
   // Record types: the dom → app events, and the app → dom cue.
   record_type: {
     EV_KEY: 1,
@@ -160,6 +168,8 @@ const RING_INDEX = LAYOUT.ring_index;
 const FIELD = LAYOUT.record;
 const TIMING_FIELD = LAYOUT.timing;
 const SIZE = LAYOUT.size;
+const BYTES = LAYOUT.bytes;
+const MESSAGE = LAYOUT.message;
 // 32-bit words in a record's payload (14).
 const PAYLOAD_WORDS = (SIZE.record - FIELD.payload) / 4;
 // The header must reach at least past the last field this page reads.
@@ -221,6 +231,114 @@ class RecordView {
   // Payload word `i` as a float (the C side's `f[i]`).
   f(i) {
     return this.#f32[this.#word + FIELD.payload / 4 + i];
+  }
+}
+
+// One end of a byte ring (bridge.h, "Byte rings"): messages of any length, with a
+// type and two numbers each. This page writes one and reads the other. Whatever
+// the block says, nothing outside the ring's own bytes is read or written.
+export class ByteRing {
+  #u32;
+  #data; // the ring's bytes, and nothing else
+  #head;
+  #tail;
+  #dropped;
+  #broken;
+  // Lengths and types, on their way in or out.
+  #start = new Uint32Array(SIZE.message / 4);
+  #startBytes = new Uint8Array(this.#start.buffer);
+  #copy = new Uint8Array(LAYOUT.message.max);
+
+  // `address`: of the bridge_bytes, in `memory`. `size`: how much of the memory
+  // from there on belongs to the block.
+  constructor(memory, address, headerSize, size) {
+    this.#u32 = new Uint32Array(memory);
+    const word = (offset) => (address + offset) >>> 2;
+    const capacity = this.#u32[word(BYTES.capacity)];
+    const whole = address % 4 === 0 && headerSize % 4 === 0 && headerSize >= SIZE.bytes;
+    if (!whole || capacity < 4 || (capacity & (capacity - 1)) !== 0 || headerSize + capacity > size) {
+      throw new Error('bridge: a byte ring is inconsistent');
+    }
+    this.#data = new Uint8Array(memory, address + headerSize, capacity);
+    this.#head = word(BYTES.head);
+    this.#tail = word(BYTES.tail);
+    this.#dropped = word(BYTES.dropped);
+    this.#broken = word(BYTES.broken);
+  }
+
+  // `bytes` is a Uint8Array. `mayBeLost`: give up already when only the room kept
+  // for more important ones is left. Returns whether it fitted.
+  write(type, a, b, bytes, mayBeLost = false) {
+    const head = Atomics.load(this.#u32, this.#head); // only this thread writes it
+    const used = (head - Atomics.load(this.#u32, this.#tail)) >>> 0;
+    const most = this.#data.length - (mayBeLost ? BYTES.kept : 0);
+    if (bytes.length > MESSAGE.max || used + ByteRing.#room(bytes.length) > most) {
+      Atomics.add(this.#u32, this.#dropped, 1);
+      return false;
+    }
+    this.#start[MESSAGE.length / 4] = bytes.length;
+    this.#start[MESSAGE.type / 4] = type;
+    this.#start[MESSAGE.u / 4] = a;
+    this.#start[MESSAGE.u / 4 + 1] = b;
+    this.#put(head, this.#startBytes);
+    this.#put(head + SIZE.message, bytes);
+    Atomics.store(this.#u32, this.#head, (head + ByteRing.#room(bytes.length)) >>> 0);
+    return true;
+  }
+
+  // Calls `onMessage(type, a, b, bytes)` for every waiting message. `bytes` is
+  // reused for the next one: copy what you keep.
+  read(onMessage) {
+    const head = Atomics.load(this.#u32, this.#head);
+    let tail = Atomics.load(this.#u32, this.#tail); // only this thread writes it
+    while (tail !== head) {
+      const waiting = (head - tail) >>> 0;
+      let length = 0;
+      let sound = waiting <= this.#data.length && waiting % 4 === 0 && tail % 4 === 0 && waiting >= SIZE.message;
+      if (sound) {
+        this.#get(tail, this.#startBytes);
+        length = this.#start[MESSAGE.length / 4];
+        sound = length <= MESSAGE.max && ByteRing.#room(length) <= waiting;
+      }
+      if (!sound) {
+        Atomics.add(this.#u32, this.#broken, 1);
+        Atomics.store(this.#u32, this.#tail, head);
+        return;
+      }
+      const bytes = this.#copy.subarray(0, length);
+      this.#get(tail + SIZE.message, bytes);
+      const [type, a, b] = [this.#start[MESSAGE.type / 4], this.#start[MESSAGE.u / 4], this.#start[MESSAGE.u / 4 + 1]];
+      tail = (tail + ByteRing.#room(length)) >>> 0;
+      Atomics.store(this.#u32, this.#tail, tail);
+      onMessage(type, a, b, bytes);
+    }
+  }
+
+  // Messages there was no room for, and times the reader had to start afresh.
+  get dropped() {
+    return Atomics.load(this.#u32, this.#dropped);
+  }
+  get broken() {
+    return Atomics.load(this.#u32, this.#broken);
+  }
+
+  // Bytes a message takes up.
+  static #room(length) {
+    return SIZE.message + ((length + 3) & ~3);
+  }
+
+  #put(position, bytes) {
+    const start = position & (this.#data.length - 1);
+    const first = Math.min(bytes.length, this.#data.length - start);
+    this.#data.set(bytes.subarray(0, first), start);
+    this.#data.set(bytes.subarray(first), 0);
+  }
+
+  #get(position, bytes) {
+    const start = position & (this.#data.length - 1);
+    const first = Math.min(bytes.length, this.#data.length - start);
+    bytes.set(this.#data.subarray(start, start + first));
+    bytes.set(this.#data.subarray(0, bytes.length - first), first);
   }
 }
 

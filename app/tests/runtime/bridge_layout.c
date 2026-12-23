@@ -63,6 +63,8 @@ int main(void) {
     OFFSET(bridge_header, timing_stride);
     OFFSET(bridge_header, hud_offset);
     OFFSET(bridge_header, hud_words);
+    OFFSET(bridge_header, bytes_header_size);
+    OFFSET(bridge_header, bytes_offset);
     OFFSET(bridge_header, frame_time_us);
     OFFSET(bridge_header, frame_time_valid);
 
@@ -140,6 +142,24 @@ int main(void) {
     OFFSET(bridge_ring, capacity);
     OFFSET(bridge_ring, dropped);
 
+    group("bytes");
+    OFFSET(bridge_bytes, head);
+    OFFSET(bridge_bytes, tail);
+    OFFSET(bridge_bytes, capacity);
+    OFFSET(bridge_bytes, dropped);
+    OFFSET(bridge_bytes, broken);
+    entry("kept", BRIDGE_BYTES_KEPT);
+
+    group("message");
+    OFFSET(bridge_message, length);
+    OFFSET(bridge_message, type);
+    OFFSET(bridge_message, u);
+    entry("max", BRIDGE_MESSAGE_MAX);
+
+    group("bytes_index");
+    entry("dom_to_app", BRIDGE_BYTES_DOM_TO_APP);
+    entry("app_to_dom", BRIDGE_BYTES_APP_TO_DOM);
+
     group("record");
     OFFSET(bridge_record, type);
     OFFSET(bridge_record, step);
@@ -153,6 +173,8 @@ int main(void) {
     entry("snapshot_header", sizeof(bridge_snapshot_header));
     entry("pose", sizeof(bridge_pose));
     entry("ring", sizeof(bridge_ring));
+    entry("bytes", sizeof(bridge_bytes));
+    entry("message", sizeof(bridge_message));
     entry("record", sizeof(bridge_record));
     entry("timing", sizeof(bridge_timing));
 
