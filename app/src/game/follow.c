@@ -59,13 +59,17 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
     follow->time += dt;
     follow->shake *= 1.0f - ease(5.0f, dt);
     camera->up = (vec3){0.0f, 1.0f, 0.0f};
-    if (follow->mode == FOLLOW_BONNET) {
+    // It stays above the sea and watches the car go under.
+    float surface = arena_get_spec(sim_get()->arena)->fall + 1.5f;
+    bool sinks = car->position.y < surface;
+    if (follow->mode == FOLLOW_BONNET && !sinks) {
         bonnet(camera, car, back);
         follow->settled = false;
         return;
     }
 
     vec3 at = from_b3(car->position);
+    at.y = fmaxf(at.y, surface);
     vec3 v = from_b3(car->velocity);
     float speed = sqrtf(v.x * v.x + v.z * v.z);
     b3Vec3 nose = b3RotateVector(car->rotation, b3Vec3_axisZ);

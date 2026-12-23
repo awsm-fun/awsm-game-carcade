@@ -1,0 +1,380 @@
+// test_fight.c — the rules of the fight, on the flat proving ground: what hurts,
+// what counts, who comes back when.
+
+#include <math.h>
+#include <stdio.h>
+
+#include "runtime/check.h"
+#include "sim/drive.h"
+#include "sim/fight.h"
+#include "sim/sim.h"
+#include "sim/tuning.h"
+
+static sim_input in[SIM_CARS];
+static int seen[32]; // events so far, by type
+static sim_event last[32];
+
+static sim_match *match(void) {
+    return (sim_match *)(uintptr_t)sim_get();
+}
+
+static sim_car *car(int i) {
+    return &match()->cars[i];
+}
+
+static void run(int ticks) {
+    sim_events events;
+    for (int t = 0; t < ticks; ++t) {
+        sim_step(in, &events);
+        for (int i = 0; i < events.count; ++i) {
+            seen[events.list[i].type] += 1;
+            last[events.list[i].type] = events.list[i];
+        }
+    }
+}
+
+static void put(int i, float x, float z, float yaw) {
+    car_place(car(i), (b3Vec3){x, 0.02f, z}, arena_yaw(yaw));
+}
+
+static void forget(void) {
+    for (int i = 0; i < 32; ++i) {
+        seen[i] = 0;
+    }
+}
+
+// Car 0 at the middle facing car 1, `apart` metres ahead; the others far away.
+static void duel(float apart, uint32_t length) {
+    sim_start(&(sim_setup){.arena = ARENA_PROVING, .seed = 3, .length = length});
+    for (int i = 0; i < SIM_CARS; ++i) {
+        in[i] = (sim_input){0};
+    }
+    put(0, 0.0f, 0.0f, 0.0f);
+    put(1, 0.0f, apart, 0.0f);
+    put(2, 100.0f, 0.0f, 0.0f);
+    put(3, 100.0f, 80.0f, 0.0f);
+    run(length > 0 ? (int)COUNTDOWN + 1 : 30);
+    forget();
+}
+
+static void press(int i, uint16_t button) {
+    in[i].buttons = button;
+    run(1);
+    in[i].buttons = 0;
+    run(1);
+}
+
+static void arm(int i, sim_weapon weapon) {
+    car(i)->ammo[weapon] = 2;
+    car(i)->weapon = (int8_t)weapon;
+}
+
+static void test_gun(void) {
+    duel(30.0f, 0);
+    in[0].buttons = SIM_BUTTON_FIRE;
+    run(60);
+    CHECK_NEAR(100.0f - car(1)->health, 10.0f * GUN_DAMAGE, 0.1);
+    run(400);
+    CHECK(seen[SIM_EVENT_JAM] >= 1);
+    CHECK(seen[SIM_EVENT_SHOT] < 60); // it stopped to cool
+    in[0].buttons = 0;
+    run(120);
+    CHECK(!car(0)->jammed);
+}
+
+static void test_rocket_and_wall(void) {
+    duel(30.0f, 0);
+    arm(0, SIM_WEAPON_ROCKET);
+    press(0, SIM_BUTTON_WEAPON);
+    run(60);
+    CHECK_NEAR(100.0f - car(1)->health, ROCKET_DAMAGE, 0.1);
+    CHECK(car(0)->ammo[SIM_WEAPON_ROCKET] == 1);
+    CHECK(car(0)->health == 100.0f);
+    CHECK(b3Length(car(1)->velocity) > 0.5f || car(1)->position.z > 30.3f); // it was thrown
+
+    // Behind a wall nobody is aimed at, and nothing goes through.
+    duel(30.0f, 0);
+    put(0, -200.0f, -15.0f, 0.0f);
+    put(1, -200.0f, 15.0f, 0.0f);
+    arm(0, SIM_WEAPON_ROCKET);
+    run(10);
+    press(0, SIM_BUTTON_WEAPON);
+    run(60);
+    CHECK(car(1)->health == 100.0f);
+    CHECK(seen[SIM_EVENT_EXPLODE] == 1);
+}
+
+static void test_seeker(void) {
+    duel(45.0f, 0);
+    put(1, 22.0f, 40.0f, 1.57f);
+    arm(0, SIM_WEAPON_SEEKER);
+    press(0, SIM_BUTTON_WEAPON);
+    run(180);
+    CHECK_NEAR(100.0f - car(1)->health, SEEKER_DAMAGE, 0.1);
+}
+
+static void test_pinball(void) {
+    duel(30.0f, 0);
+    // At the wall, 45 degrees; the rival is where it goes after the bounce.
+    put(0, -215.0f, -16.0f, 0.785f);
+    put(1, -186.0f, -16.0f, 0.0f);
+    arm(0, SIM_WEAPON_PINBALL);
+    run(10);
+    press(0, SIM_BUTTON_WEAPON);
+    run(90);
+    CHECK(seen[SIM_EVENT_BOUNCE] == 1);
+    CHECK_NEAR(100.0f - car(1)->health, PINBALL_DAMAGE + PINBALL_GAIN, 0.1);
+}
+
+static void test_parry(void) {
+    duel(40.0f, 0);
+    arm(0, SIM_WEAPON_ROCKET);
+    press(0, SIM_BUTTON_WEAPON);
+    run(24);
+    press(1, SIM_BUTTON_PARRY);
+    run(90);
+    CHECK(car(1)->health == 100.0f);
+    CHECK(car(0)->health < 60.0f); // back to the sender, and harder
+    // Too early is just missed, and gone for a while.
+    duel(40.0f, 0);
+    press(1, SIM_BUTTON_PARRY);
+    arm(0, SIM_WEAPON_ROCKET);
+    run(30);
+    press(0, SIM_BUTTON_WEAPON);
+    run(20);
+    press(1, SIM_BUTTON_PARRY);
+    run(60);
+    CHECK(car(1)->health < 70.0f);
+}
+
+static void test_ram(void) {
+    // Nose into a side: the one that was hit pays.
+    duel(40.0f, 0);
+    put(1, 0.0f, 45.0f, 1.5708f);
+    in[0].drive = 127;
+    run(180);
+    printf("ram at full speed into a side: %.0f and %.0f\n", 100.0 - (double)car(0)->health,
+           100.0 - (double)car(1)->health);
+    CHECK(100.0f - car(1)->health > 25.0f);
+    CHECK(100.0f - car(0)->health < 0.4f * (100.0f - car(1)->health));
+    // Driving into a wall by yourself costs nothing.
+    duel(40.0f, 0);
+    put(0, -200.0f, -40.0f, 0.0f);
+    in[0].drive = 127;
+    run(200);
+    CHECK(car(0)->health == 100.0f);
+}
+
+static void test_wreck_and_back(void) {
+    duel(30.0f, 60 * SIM_HZ * 5);
+    arm(0, SIM_WEAPON_ROCKET);
+    car(1)->health = 20.0f;
+    press(0, SIM_BUTTON_WEAPON);
+    run(40);
+    CHECK(car(1)->wrecked > 0);
+    CHECK(car(0)->score == 100 && car(0)->wrecks == 1 && car(1)->deaths == 1);
+    in[1].drive = 127;
+    run(WRECKED - 60);
+    CHECK(car(1)->wrecked > 0);
+    CHECK(fabsf(car(1)->speed) < 12.0f); // a wreck doesn't drive
+    in[1].drive = 0;
+    run(70);
+    CHECK(car(1)->wrecked == 0 && car(1)->health == 100.0f);
+    CHECK(seen[SIM_EVENT_PLACED] == 1);
+    CHECK(car(1)->shield > 0);
+    fight_hurt(match(), 1, 0, 50.0f, SIM_BY_GUN, nullptr);
+    CHECK(car(1)->health == 100.0f);
+}
+
+static void test_points(void) {
+    duel(30.0f, 60 * SIM_HZ * 5);
+    // Two quickly: the second counts twice. A ram brings 50 more.
+    fight_wreck(match(), 1, 0, SIM_BY_GUN, nullptr);
+    fight_wreck(match(), 2, 0, SIM_BY_RAM, nullptr);
+    CHECK(car(0)->score == 100 + 2 * 150);
+    // Helping: a third of the damage or more.
+    fight_hurt(match(), 3, 1, 40.0f, SIM_BY_GUN, nullptr);
+    run(6 * SIM_HZ + 1);
+    fight_hurt(match(), 3, 0, 70.0f, SIM_BY_GUN, nullptr);
+    CHECK(car(0)->score == 400 + 100 && car(1)->score == 40);
+    // Pushed off: the last one to touch it gets it. By yourself: 50 less.
+    run(WRECKED + 5);
+    car(3)->shield = 0;
+    fight_hurt(match(), 3, 1, 1.0f, SIM_BY_GUN, nullptr);
+    fight_wreck(match(), 3, -1, SIM_BY_FALL, nullptr);
+    CHECK(car(1)->score == 40 + 150);
+    fight_wreck(match(), 2, -1, SIM_BY_FALL, nullptr);
+    CHECK(car(2)->score == -50);
+    CHECK(sim_leader(match()) == 0);
+    // The end of a streak of three, in the last minute.
+    match()->clock = DOUBLE_POINTS;
+    fight_wreck(match(), 0, 1, SIM_BY_GUN, nullptr);
+    CHECK(car(1)->score == 190 + 2 * 2 * 150); // again within six seconds
+}
+
+static void test_clock(void) {
+    duel(30.0f, 120);
+    CHECK(match()->phase == SIM_PHASE_PLAY);
+    in[0].drive = 127;
+    run(118);
+    CHECK(match()->phase == SIM_PHASE_PLAY);
+    run(2);
+    CHECK(match()->phase == SIM_PHASE_OVER);
+    CHECK(seen[SIM_EVENT_PHASE] == 1);
+    int32_t score = car(0)->score;
+    fight_hurt(match(), 1, 0, 500.0f, SIM_BY_GUN, nullptr);
+    CHECK(car(0)->score == score && car(1)->wrecked == 0);
+}
+
+static void test_pickups(void) {
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 5});
+    for (int i = 0; i < SIM_CARS; ++i) {
+        in[i] = (sim_input){0};
+    }
+    forget();
+    const float *at = arena_get_spec(ARENA_BOARDWALK)->pickups[0].position;
+    match()->pickups[0].kind = SIM_WEAPON_SEEKER;
+    put(0, at[0], at[2], 0.0f);
+    run(2);
+    CHECK(seen[SIM_EVENT_PICKUP] == 1);
+    CHECK(car(0)->ammo[SIM_WEAPON_SEEKER] == 2 && car(0)->weapon == SIM_WEAPON_SEEKER);
+    CHECK(match()->pickups[0].wait > 0);
+    run(PICKUP_BACK / 2);
+    CHECK(seen[SIM_EVENT_PICKUP] == 1); // not there again yet
+    // Nobody takes a repair they don't need.
+    match()->pickups[0] = (sim_pickup){.kind = SIM_PICKUP_REPAIR};
+    run(2);
+    CHECK(match()->pickups[0].wait == 0);
+    car(0)->health = 30.0f;
+    run(2);
+    CHECK_NEAR(car(0)->health, 75.0f, 0.01);
+}
+
+// Someone who can't get away is put elsewhere, and is still as damaged as before.
+static void test_stuck_is_no_repair(void) {
+    duel(60.0f, 0);
+    car(0)->health = 20.0f;
+    // As if held where it is: it tries both ways and never moves.
+    for (int t = 0; t < 400 && seen[SIM_EVENT_PLACED] == 0; ++t) {
+        in[0].drive = t % 200 < 100 ? 127 : -127;
+        run(1);
+        if (seen[SIM_EVENT_PLACED] == 0) {
+            b3Body_SetTransform(car(0)->body, (b3Pos){0.0f, 0.02f, 0.0f}, arena_yaw(0.0f));
+            b3Body_SetLinearVelocity(car(0)->body, b3Vec3_zero);
+        }
+    }
+    CHECK(seen[SIM_EVENT_PLACED] == 1);
+    CHECK(car(0)->health == 20.0f && car(0)->shield == 0);
+    CHECK(car(0)->score == 0 && car(0)->deaths == 0);
+}
+
+static void test_choosing_a_weapon(void) {
+    duel(30.0f, 0);
+    arm(0, SIM_WEAPON_ROCKET);
+    car(0)->ammo[SIM_WEAPON_SEEKER] = car(0)->ammo[SIM_WEAPON_PINBALL] = 1;
+    static const sim_weapon ORDER[] = {SIM_WEAPON_SEEKER, SIM_WEAPON_PINBALL, SIM_WEAPON_ROCKET};
+    for (int i = 0; i < 3; ++i) {
+        press(0, SIM_BUTTON_NEXT);
+        CHECK(car(0)->weapon == (int8_t)ORDER[i]);
+    }
+    press(0, SIM_BUTTON_PREVIOUS);
+    CHECK(car(0)->weapon == SIM_WEAPON_PINBALL);
+    // What is empty is passed over.
+    car(0)->ammo[SIM_WEAPON_SEEKER] = 0;
+    press(0, SIM_BUTTON_PREVIOUS);
+    CHECK(car(0)->weapon == SIM_WEAPON_ROCKET);
+}
+
+// Next to an explosion hurts too, and most of all next to a car that blows up.
+static void test_blasts(void) {
+    duel(30.0f, 0);
+    put(2, 3.5f, 30.0f, 0.0f);
+    arm(0, SIM_WEAPON_ROCKET);
+    press(0, SIM_BUTTON_WEAPON);
+    run(60);
+    float splash = 100.0f - car(2)->health;
+    CHECK(splash > 1.0f && splash < 0.5f * ROCKET_DAMAGE);
+
+    duel(30.0f, 0);
+    put(2, 3.5f, 30.0f, 0.0f);
+    run(2);
+    fight_wreck(match(), 1, 0, SIM_BY_GUN, nullptr);
+    CHECK(car(2)->health < 99.0f && car(2)->last_by == 0);
+    CHECK(car(3)->health == 100.0f);
+}
+
+// Thrown into a wall by a rival hurts, and the rival did it.
+static void test_thrown_at_a_wall(void) {
+    for (int thrown = 0; thrown < 2; ++thrown) {
+        duel(40.0f, 0);
+        put(0, -200.0f, -12.0f, 0.0f);
+        run(5);
+        if (thrown) {
+            car(0)->last_by = 1;
+            car(0)->last_tick = match()->tick;
+        }
+        b3Body_SetLinearVelocity(car(0)->body, (b3Vec3){0.0f, 0.0f, 25.0f});
+        run(40);
+        CHECK(thrown ? car(0)->health < 95.0f : car(0)->health == 100.0f);
+    }
+}
+
+static float ram_with(bool turbo, bool parry) {
+    duel(40.0f, 0);
+    put(1, 0.0f, 8.0f, 1.5708f);
+    run(5);
+    b3Body_SetLinearVelocity(car(0)->body, (b3Vec3){0.0f, 0.0f, 20.0f});
+    car(0)->turbo = 1.0f;
+    for (int t = 0; t < 30 && car(0)->ram_wait[1] == 0; ++t) {
+        in[0].buttons = turbo ? SIM_BUTTON_TURBO : 0;
+        in[1].buttons = parry && t % 2 == 0 ? SIM_BUTTON_PARRY : 0;
+        in[0].drive = 127;
+        run(1);
+    }
+    CHECK(car(0)->ram_wait[1] > 0);
+    return 100.0f - car(1)->health;
+}
+
+static void test_turbo_and_parry_in_a_ram(void) {
+    float plain = ram_with(false, false);
+    CHECK(plain > 5.0f);
+    CHECK(ram_with(true, false) > 1.2f * plain);
+    CHECK(ram_with(false, true) == 0.0f); // the one that parries is unhurt...
+    CHECK(seen[SIM_EVENT_PARRY] == 2);    // ... and wins
+    CHECK(car(0)->health < 95.0f);
+}
+
+// A burnt-out hull hurts nobody, and whose it was gets nothing for it.
+static void test_a_wreck_is_nobody(void) {
+    duel(8.0f, 60 * SIM_HZ * 5);
+    fight_wreck(match(), 1, 2, SIM_BY_GUN, nullptr);
+    car(0)->last_by = -1;
+    car(0)->shield = 0;
+    forget();
+    in[0].drive = 127;
+    run(60);
+    CHECK(seen[SIM_EVENT_HIT] >= 1);
+    CHECK(car(0)->last_by == -1);
+    fight_wreck(match(), 0, -1, SIM_BY_FALL, nullptr);
+    CHECK(car(0)->score == -50 && car(1)->score == 0);
+}
+
+int main(void) {
+    test_choosing_a_weapon();
+    test_blasts();
+    test_thrown_at_a_wall();
+    test_turbo_and_parry_in_a_ram();
+    test_a_wreck_is_nobody();
+    test_gun();
+    test_rocket_and_wall();
+    test_seeker();
+    test_pinball();
+    test_parry();
+    test_ram();
+    test_wreck_and_back();
+    test_points();
+    test_stuck_is_no_repair();
+    test_clock();
+    test_pickups();
+    return check_report();
+}

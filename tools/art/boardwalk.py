@@ -37,7 +37,7 @@ def build():
     a.box(x1 - 9, x1, 0, top - 0.6, z1 - 0.8, z1, CONCRETE, "hall_wall")
     for x in (x0 + 9.5, x1 - 9.5):
         a.column(x, 0, z1 - 0.5, 0.5, top - 0.6, METAL, "hall_column")
-    a.slab((x1 + 17, 0, -62), (x1 - 0.3, top, -62), 7, 0.5, WOOD, "roof_ramp")
+    a.ramp(x1 + 8.35, 0, -62, -90, 7, 17.3, top, WOOD, "roof_ramp")
     a.ramp(x0 + 2.5, top, -58, -90, 8, 4, 1.2, WOOD, "kicker")
 
     # ── The pier ──
@@ -65,8 +65,15 @@ def build():
     a.slab((-51, 0, SHORE_Z1), (-51, LOW_Y, LOW_Z0), 14, 0.8, WOOD, "low_ramp")
     a.slab((-50, LOW_Y, LOW_Z1 - 0.4), (-34, 0.02, 55.5), 9, 0.8, WOOD, "low_ramp")
     a.ramp(-43.5, LOW_Y, 4, 90, 8, 7, -LOW_Y, WOOD, "low_ramp")
-    a.wall((LOW_X0 + 0.3, LOW_Z0), (LOW_X0 + 0.3, 2), LOW_Y, 1.1)
-    a.wall((LOW_X0 + 0.3, 16), (LOW_X0 + 0.3, LOW_Z1), LOW_Y, 1.1)
+    a.wall((LOW_X0 + 0.3, LOW_Z0), (LOW_X0 + 0.3, 5), LOW_Y, 1.1)
+    a.wall((LOW_X0 + 0.3, 13), (LOW_X0 + 0.3, LOW_Z1), LOW_Y, 1.1)
+    # Pilings close the side under the pier, and railings the corners by the ramps.
+    a.box(-PIER_X, -PIER_X + 0.5, LOW_Y - 0.8, -DECK, LOW_Z0, LOW_Z1, WOOD, "pilings")
+    for x in ((-62, -58), (-44, -PIER_X)):
+        a.wall((x[0], SHORE_Z1 + 0.2), (x[1], SHORE_Z1 + 0.2), 0, 1.1)
+        a.wall((x[0], LOW_Z0 + 0.2), (x[1], LOW_Z0 + 0.2), LOW_Y, 1.1)
+    a.wall((LOW_X0, LOW_Z1 - 0.2), (-56, LOW_Z1 - 0.2), LOW_Y, 1.1)
+    a.wall((-44, LOW_Z1 - 0.2), (-PIER_X, LOW_Z1 - 0.2), LOW_Y, 1.1)
     # Boat sheds, to weave between.
     a.box(-59, -54, LOW_Y, LOW_Y + 3, -14, -7, WOOD, "shed")
     a.box(-59, -54, LOW_Y, LOW_Y + 3, 24, 31, WOOD, "shed")
@@ -74,6 +81,9 @@ def build():
     # ── The roller coaster: up on the shore, out over the water, across the pier ──
     cx, cy, w = COASTER_X, COASTER_Y, COASTER_W
     a.slab((cx, 0, -56), (cx, cy, -30), w, 0.6, WOOD, "coaster")
+    # Solid at the bottom, so that nobody gets caught under the low end.
+    a.ramp(cx, 0, -51.9, 0, w - 0.4, 8.2, 2.1, WOOD, "coaster_foot")
+    a.ramp(-5.2, 0, 40, 90, w - 0.4, 7.6, 2.1, WOOD, "coaster_foot")
     a.slab((cx, cy, -30.2), (cx, cy, -8), w, 0.6, WOOD, "coaster")
     a.slab((cx, cy, -8.2), (cx, cy + 1.3, -1), w, 0.6, WOOD, "coaster_kicker")
     a.slab((cx, cy, 9), (cx, cy, 30), w, 0.6, WOOD, "coaster")
@@ -106,7 +116,8 @@ def build():
     a.wall((-12.7, 78), (-12.7, 104), -0.4, 0.8, 0.5, METAL, "barge_rail")
     a.wall((12.7, 86), (12.7, 104), -0.4, 0.8, 0.5, METAL, "barge_rail")
     a.wall((-13, 103.7), (13, 103.7), -0.4, 0.8, 0.5, METAL, "barge_rail")
-    a.slab((19, -0.02, PIER_Z1 - 0.5), (10, -0.4, 79), 4.2, 0.4, METAL, "gangway")
+    # On a line of the bots' map (nav.c looks every 4 m), or they never find it.
+    a.slab((10, -0.02, PIER_Z1 - 0.5), (10, -0.4, 79), 4.6, 0.4, METAL, "gangway")
 
     # ── Small jumps ──
     a.ramp(-30, 0, -30, 180, 6, 5, 1.2, WOOD, "kicker")
@@ -128,11 +139,26 @@ def build():
     for x, z in ((-20, -44), (0, -44), (20, -44), (38, -46), (-40, -46), (14, 16), (-14, 0), (36, 4), (-34, 30)):
         a.prop("BIN", x, 0.51, z)
 
+    # ── Things to pick up: weak ones on the way, good ones where it costs you ──
+    for x, z in ((-14, 0), (14, 8), (-32, -18), (30, -36), (-10, 40), (32, 42), (-40, -52), (22, -56), (0, -30)):
+        a.pickup(x, 0, z)
+    a.pickup(-51, LOW_Y, 22)
+    a.pickup(-51, LOW_Y, -4)
+    a.pickup(-20, 5.0, -58, good=True)  # on the hall's roof
+    a.pickup(-20, 0, -58)  # and inside it
+    a.pickup(0, 0, WHEEL[2], good=True)  # under the wheel
+    a.pickup(COASTER_X, COASTER_Y, -20, good=True)  # before the coaster's gap
+    a.pickup(COASTER_X, COASTER_Y, 18, good=True)  # and after it
+    a.pickup(24, COASTER_Y, 40)
+    a.pickup(0, -0.4, 96, good=True)  # on the barge
+    a.pickup(-6, -0.4, 86)
+    a.pickup(-37, 0, 52, good=True)  # the corner over the sea
+
     # ── Where cars start, and come back ──
     a.start(-14, 0, -12, 5)
     a.start(14, 0, 18, -175)
     a.start(40, 0, -50, -90)
-    a.start(-50, LOW_Y, 14, 90)
+    a.start(-50, LOW_Y, 14, 0)
     a.start(-46, 0, -52, 100)
     a.start(30, 0, 34, -145)
     a.start(-28, 0, 50, 140)

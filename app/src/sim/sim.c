@@ -5,7 +5,10 @@
 #include <string.h>
 
 #include "sim/block.h"
+#include "sim/bots.h"
 #include "sim/drive.h"
+#include "sim/fight.h"
+#include "sim/nav.h"
 #include "sim/tuning.h"
 
 // Lives in the block, so it is saved and restored with the physics. The block
@@ -74,7 +77,14 @@ void sim_start(const sim_setup *setup) {
     }
     for (int i = 0; i < SIM_CARS; ++i) {
         car_create(match, i, setup->cars[i], &arena->starts[i % arena->start_count]);
+        match->cars[i].bot.skill = setup->bots[i];
     }
+    match->length = setup->length;
+    match->phase = setup->length > 0 ? SIM_PHASE_COUNTDOWN : SIM_PHASE_FREE;
+    match->clock = setup->length > 0 ? COUNTDOWN : 0;
+    nav_build(match);
+    fight_start(match);
+    bots_start(match);
 }
 
 // ── The step ───────────────────────────────────────────────────────────────
@@ -119,9 +129,10 @@ static void read_hits(sim_events *events) {
     }
 }
 
-// A car that fell off, or can't get away from where it is, comes back at the starting place
-// furthest from the others.
-static void bring_back(int index, sim_events *events) {
+// A wreck, or a car that can't get away from where it is, comes back at the starting
+// place furthest from the others. Only the wreck is as good as new: being stuck
+// must not be a way to get repaired.
+static void bring_back(int index, bool wreck, sim_events *events) {
     const arena_spec *arena = arena_get_spec(match->arena);
     int best = 0;
     float best_room = -1.0f;
@@ -141,9 +152,80 @@ static void bring_back(int index, sim_events *events) {
     }
     const arena_place *start = &arena->starts[best];
     b3Vec3 at = {start->position[0], start->position[1] + 0.05f, start->position[2]};
-    car_place(&match->cars[index], at, arena_yaw(start->yaw));
+    sim_car *car = &match->cars[index];
+    car_place(car, at, arena_yaw(start->yaw));
+    if (wreck) {
+        car->health = car_get_spec(car->kind)->health;
+        car->shield = BACK_SHIELD;
+        car->last_by = -1;
+        for (int c = 0; c < SIM_CARS; ++c) {
+            car->damage_by[c] = 0.0f;
+        }
+    }
     sim_emit(match, events,
              (sim_event){.type = SIM_EVENT_PLACED, .car = (int8_t)index, .other = -1, .where = at});
+}
+
+// Loose things that fell off come back where they were, when nobody is there.
+static void bring_props_back(void) {
+    const arena_spec *arena = arena_get_spec(match->arena);
+    for (int i = 0; i < match->prop_count; ++i) {
+        sim_prop *prop = &match->props[i];
+        if (prop->gone == 0) {
+            if (b3Body_GetPosition(prop->body).y < arena->fall) {
+                prop->gone = PROP_BACK;
+                b3Body_Disable(prop->body);
+            }
+            continue;
+        }
+        if (prop->gone > 1) {
+            prop->gone -= 1;
+            continue;
+        }
+        const arena_place *home = &arena->props[i].place;
+        b3Vec3 at = {home->position[0], home->position[1], home->position[2]};
+        bool clear = true;
+        for (int c = 0; c < SIM_CARS; ++c) {
+            clear = clear && b3DistanceSquared(match->cars[c].position, at) > 144.0f;
+        }
+        if (clear) {
+            prop->gone = 0;
+            b3Body_SetTransform(prop->body, b3ToPos(at), arena_yaw(home->yaw));
+            b3Body_SetLinearVelocity(prop->body, b3Vec3_zero);
+            b3Body_SetAngularVelocity(prop->body, b3Vec3_zero);
+            b3Body_Enable(prop->body);
+        }
+    }
+}
+
+static void run_clock(sim_events *events) {
+    if (match->phase == SIM_PHASE_FREE || match->phase == SIM_PHASE_OVER) {
+        return;
+    }
+    match->clock -= 1;
+    if (match->clock > 0) {
+        return;
+    }
+    bool starts = match->phase == SIM_PHASE_COUNTDOWN;
+    match->phase = starts ? SIM_PHASE_PLAY : SIM_PHASE_OVER;
+    match->clock = starts ? match->length : 0;
+    sim_emit(
+        match, events,
+        (sim_event){.type = SIM_EVENT_PHASE, .car = -1, .other = -1, .value = (float)match->phase});
+}
+
+int sim_leader(const sim_match *m) {
+    int best = -1;
+    int32_t most = 0;
+    for (int i = 0; i < SIM_CARS; ++i) {
+        if (m->cars[i].score > most) {
+            most = m->cars[i].score;
+            best = i;
+        } else if (m->cars[i].score == most) {
+            best = -1;
+        }
+    }
+    return best;
 }
 
 void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
@@ -151,19 +233,46 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
         events->count = 0;
     }
     match->tick += 1;
+    run_clock(events);
+    bool still = match->phase == SIM_PHASE_COUNTDOWN || match->phase == SIM_PHASE_OVER;
+    // Everyone decides before anyone acts, so that no seat is first.
+    sim_input does[SIM_CARS] = {0};
+    b3Vec3 before[SIM_CARS];
     for (int i = 0; i < SIM_CARS; ++i) {
-        car_drive(match, i, &inputs[i], events);
+        before[i] = match->cars[i].velocity;
+        if (!still && match->cars[i].wrecked == 0) {
+            does[i] = match->cars[i].bot.skill > 0 ? bots_drive(match, i) : inputs[i];
+        }
+    }
+    for (int i = 0; i < SIM_CARS; ++i) {
+        fight_act(match, i, &does[i], events);
+        car_drive(match, i, &does[i], events);
     }
     b3World_Step(match->world, SIM_DT, SIM_SUB_STEPS);
-    read_hits(events);
+    sim_events hits = {0};
+    read_hits(&hits);
+    for (int i = 0; i < hits.count; ++i) {
+        sim_emit(match, events, hits.list[i]);
+    }
     float fall = arena_get_spec(match->arena)->fall;
     for (int i = 0; i < SIM_CARS; ++i) {
         car_read(&match->cars[i]);
-        bool stranded = car_is_stranded(&match->cars[i]);
-        if (stranded || match->cars[i].position.y < fall) {
-            bring_back(i, events);
+    }
+    fight_rams(match, before, &hits, events);
+    fight_move(match, events);
+    for (int i = 0; i < SIM_CARS; ++i) {
+        sim_car *car = &match->cars[i];
+        if (car->wrecked == 0 && car->position.y < fall) {
+            fight_wreck(match, i, -1, SIM_BY_FALL, events);
+        }
+        // Nobody loses points for being stuck.
+        if (car->wrecked == 0 && car_is_stranded(car)) {
+            bring_back(i, false, events);
+        } else if (car->wrecked > 0 && --car->wrecked == 0) {
+            bring_back(i, true, events);
         }
     }
+    bring_props_back();
 }
 
 // ── Looking ────────────────────────────────────────────────────────────────
@@ -228,7 +337,28 @@ uint64_t sim_hash(void) {
         uint16_t counts[] = {car->hop_wait, car->air_ticks,     car->down_ticks,
                              car->righting, car->tried_forward, car->tried_back};
         mix(&hash, counts, sizeof counts);
+        float fight[] = {car->health, car->heat, car->bot.wander, car->bot.aim.x, car->bot.aim.z};
+        mix(&hash, fight, sizeof fight);
+        int32_t tally[] = {car->score,      car->wrecked,    car->shield,    car->parry,
+                           car->parry_wait, car->weapon,     car->ammo[0],   car->ammo[1],
+                           car->ammo[2],    car->held_ticks, car->drifting,  car->boosting,
+                           car->chain,      car->bot.rival,  car->bot.pickup};
+        mix(&hash, tally, sizeof tally);
     }
+    for (int i = 0; i < SIM_SHOTS; ++i) {
+        const sim_shot *shot = &match->shots[i];
+        if (shot->live) {
+            float state[] = {shot->position.x, shot->position.y, shot->position.z, shot->velocity.x,
+                             shot->velocity.y, shot->velocity.z, shot->damage};
+            mix(&hash, state, sizeof state);
+        }
+    }
+    for (int i = 0; i < match->pickup_count; ++i) {
+        uint16_t state[] = {match->pickups[i].kind, match->pickups[i].wait};
+        mix(&hash, state, sizeof state);
+    }
+    uint32_t clock[] = {match->phase, match->clock};
+    mix(&hash, clock, sizeof clock);
     for (int i = 0; i < match->prop_count; ++i) {
         mix_body(&hash, match->props[i].body);
     }

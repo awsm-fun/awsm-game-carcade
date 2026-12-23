@@ -7,10 +7,14 @@
     <link rel="icon" href="data:," />
     <!-- coi-serviceworker (`task build` replaces this line with the shim's script tag) -->
     <link rel="stylesheet" href="runtime/style.css" />
+    <link rel="stylesheet" href="game.css" />
     <script type="module" src="runtime/main.js"></script>
     <!-- Every module main.js imports, fetched at once rather than one level of
          imports after another. `task dom:check` fails when one is missing. -->
     <link rel="modulepreload" href="game.js" />
+    <link rel="modulepreload" href="hud.js" />
+    <link rel="modulepreload" href="layout.js" />
+    <link rel="modulepreload" href="lessons.js" />
     <link rel="modulepreload" href="runtime/about.js" />
     <link rel="modulepreload" href="runtime/bridge.js" />
     <link rel="modulepreload" href="runtime/gamepad.js" />
@@ -22,6 +26,9 @@
     <link rel="modulepreload" href="runtime/kit/tune.js" />
     <link rel="modulepreload" href="runtime/loading.js" />
     <link rel="modulepreload" href="runtime/modal.js" />
+    <link rel="modulepreload" href="scores.js" />
+    <link rel="modulepreload" href="screens.js" />
+    <link rel="modulepreload" href="settings.js" />
   </head>
   <body>
     <!-- The page shell, shared by your game and the runtime. Yours to retitle:
@@ -105,7 +112,10 @@
             aria-labelledby="about-tab-about"
             tabindex="0"
           >
-            <p>A car combat game in the making. For now: one car and a pier to drive it on.</p>
+            <p>
+              A car combat game in the making. For now: you against three bots, on a pier that is
+              still made of plain shapes.
+            </p>
             <h3>Controls</h3>
             <table class="about-keys">
               <tr>
@@ -125,16 +135,35 @@
                 <td>turbo; sliding fills it</td>
               </tr>
               <tr>
+                <th>Left mouse button or J</th>
+                <td>machine gun; it overheats</td>
+              </tr>
+              <tr>
+                <th>Right mouse button or K</th>
+                <td>the weapon you picked up; wheel or 1 to 3 to switch</td>
+              </tr>
+              <tr>
+                <th>Q</th>
+                <td>bumper: just before something hits, it goes back</td>
+              </tr>
+              <tr>
+                <th>Esc or P</th>
+                <td>pause</td>
+              </tr>
+              <tr>
                 <th>C, V</th>
                 <td>another camera, look back</td>
               </tr>
               <tr>
                 <th>Gamepad</th>
-                <td>triggers and left stick; X handbrake, A hop, B turbo</td>
+                <td>
+                  triggers and left stick; X handbrake, A hop, B turbo; right bumper gun, Y weapon,
+                  left bumper parry, D-pad switch
+                </td>
               </tr>
               <tr>
                 <th>F</th>
-                <td>fullscreen (Esc leaves it)</td>
+                <td>fullscreen</td>
               </tr>
             </table>
             <h3>How it works</h3>

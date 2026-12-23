@@ -64,6 +64,7 @@ class Layout:
     pieces: list = field(default_factory=list)
     props: list = field(default_factory=list)  # (kind, (x, y, z), yaw)
     starts: list = field(default_factory=list)  # ((x, y, z), yaw)
+    pickups: list = field(default_factory=list)  # ((x, y, z), good)
 
     def box(self, x0, x1, y0, y1, z0, z1, surface=WOOD, tag="deck"):
         """An upright box from corner to corner."""
@@ -103,6 +104,10 @@ class Layout:
 
     def prop(self, kind, x, y, z, yaw=0.0):
         self.props.append((kind, (x, y, z), yaw))
+
+    def pickup(self, x, y, z, good=False):
+        """Something to pick up. `good`: a better one, in a place that costs you."""
+        self.pickups.append(((x, y, z), good))
 
     def start(self, x, y, z, yaw):
         self.starts.append(((x, y, z), yaw))

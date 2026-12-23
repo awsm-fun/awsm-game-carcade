@@ -56,6 +56,13 @@ void headless_stick(bridge_header *bridge, float x, float y) {
     push(bridge, BRIDGE_RING_DOM_TO_APP, &rec);
 }
 
+void headless_menu(bridge_header *bridge, uint32_t action, uint32_t value) {
+    bridge_record rec = {.type = BRIDGE_EV_MENU};
+    rec.u[0] = action;
+    rec.u[1] = value;
+    push(bridge, BRIDGE_RING_DOM_TO_APP, &rec);
+}
+
 void headless_dev_start(bridge_header *bridge, uint32_t level) {
     bridge_record rec = {.type = BRIDGE_EV_DEV_START};
     rec.u[0] = level;
@@ -114,6 +121,12 @@ void headless_right_drag(bridge_header *bridge, float dx_px, float dy_px) {
     bridge_record up = down;
     up.type = BRIDGE_EV_POINTER_UP;
     push(bridge, BRIDGE_RING_DOM_TO_APP, &up);
+}
+
+void headless_wheel(bridge_header *bridge, float dy_px) {
+    bridge_record turn = {.type = BRIDGE_EV_WHEEL};
+    turn.f[0] = dy_px;
+    push(bridge, BRIDGE_RING_DOM_TO_APP, &turn);
 }
 
 void headless_swipe(bridge_header *bridge, float dx_px, float dy_px, uint32_t duration_ms) {

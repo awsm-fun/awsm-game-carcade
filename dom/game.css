@@ -1,0 +1,627 @@
+/* game.css — how the game's own HUD and screens look: an arcade machine on a hot
+   evening. Coral, teal, amber and violet are the four players; nothing else uses
+   them this strongly. */
+
+:root {
+  --coral: #ff5a5f;
+  --teal: #19d3c5;
+  --amber: #ffb52e;
+  --violet: #b57bff;
+  --cream: #fff4e0;
+  --plum: #1d0f2e;
+  --size: clamp(12px, 1.9vh, 22px);
+  --face: 'SF Pro Display', 'Segoe UI Black', 'Segoe UI', Roboto, 'Helvetica Neue', system-ui, sans-serif;
+}
+
+body.large {
+  --size: clamp(15px, 2.5vh, 30px);
+}
+
+.seat-1 {
+  --seat: var(--coral);
+}
+.seat-2 {
+  --seat: var(--teal);
+}
+.seat-3 {
+  --seat: var(--amber);
+}
+.seat-4 {
+  --seat: var(--violet);
+}
+
+.mark {
+  width: 1.1em;
+  height: 1.1em;
+  fill: var(--seat);
+  stroke: rgba(29, 15, 46, 0.85);
+  stroke-width: 2;
+  flex: none;
+}
+
+/* The status line is for screen readers and tests: players have the screens. */
+#hud:not(.fatal) {
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* The graphics settings open from the game's own. */
+#settings-btn {
+  display: none;
+}
+
+/* The tools stay out of a running match. */
+body[data-screen='play'] :is(.stats-btn, .about-btn, .corner-btns) {
+  display: none;
+}
+
+/* A menu is open: the match stands still behind it. */
+body:not([data-screen='play']) .match {
+  visibility: hidden;
+}
+
+/* ── In the match ──────────────────────────────────────────────────────── */
+
+.match {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+  font: italic 800 var(--size) / 1.1 var(--face);
+  color: var(--cream);
+  text-shadow: 0 0.08em 0.25em rgba(20, 8, 32, 0.85);
+}
+
+.match-table {
+  position: absolute;
+  top: 1.2em;
+  left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+}
+
+.match-row {
+  display: grid;
+  grid-template-columns: 1.3em 5.2em 3.4em;
+  align-items: center;
+  column-gap: 0.4em;
+  padding: 0.22em 0.8em 0.32em 0.5em;
+  background: linear-gradient(90deg, rgba(29, 15, 46, 0.72), rgba(29, 15, 46, 0.28));
+  transform: skewX(-8deg);
+  opacity: 0.86;
+}
+
+.match-row.me {
+  opacity: 1;
+  box-shadow: inset 0.22em 0 0 var(--seat);
+}
+
+.match-row.leads .who::after {
+  content: ' ♛';
+  color: #ffd84a;
+}
+
+.match-row .score {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.life {
+  display: block;
+  height: 0.2em;
+  background: rgba(255, 244, 224, 0.2);
+}
+
+.match-row .life {
+  grid-column: 2 / 4;
+}
+
+.life > i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--seat);
+  transform-origin: left;
+  transform: scaleX(var(--fill, 1));
+}
+
+/* The bars hand their length down to the part that moves. */
+.life > i,
+.bar > i {
+  --fill: inherit;
+}
+
+.match-clock {
+  position: absolute;
+  top: 0.45em;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 2.3em;
+  font-variant-numeric: tabular-nums;
+}
+
+.match-clock.last {
+  color: #ffd84a;
+}
+
+.match-feed {
+  position: absolute;
+  top: 1.6em;
+  right: 1.6em;
+  text-align: right;
+  font-size: 0.85em;
+  line-height: 1.5;
+}
+
+.match-rival {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.8em;
+  gap: 0.15em;
+}
+
+.match-rival .life {
+  width: 3.6em;
+}
+
+.match-rival.beside {
+  transform: translate(-50%, -50%);
+  font-size: 1.15em;
+}
+
+.match-rival.beside :is(.who, .life) {
+  display: none;
+}
+
+/* An arrow away from the middle, on the mark of a rival out of the picture. */
+.match-rival.beside .point {
+  display: grid;
+  place-items: center;
+}
+
+.match-rival.beside .point::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: 2.5em;
+  height: 2.5em;
+  transform: rotate(var(--turn, 0rad));
+  background: var(--seat);
+  clip-path: polygon(50% 0, 66% 18%, 34% 18%);
+}
+
+.match-rival.beside .mark {
+  grid-area: 1 / 1;
+}
+
+.match-threat {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.match-threat span {
+  position: absolute;
+  width: 7em;
+  height: 2.6em;
+  transform: translate(-50%, -50%) rotate(var(--turn, 0rad));
+  background: #ff2d3f;
+  clip-path: polygon(0 60%, 50% 0, 100% 60%, 88% 78%, 50% 30%, 12% 78%);
+  animation: blink 0.22s steps(2) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.match-hurt {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(255, 30, 50, 0.75));
+}
+
+.match-hurt.now {
+  animation: hurt 0.45s ease-out;
+}
+
+@keyframes hurt {
+  from {
+    opacity: var(--much, 0.5);
+  }
+}
+
+.match-words {
+  position: absolute;
+  top: 19%;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2em;
+  text-transform: uppercase;
+}
+
+.shout {
+  font-size: 2.2em;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  text-align: center;
+  animation: shout 0.22s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.shout.good,
+.shout.points {
+  color: #ffd84a;
+}
+
+.shout.bad {
+  color: #ff6b6b;
+}
+
+.shout.go,
+.shout.count {
+  font-size: 4.4em;
+}
+
+.shout.took {
+  font-size: 1.3em;
+}
+
+.shout .small {
+  font-size: 0.45em;
+  color: var(--cream);
+}
+
+@keyframes shout {
+  from {
+    transform: scale(1.7) skewX(-12deg);
+    opacity: 0;
+  }
+}
+
+.match-lesson {
+  position: absolute;
+  bottom: 1.6em;
+  left: 50%;
+  transform: translateX(-50%) skewX(-8deg);
+  padding: 0.5em 1.2em;
+  background: rgba(29, 15, 46, 0.78);
+  white-space: nowrap;
+}
+
+.match-status {
+  position: absolute;
+  left: 1.6em;
+  bottom: 1.5em;
+  width: 17em;
+}
+
+.bar {
+  position: relative;
+  height: 1.05em;
+  margin-top: 0.35em;
+  transform: skewX(-18deg);
+  background: rgba(29, 15, 46, 0.7);
+  overflow: hidden;
+}
+
+.bar > i {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  transform: scaleX(var(--fill, 1));
+  background: var(--cream);
+}
+
+.bar > span {
+  position: relative;
+  font-size: 0.62em;
+  line-height: 1.65;
+  padding-left: 1em;
+  color: #fff;
+  text-shadow: 0 0 0.25em var(--plum), 0 0 0.25em var(--plum), 0 0 0.12em var(--plum);
+  text-transform: uppercase;
+}
+
+.bar.health {
+  height: 1.5em;
+}
+
+.bar.health > span {
+  line-height: 2.4;
+}
+
+.bar.health.low > i {
+  background: #ff4b55;
+  animation: blink 0.5s steps(2) infinite;
+}
+
+.bar.turbo > i {
+  background: linear-gradient(90deg, #ff7a2e, #ffd84a);
+}
+
+.bar.heat > i {
+  background: linear-gradient(90deg, #ffd84a, #ff4b2e);
+}
+
+.bar.heat.jammed {
+  outline: 0.15em solid #ff4b2e;
+  animation: blink 0.3s steps(2) infinite;
+}
+
+.chips {
+  display: flex;
+  gap: 0.6em;
+  margin-top: 0.5em;
+  font-size: 0.72em;
+  text-transform: uppercase;
+}
+
+.chip {
+  padding: 0.15em 0.7em;
+  background: rgba(29, 15, 46, 0.6);
+  opacity: 0.45;
+  transform: skewX(-12deg);
+}
+
+.chip.on {
+  opacity: 1;
+  background: var(--cream);
+  color: var(--plum);
+  text-shadow: none;
+}
+
+.match-arms {
+  position: absolute;
+  right: 1.6em;
+  bottom: 1.5em;
+  display: grid;
+  grid-template-columns: repeat(3, 3.4em);
+  gap: 0.35em;
+}
+
+.match-arms .heat {
+  grid-column: 1 / 4;
+}
+
+.arm {
+  position: relative;
+  height: 3em;
+  display: grid;
+  place-items: center;
+  transform: skewX(-8deg);
+  background: rgba(29, 15, 46, 0.6);
+  opacity: 0.4;
+}
+
+.arm.has {
+  opacity: 0.85;
+}
+
+.arm.chosen {
+  opacity: 1;
+  background: var(--cream);
+  color: var(--plum);
+  text-shadow: none;
+}
+
+.arm svg {
+  width: 1.9em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.arm b {
+  position: absolute;
+  right: 0.35em;
+  bottom: 0.15em;
+}
+
+/* ── The screens ───────────────────────────────────────────────────────── */
+
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0.7em;
+  padding: 4vh 7vw;
+  overflow-y: auto;
+  font: italic 800 calc(var(--size) * 1.25) / 1.15 var(--face);
+  color: var(--cream);
+  background: linear-gradient(100deg, rgba(29, 15, 46, 0.86) 0%, rgba(70, 20, 60, 0.5) 38%, transparent 66%);
+}
+
+.screen[data-name='pause'],
+.screen[data-name='settings'],
+.screen[data-name='results'] {
+  background: linear-gradient(100deg, rgba(29, 15, 46, 0.93) 0%, rgba(70, 20, 60, 0.7) 55%, rgba(29, 15, 46, 0.35));
+}
+
+.screen :is(h1, h2, p) {
+  margin: 0;
+}
+
+.logo {
+  font-size: clamp(3.2em, 15vh, 9em);
+  font-weight: 900;
+  line-height: 0.82;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+  transform: skewX(-8deg);
+  background: linear-gradient(180deg, #fff4e0 12%, #ffc14a 48%, #ff5a5f 78%, #c02f86);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0.03em 0 var(--plum)) drop-shadow(0 0 0.22em rgba(255, 90, 95, 0.55));
+  padding-right: 0.1em;
+}
+
+.heading {
+  font-size: 3.2em;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.03em;
+}
+
+.tag {
+  font-size: 1.1em;
+  opacity: 0.92;
+}
+
+.keys,
+.high {
+  font-size: 0.72em;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35em;
+  margin: 0.8em 0;
+}
+
+.choice {
+  min-width: 13em;
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5em;
+  padding: 0.5em 1.1em 0.55em;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-transform: uppercase;
+  background: rgba(29, 15, 46, 0.66);
+  transform: skewX(-8deg);
+  cursor: pointer;
+}
+
+.choice b {
+  color: #ffd84a;
+}
+
+.choice.main {
+  font-size: 1.35em;
+}
+
+.choice.small {
+  min-width: 0;
+}
+
+.choice:hover {
+  background: rgba(255, 90, 95, 0.55);
+}
+
+.choice:focus {
+  outline: none;
+  background: linear-gradient(90deg, #ff5a5f, #ff9a3c);
+  color: var(--plum);
+}
+
+.choice:focus b {
+  color: var(--plum);
+}
+
+.choice:focus-visible {
+  outline: 0.14em solid var(--cream);
+}
+
+.results {
+  border-collapse: collapse;
+  font-size: 1.05em;
+}
+
+.results th {
+  font-size: 0.6em;
+  text-align: right;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.results td {
+  padding: 0.3em 0.7em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  background: rgba(29, 15, 46, 0.55);
+  border-bottom: 0.2em solid transparent;
+  background-clip: padding-box;
+}
+
+.results td:nth-child(2) {
+  text-align: left;
+  min-width: 6em;
+}
+
+.results .me td {
+  background-color: rgba(255, 90, 95, 0.45);
+}
+
+.initials {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+
+.initials input {
+  width: 3.6em;
+  padding: 0.2em 0.4em;
+  font: inherit;
+  text-transform: uppercase;
+  color: #ffd84a;
+  background: rgba(29, 15, 46, 0.8);
+  border: 0.12em solid #ffd84a;
+}
+
+.highscores {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: place;
+  columns: 2;
+  column-gap: 2em;
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+
+.highscores li {
+  counter-increment: place;
+}
+
+.highscores li::before {
+  content: counter(place) '. ';
+  opacity: 0.6;
+}
+
+.highscores .mine {
+  color: #ffd84a;
+}
+
+/* ── Less motion ───────────────────────────────────────────────────────── */
+
+body.calm :is(.shout, .match-hurt.now, .bar, .bar > i, .match-threat span) {
+  animation: none;
+}
+
+/* A steady edge instead of a flash. */
+body.calm .match-threat span {
+  opacity: 0.8;
+}

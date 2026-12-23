@@ -24,6 +24,7 @@ static const car_spec SPECS[CAR_KINDS] = {
             .axle_front = 1.45f,
             .axle_back = -1.40f,
             .mass = 1400.0f,
+            .health = 100.0f,
             .centre_height = 0.42f,
             .inertia = 1.25f,
             .travel = 0.34f,

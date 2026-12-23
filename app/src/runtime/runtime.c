@@ -137,6 +137,7 @@ void runtime_bind_node(runtime_state *runtime, uint32_t slot, const char *node, 
 
 void runtime_spawn_node(runtime_state *runtime, uint32_t slot, const char *node, vec3 position,
                         quat rotation) {
+    runtime_release_slot(runtime, slot); // whatever it showed before
     take_node(runtime, BRIDGE_CMD_SPAWN, slot, node, position, rotation);
 }
 
@@ -307,6 +308,9 @@ static void apply_input(runtime_state *runtime, const bridge_record *rec) {
     case BRIDGE_EV_DEV_START:
         game_dev_start(runtime, &runtime->game, rec->u[0]);
         return;
+    case BRIDGE_EV_MENU:
+        game_menu(runtime, &runtime->game, rec->u[0], rec->u[1]);
+        return;
     case BRIDGE_EV_STICK:
         runtime->sticks = (runtime_sticks){
             .steer = stick_value(rec->f[0]),
@@ -446,6 +450,14 @@ enum {
     TIMING_ENTRIES,
 };
 static_assert(TIMING_ENTRIES <= BRIDGE_TIMING_APP_SLOTS, "more entries than the app's slots");
+
+float runtime_aspect(const runtime_state *runtime) {
+    return bridge_canvas_aspect(bridge_get_input(runtime->bridge));
+}
+
+void runtime_set_hud(runtime_state *runtime, const float *values, int count) {
+    bridge_hud_write(runtime->bridge, values, count);
+}
 
 static void name_timings(bridge_header *bridge) {
     bridge_timing_name(bridge, PHASE_SCENE, BRIDGE_TIMING_APP_PHASE, "read scene");

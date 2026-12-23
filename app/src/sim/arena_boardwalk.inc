@@ -21,7 +21,7 @@ static const arena_piece BOARDWALK_PIECES[] = {
     {ARENA_CYLINDER, ARENA_SURFACE_METAL, {-24.5f, 2.2f, -50.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.5f, 2.2f, 0.5f}},
     {ARENA_CYLINDER, ARENA_SURFACE_METAL, {-15.5f, 2.2f, -50.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.5f, 2.2f, 0.5f}},
     // roof_ramp
-    {ARENA_BOX, ARENA_SURFACE_WOOD, {2.28059f, 2.25983f, -62.0f}, {-0.0991448f, -0.700122f, -0.0991448f, 0.700122f}, {3.5f, 0.25f, 9.00403f}},
+    {ARENA_WEDGE, ARENA_SURFACE_WOOD, {2.35f, 2.5f, -62.0f}, {0.0f, -0.707107f, 0.0f, 0.707107f}, {3.5f, 2.5f, 8.65f}},
     // kicker
     {ARENA_WEDGE, ARENA_SURFACE_WOOD, {-31.5f, 5.6f, -58.0f}, {0.0f, -0.707107f, 0.0f, 0.707107f}, {4.0f, 0.6f, 2.0f}},
     // deck
@@ -51,13 +51,26 @@ static const arena_piece BOARDWALK_PIECES[] = {
     {ARENA_BOX, ARENA_SURFACE_WOOD, {-41.9546f, -1.98546f, 48.5894f}, {-0.0685289f, 0.413654f, 0.0312431f, 0.907314f}, {4.5f, 0.4f, 10.7189f}},
     {ARENA_WEDGE, ARENA_SURFACE_WOOD, {-43.5f, -1.6f, 4.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {4.0f, 1.6f, 3.5f}},
     // rail
-    {ARENA_BOX, ARENA_SURFACE_WOOD, {-61.7f, -2.65f, -12.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.2f, 0.55f, 14.0f}},
-    {ARENA_BOX, ARENA_SURFACE_WOOD, {-61.7f, -2.65f, 29.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.2f, 0.55f, 13.0f}},
+    {ARENA_BOX, ARENA_SURFACE_WOOD, {-61.7f, -2.65f, -10.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.2f, 0.55f, 15.5f}},
+    {ARENA_BOX, ARENA_SURFACE_WOOD, {-61.7f, -2.65f, 27.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.2f, 0.55f, 14.5f}},
+    // pilings
+    {ARENA_BOX, ARENA_SURFACE_WOOD, {-39.75f, -2.6f, 8.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 1.4f, 34.0f}},
+    // rail
+    {ARENA_BOX, ARENA_SURFACE_WOOD, {-60.0f, 0.55f, -41.8f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.2f, 0.55f, 2.0f}},
+    {ARENA_BOX, ARENA_SURFACE_WOOD, {-60.0f, -2.65f, -25.8f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.2f, 0.55f, 2.0f}},
+    {ARENA_BOX, ARENA_SURFACE_WOOD, {-42.0f, 0.55f, -41.8f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.2f, 0.55f, 2.0f}},
+    {ARENA_BOX, ARENA_SURFACE_WOOD, {-42.0f, -2.65f, -25.8f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.2f, 0.55f, 2.0f}},
+    {ARENA_BOX, ARENA_SURFACE_WOOD, {-59.0f, -2.65f, 41.8f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.2f, 0.55f, 3.0f}},
+    {ARENA_BOX, ARENA_SURFACE_WOOD, {-42.0f, -2.65f, 41.8f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.2f, 0.55f, 2.0f}},
     // shed
     {ARENA_BOX, ARENA_SURFACE_WOOD, {-56.5f, -1.7f, -10.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {2.5f, 1.5f, 3.5f}},
     {ARENA_BOX, ARENA_SURFACE_WOOD, {-56.5f, -1.7f, 27.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {2.5f, 1.5f, 3.5f}},
     // coaster
     {ARENA_BOX, ARENA_SURFACE_WOOD, {51.0f, 3.21032f, -42.922f}, {-0.131119f, 0.0f, 0.0f, 0.991367f}, {3.75f, 0.3f, 13.4629f}},
+    // coaster_foot
+    {ARENA_WEDGE, ARENA_SURFACE_WOOD, {51.0f, 1.05f, -51.9f}, {0.0f, 0.0f, 0.0f, 1.0f}, {3.55f, 1.05f, 4.1f}},
+    {ARENA_WEDGE, ARENA_SURFACE_WOOD, {-5.2f, 1.05f, 40.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {3.55f, 1.05f, 3.8f}},
+    // coaster
     {ARENA_BOX, ARENA_SURFACE_WOOD, {51.0f, 6.7f, -19.1f}, {0.0f, 0.0f, 0.0f, 1.0f}, {3.75f, 0.3f, 11.1f}},
     // coaster_kicker
     {ARENA_BOX, ARENA_SURFACE_WOOD, {51.0f, 7.35477f, -4.5467f}, {-0.0891968f, 0.0f, 0.0f, 0.996014f}, {3.75f, 0.3f, 3.65821f}},
@@ -98,7 +111,7 @@ static const arena_piece BOARDWALK_PIECES[] = {
     {ARENA_BOX, ARENA_SURFACE_METAL, {12.7f, 0.0f, 95.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 0.4f, 9.0f}},
     {ARENA_BOX, ARENA_SURFACE_METAL, {0.0f, 0.0f, 103.7f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.25f, 0.4f, 13.0f}},
     // gangway
-    {ARENA_BOX, ARENA_SURFACE_METAL, {14.5013f, -0.409973f, 68.247f}, {0.00799138f, -0.196919f, 0.00160514f, 0.980386f}, {2.1f, 0.2f, 11.6554f}},
+    {ARENA_BOX, ARENA_SURFACE_METAL, {10.0f, -0.409969f, 68.2465f}, {0.00883617f, 0.0f, 0.0f, 0.999961f}, {2.3f, 0.2f, 10.7517f}},
     // kicker
     {ARENA_WEDGE, ARENA_SURFACE_WOOD, {-30.0f, 0.6f, -30.0f}, {0.0f, 1.0f, 0.0f, 6.12323e-17f}, {3.0f, 0.6f, 2.5f}},
     {ARENA_WEDGE, ARENA_SURFACE_WOOD, {33.0f, 0.65f, 26.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {3.0f, 0.65f, 2.5f}},
@@ -178,9 +191,32 @@ static const arena_place BOARDWALK_STARTS[] = {
     {{-14.0f, 0.0f, -12.0f}, 0.0872665f},
     {{14.0f, 0.0f, 18.0f}, -3.05433f},
     {{40.0f, 0.0f, -50.0f}, -1.5708f},
-    {{-50.0f, -3.2f, 14.0f}, 1.5708f},
+    {{-50.0f, -3.2f, 14.0f}, 0.0f},
     {{-46.0f, 0.0f, -52.0f}, 1.74533f},
     {{30.0f, 0.0f, 34.0f}, -2.53073f},
     {{-28.0f, 0.0f, 50.0f}, 2.44346f},
     {{0.0f, 0.0f, -47.0f}, 0.0f},
+};
+
+static const arena_pickup BOARDWALK_PICKUPS[] = {
+    {{-14.0f, 0.0f, 0.0f}, false},
+    {{14.0f, 0.0f, 8.0f}, false},
+    {{-32.0f, 0.0f, -18.0f}, false},
+    {{30.0f, 0.0f, -36.0f}, false},
+    {{-10.0f, 0.0f, 40.0f}, false},
+    {{32.0f, 0.0f, 42.0f}, false},
+    {{-40.0f, 0.0f, -52.0f}, false},
+    {{22.0f, 0.0f, -56.0f}, false},
+    {{0.0f, 0.0f, -30.0f}, false},
+    {{-51.0f, -3.2f, 22.0f}, false},
+    {{-51.0f, -3.2f, -4.0f}, false},
+    {{-20.0f, 5.0f, -58.0f}, true},
+    {{-20.0f, 0.0f, -58.0f}, false},
+    {{0.0f, 0.0f, 4.0f}, true},
+    {{51.0f, 7.0f, -20.0f}, true},
+    {{51.0f, 7.0f, 18.0f}, true},
+    {{24.0f, 7.0f, 40.0f}, false},
+    {{0.0f, -0.4f, 96.0f}, true},
+    {{-6.0f, -0.4f, 86.0f}, false},
+    {{-37.0f, 0.0f, 52.0f}, true},
 };

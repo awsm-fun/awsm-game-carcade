@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdio.h>
 
+#include "game/hud.h"
 #include "runtime/bridge.h"
 
 static bool first_group = true;
@@ -60,6 +61,8 @@ int main(void) {
     OFFSET(bridge_header, timing_offset);
     OFFSET(bridge_header, timing_capacity);
     OFFSET(bridge_header, timing_stride);
+    OFFSET(bridge_header, hud_offset);
+    OFFSET(bridge_header, hud_words);
     OFFSET(bridge_header, frame_time_us);
     OFFSET(bridge_header, frame_time_valid);
 
@@ -168,6 +171,7 @@ int main(void) {
     entry("ev_frame_mark", BRIDGE_EV_FRAME_MARK);
     entry("ev_stick", BRIDGE_EV_STICK);
     entry("ev_dev_start", BRIDGE_EV_DEV_START);
+    entry("ev_menu", BRIDGE_EV_MENU);
     entry("scene_begin", BRIDGE_SCENE_BEGIN);
     entry("scene_collider", BRIDGE_SCENE_COLLIDER);
     entry("scene_ready", BRIDGE_SCENE_READY);
@@ -194,6 +198,10 @@ int main(void) {
     group("pose_flag");
     entry("active", BRIDGE_POSE_ACTIVE);
     entry("teleport", BRIDGE_POSE_TELEPORT);
+
+    group("hud_block");
+    entry("sequence", offsetof(bridge_hud, sequence));
+    entry("words", offsetof(bridge_hud, words));
 
     group("button");
     entry("cancelled", BRIDGE_BUTTON_CANCELLED);
@@ -227,7 +235,101 @@ int main(void) {
     entry("away", BRIDGE_KEY_AWAY);
     entry("calm", BRIDGE_KEY_CALM);
     entry("skip", BRIDGE_KEY_SKIP);
+    entry("weapon", BRIDGE_KEY_WEAPON);
     entry("count", BRIDGE_KEY_COUNT);
+
+    // The game's own (game/hud.h, dom/layout.js).
+    group("game_screen");
+    entry("title", GAME_SCREEN_TITLE);
+    entry("play", GAME_SCREEN_PLAY);
+    entry("paused", GAME_SCREEN_PAUSED);
+    entry("results", GAME_SCREEN_RESULTS);
+
+    group("game_menu");
+    entry("play", GAME_MENU_PLAY);
+    entry("pause", GAME_MENU_PAUSE);
+    entry("resume", GAME_MENU_RESUME);
+    entry("restart", GAME_MENU_RESTART);
+    entry("title", GAME_MENU_TITLE);
+    entry("shake", GAME_MENU_SHAKE);
+    entry("camera", GAME_MENU_CAMERA);
+    entry("wide", GAME_MENU_WIDE);
+
+    group("game_hud");
+    entry("screen", GAME_HUD_SCREEN);
+    entry("match", GAME_HUD_MATCH);
+    entry("phase", GAME_HUD_PHASE);
+    entry("clock", GAME_HUD_CLOCK);
+    entry("me", GAME_HUD_ME);
+    entry("leader", GAME_HUD_LEADER);
+    entry("skill", GAME_HUD_SKILL);
+    entry("camera", GAME_HUD_CAMERA);
+    entry("health", GAME_HUD_HEALTH);
+    entry("turbo", GAME_HUD_TURBO);
+    entry("heat", GAME_HUD_HEAT);
+    entry("jammed", GAME_HUD_JAMMED);
+    entry("weapon", GAME_HUD_WEAPON);
+    entry("ammo", GAME_HUD_AMMO);
+    entry("parry", GAME_HUD_PARRY);
+    entry("shield", GAME_HUD_SHIELD);
+    entry("wrecked", GAME_HUD_WRECKED);
+    entry("speed", GAME_HUD_SPEED);
+    entry("chain", GAME_HUD_CHAIN);
+    entry("threat", GAME_HUD_THREAT);
+    entry("threat_at", GAME_HUD_THREAT_AT);
+    entry("cars", GAME_HUD_CARS);
+
+    group("game_hud_car");
+    entry("score", GAME_HUD_CAR_SCORE);
+    entry("health", GAME_HUD_CAR_HEALTH);
+    entry("wrecks", GAME_HUD_CAR_WRECKS);
+    entry("deaths", GAME_HUD_CAR_DEATHS);
+    entry("seen", GAME_HUD_CAR_SEEN);
+    entry("x", GAME_HUD_CAR_X);
+    entry("y", GAME_HUD_CAR_Y);
+    entry("angle", GAME_HUD_CAR_ANGLE);
+    entry("far", GAME_HUD_CAR_FAR);
+    entry("temper", GAME_HUD_CAR_TEMPER);
+    entry("size", GAME_HUD_CAR_SIZE);
+
+    group("game_cue");
+    entry("car", GAME_CUE_CAR);
+    entry("other", GAME_CUE_OTHER);
+    entry("normal", GAME_CUE_NORMAL);
+
+    group("sim_phase");
+    entry("free", SIM_PHASE_FREE);
+    entry("countdown", SIM_PHASE_COUNTDOWN);
+    entry("play", SIM_PHASE_PLAY);
+    entry("over", SIM_PHASE_OVER);
+
+    group("sim_event");
+    entry("hit", SIM_EVENT_HIT);
+    entry("hop", SIM_EVENT_HOP);
+    entry("land", SIM_EVENT_LAND);
+    entry("right", SIM_EVENT_RIGHT);
+    entry("placed", SIM_EVENT_PLACED);
+    entry("prop", SIM_EVENT_PROP);
+    entry("shot", SIM_EVENT_SHOT);
+    entry("jam", SIM_EVENT_JAM);
+    entry("launch", SIM_EVENT_LAUNCH);
+    entry("bounce", SIM_EVENT_BOUNCE);
+    entry("explode", SIM_EVENT_EXPLODE);
+    entry("hurt", SIM_EVENT_HURT);
+    entry("saved", SIM_EVENT_SAVED);
+    entry("parry", SIM_EVENT_PARRY);
+    entry("wreck", SIM_EVENT_WRECK);
+    entry("points", SIM_EVENT_POINTS);
+    entry("pickup", SIM_EVENT_PICKUP);
+    entry("phase", SIM_EVENT_PHASE);
+
+    group("sim_pickup");
+    entry("rocket", SIM_WEAPON_ROCKET);
+    entry("seeker", SIM_WEAPON_SEEKER);
+    entry("pinball", SIM_WEAPON_PINBALL);
+    entry("repair", SIM_PICKUP_REPAIR);
+    entry("turbo", SIM_PICKUP_TURBO);
+    entry("shield", SIM_PICKUP_SHIELD);
 
     // Not a layout: a test vector, so the check can also compare the other
     // implementations of bridge_hash().

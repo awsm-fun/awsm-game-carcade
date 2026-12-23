@@ -1,0 +1,273 @@
+// hud.js — what lies over the picture during a match: health, turbo, weapons,
+// scores, the clock, marks on the rivals, and short loud words for what just
+// happened. It reads the game's numbers (layout.js) and never decides anything.
+import { CAR, CUE, EVENT, HUD, PHASE, PICKUP } from './layout.js';
+
+// Who sits where: a colour and a shape, so that nobody depends on colour alone.
+export const SEATS = [
+  { shape: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z' }, // a circle
+  { shape: 'M12 2.5L22 20.5H2z' }, // a triangle
+  { shape: 'M4 4h16v16H4z' }, // a square
+  { shape: 'M12 1.5L22.5 12L12 22.5L1.5 12z' }, // a diamond
+];
+const BOT_NAMES = ['Rook', 'Mika', 'Tarn', 'Bruna']; // by temper
+const PICKUP_NAMES = ['Rocket', 'Seeker', 'Pinball', 'Repair', 'Turbo', 'Shield'];
+const WEAPON_ICONS = [
+  'M4 14l9-9c3-2 6-2 7-1s1 4-1 7l-9 9-2-4z M4 20l3-3',
+  'M3 12h6m6 0h6M12 3v6m0 6v6 M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10',
+  'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M9 10a3 3 0 0 1 3-2',
+];
+// How a rival was wrecked (sim_how).
+const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'blown up', 'rammed', 'into the wall', 'into the sea'];
+
+export const car = (hud, index, what) => hud[HUD.CARS + index * CAR.SIZE + what];
+
+export function nameOf(hud, index) {
+  return index === hud[HUD.ME] ? 'You' : (BOT_NAMES[car(hud, index, CAR.TEMPER)] ?? `Car ${index + 1}`);
+}
+
+// Best first; between equals the one with fewer wrecks of its own.
+export function standings(hud) {
+  return [0, 1, 2, 3].sort(
+    (a, b) => car(hud, b, CAR.SCORE) - car(hud, a, CAR.SCORE) || car(hud, a, CAR.DEATHS) - car(hud, b, CAR.DEATHS) || a - b,
+  );
+}
+
+export function clockText(seconds) {
+  const whole = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+/** The line in the results about your best moment: `row` wrecks in a row, 0 for helping. */
+export function bestText(points, row) {
+  if (row > 1) return `${row} wrecks in a row, +${points}`;
+  return row === 1 ? `One wreck worth ${points}` : `Helped with a wreck, +${points}`;
+}
+
+export const mark = (seat) =>
+  `<svg class="mark seat-${seat + 1}" viewBox="0 0 24 24" aria-hidden="true"><path d="${SEATS[seat].shape}"/></svg>`;
+
+function make(parent, className, html = '') {
+  const element = document.createElement('div');
+  element.className = className;
+  element.innerHTML = html;
+  parent.append(element);
+  return element;
+}
+
+export class MatchHud {
+  #root;
+  #parts = {};
+  #texts = new Map(); // element → what it says, to touch the page only on a change
+  #last = null; // the latest numbers
+  #words = [];
+  #best = { points: 0, text: '' };
+  #match = -1;
+
+  constructor(parent) {
+    const root = make(parent, 'match');
+    root.hidden = true;
+    this.#root = root;
+    const p = this.#parts;
+    p.hurt = make(root, 'match-hurt');
+    p.table = make(root, 'match-table');
+    p.rows = [0, 1, 2, 3].map((i) =>
+      make(p.table, `match-row seat-${i + 1}`, `${mark(i)}<span class="who"></span><b class="score">0</b><i class="life"><i></i></i>`),
+    );
+    p.clock = make(root, 'match-clock');
+    p.feed = make(root, 'match-feed');
+    p.marks = [0, 1, 2, 3].map((i) =>
+      make(root, `match-rival seat-${i + 1}`, `<span class="point">${mark(i)}</span><span class="who"></span><i class="life"><i></i></i>`),
+    );
+    p.threat = make(root, 'match-threat', '<span></span>');
+    p.words = make(root, 'match-words');
+    p.words.setAttribute('aria-live', 'polite');
+    p.lesson = make(root, 'match-lesson');
+    p.status = make(
+      root,
+      'match-status',
+      `<div class="bar health"><i></i><span>Health</span></div>
+       <div class="bar turbo"><i></i><span>Turbo</span></div>
+       <div class="chips"><span class="chip parry">Bumper</span><span class="chip shield">Shield</span></div>`,
+    );
+    p.arms = make(
+      root,
+      'match-arms',
+      WEAPON_ICONS.map(
+        (d) => `<div class="arm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg><b></b></div>`,
+      ).join('') + '<div class="bar heat"><i></i><span>Gun</span></div>',
+    );
+    p.arm = [...p.arms.querySelectorAll('.arm')];
+  }
+
+  // The best thing you did in this match, for the results.
+  get best() {
+    return this.#best;
+  }
+
+  #say(element, text) {
+    if (this.#texts.get(element) === text) return;
+    this.#texts.set(element, text);
+    element.textContent = text;
+  }
+
+  #fill(element, amount) {
+    element.style.setProperty('--fill', Math.max(0, Math.min(1, amount)).toFixed(3));
+  }
+
+  // Once a frame, with the game's numbers.
+  update(hud, showing) {
+    this.#last = hud;
+    this.#root.hidden = !showing;
+    if (hud[HUD.MATCH] !== this.#match) {
+      this.#match = hud[HUD.MATCH];
+      this.#best = { points: 0, text: '' };
+      this.#parts.words.replaceChildren();
+      this.#parts.feed.replaceChildren();
+    }
+    if (!showing) return;
+    const p = this.#parts;
+    const me = hud[HUD.ME];
+    const order = standings(hud);
+
+    for (let i = 0; i < 4; i++) {
+      const row = p.rows[i];
+      row.style.order = order.indexOf(i);
+      row.classList.toggle('me', i === me);
+      row.classList.toggle('leads', i === hud[HUD.LEADER]);
+      this.#say(row.querySelector('.who'), nameOf(hud, i));
+      this.#say(row.querySelector('.score'), String(car(hud, i, CAR.SCORE)));
+      this.#fill(row.querySelector('.life'), car(hud, i, CAR.HEALTH));
+
+      const tag = p.marks[i];
+      const alive = i !== me && car(hud, i, CAR.HEALTH) > 0;
+      const seen = car(hud, i, CAR.SEEN) === 1;
+      tag.hidden = !alive || hud[HUD.WRECKED] > 0;
+      if (tag.hidden) continue;
+      tag.classList.toggle('beside', !seen);
+      if (seen) {
+        tag.style.left = `${(50 + 50 * car(hud, i, CAR.X)).toFixed(2)}%`;
+        tag.style.top = `${(50 - 50 * car(hud, i, CAR.Y)).toFixed(2)}%`;
+        this.#say(tag.querySelector('.who'), nameOf(hud, i));
+        this.#fill(tag.querySelector('.life'), car(hud, i, CAR.HEALTH));
+      } else {
+        this.#placeAround(tag, car(hud, i, CAR.ANGLE));
+      }
+    }
+
+    const phase = hud[HUD.PHASE];
+    const seconds = hud[HUD.CLOCK];
+    this.#say(p.clock, phase === PHASE.PLAY ? clockText(seconds) : phase === PHASE.OVER ? '0:00' : '');
+    p.clock.classList.toggle('last', phase === PHASE.PLAY && seconds <= 60);
+    if (phase === PHASE.COUNTDOWN) this.#count(Math.ceil(seconds));
+    else this.#counted = 0;
+
+    this.#fill(p.status.querySelector('.health'), hud[HUD.HEALTH]);
+    p.status.querySelector('.health').classList.toggle('low', hud[HUD.HEALTH] < 0.3);
+    this.#fill(p.status.querySelector('.turbo'), hud[HUD.TURBO]);
+    p.status.querySelector('.parry').classList.toggle('on', hud[HUD.PARRY] >= 1);
+    p.status.querySelector('.shield').classList.toggle('on', hud[HUD.SHIELD] > 0);
+    p.arm.forEach((arm, w) => {
+      const count = hud[HUD.AMMO + w];
+      arm.classList.toggle('has', count > 0);
+      arm.classList.toggle('chosen', hud[HUD.WEAPON] === w);
+      this.#say(arm.querySelector('b'), count > 0 ? String(count) : '');
+    });
+    const heat = p.arms.querySelector('.heat');
+    this.#fill(heat, hud[HUD.HEAT]);
+    heat.classList.toggle('jammed', hud[HUD.JAMMED] === 1);
+
+    p.threat.hidden = hud[HUD.THREAT] !== 1;
+    if (!p.threat.hidden) this.#placeAround(p.threat, hud[HUD.THREAT_AT]);
+
+    const now = performance.now();
+    while (this.#words.length > 0 && this.#words[0].until < now) this.#words.shift().element.remove();
+  }
+
+  // On an oval around the middle: up is ahead.
+  #placeAround(element, angle) {
+    element.style.left = `${(50 + 42 * Math.sin(angle)).toFixed(2)}%`;
+    element.style.top = `${(48 - 36 * Math.cos(angle)).toFixed(2)}%`;
+    element.style.setProperty('--turn', `${angle.toFixed(3)}rad`);
+  }
+
+  #counted = 0;
+  #count(left) {
+    if (left === this.#counted) return;
+    this.#counted = left;
+    if (left > 0 && left <= 3) this.shout(String(left), 'count', 900);
+  }
+
+  // Short, loud words in the middle. At most three at a time.
+  shout(text, kind = '', ms = 1700, small = '') {
+    const element = make(this.#parts.words, `shout ${kind}`);
+    element.append(text);
+    if (small) make(element, 'small').textContent = small;
+    this.#words.push({ element, until: performance.now() + ms });
+    if (this.#words.length > 3) this.#words.shift().element.remove();
+  }
+
+  #tell(text) {
+    const line = make(this.#parts.feed, 'line');
+    line.textContent = text;
+    while (this.#parts.feed.childElementCount > 4) this.#parts.feed.firstElementChild.remove();
+    setTimeout(() => line.remove(), 5000);
+  }
+
+  // The line that asks for something you haven't done yet, or ''.
+  lesson(text) {
+    this.#say(this.#parts.lesson, text);
+    this.#parts.lesson.hidden = text === '';
+  }
+
+  // Something happened in the match. `more` is what GAME_CUE_* says.
+  event(type, value, more) {
+    const hud = this.#last;
+    if (!hud || this.#root.hidden) return;
+    const me = hud[HUD.ME];
+    const who = more[CUE.CAR];
+    const other = more[CUE.OTHER];
+    switch (type) {
+      case EVENT.PHASE:
+        if (value === PHASE.PLAY) this.shout('Insert mayhem', 'go', 1300);
+        if (value === PHASE.OVER) this.shout('Game over', 'go', 2600);
+        break;
+      case EVENT.WRECK: {
+        const how = HOW[value] ?? 'wrecked';
+        if (who === me) {
+          this.shout('Wrecked', 'bad', 2200, other >= 0 ? `by ${nameOf(hud, other)}` : how);
+        } else if (other === me) {
+          this.shout(`${nameOf(hud, who)} ${how}`, 'good', 1900);
+        } else {
+          this.#tell(other >= 0 ? `${nameOf(hud, other)} wrecked ${nameOf(hud, who)}` : `${nameOf(hud, who)} ${how}`);
+        }
+        break;
+      }
+      case EVENT.POINTS:
+        if (who !== me) break;
+        if (value > this.#best.points) {
+          this.#best = { points: value, text: bestText(value, other) };
+        }
+        this.shout(value > 0 ? `+${value}` : `−${-value}`, value > 0 ? 'points' : 'bad', 1500, other > 1 ? `×${other}` : other === 0 && value > 0 ? 'for helping' : '');
+        break;
+      case EVENT.PICKUP:
+        if (who === me) this.shout(PICKUP_NAMES[other] ?? '', other <= PICKUP.PINBALL ? 'took' : 'took good', 1000);
+        break;
+      case EVENT.JAM:
+        if (who === me) this.shout('Overheated', 'took', 900);
+        break;
+      case EVENT.PARRY:
+        if (who === me && value > 0) this.shout('Return to sender', 'good', 1200);
+        break;
+      case EVENT.HURT:
+        if (who !== me) break;
+        this.#parts.hurt.style.setProperty('--much', Math.min(1, 0.25 + value / 40).toFixed(2));
+        this.#parts.hurt.classList.remove('now');
+        void this.#parts.hurt.offsetWidth; // starts the animation again
+        this.#parts.hurt.classList.add('now');
+        break;
+      default:
+        break;
+    }
+  }
+}

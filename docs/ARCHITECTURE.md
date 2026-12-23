@@ -5,7 +5,7 @@ server is in [MULTIPLAYER.md](MULTIPLAYER.md). The runtime's finer points are in
 [TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
 
 **What exists today:** everything on this page except what is marked *planned*. The
-game itself is one car to drive around, without anything to fight yet.
+game itself is a match against three bots, with one car and one arena.
 
 ## The idea
 
@@ -84,8 +84,10 @@ counts it, so you can see it in the Stats panel.
 
 ## The game step
 
-The code is in [`app/src/sim/`](../app/src/sim/sim.h). Today it has the cars, the physics
-and the arena. Weapons, damage, bots and the score are *planned*.
+The code is in [`app/src/sim/`](../app/src/sim/sim.h). `drive.c` moves the cars, `fight.c`
+has weapons, damage and points, and `bots.c` drives whoever has no player, by a map of
+the arena that `nav.c` works out from its shapes. A special move for each car is
+*planned*.
 
 Everything that decides a match happens in one function: the old state and the players'
 inputs go in, the new state and a list of events come out.
@@ -133,6 +135,33 @@ sideways. On top of that comes help, because a real car is hard to drive with fo
 the nose follows the steering, a slide opens to an angle and stays there, a car in the
 air can be turned, and one on its roof gets up again. One that can't get
 away from where it is comes back somewhere else, like one that fell in the sea.
+
+## Fighting
+
+- **Points** are for wrecks: more for a ram or a push into the sea than for a shot, more
+  again for several in a row, and double in the last minute. Whoever did a third of the
+  damage gets some too. Wrecking yourself costs points. If a rival hit you just before you
+  fell, it counts as theirs.
+- **The gun** never runs out, but it overheats, and it bends its aim a little towards what
+  is in front. Weapons lie around the arena, the good ones where fetching them is risky.
+- **The bumper** (Q) sends a rocket back if you hit the key just before it arrives.
+- **Bots** press the same buttons as a player. They know where everyone is, as the marks
+  on your screen tell you too, but shoot only at what is in plain view. They are worse on
+  purpose: slow to shoot and careless at the wheel, less so on Hard. Each has its own
+  temper.
+
+`test_bots` plays twelve whole matches and fails if the bots stop wrecking each other,
+stand around, or drive into the sea by themselves too often.
+
+## Between the game and the page
+
+The screens belong to the game: it knows whether this is the title, a match, a pause or
+the results, and the page only shows it. Each step the game writes about a hundred
+numbers into the bridge (health, scores, where to draw the marks on rivals), and the page
+turns them into the HUD. What happened goes over as cues, one for each event of the match.
+Buttons go the other way, as a menu action and a number.
+
+The numbers' order is in `app/src/game/hud.h` and `dom/layout.js`; a test compares them.
 
 What a car can do is a list of numbers in `cars.c`. The `drive` test measures the result
 (how fast, how tight, how high) and fails when a change makes it bad.

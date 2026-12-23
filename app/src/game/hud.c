@@ -1,0 +1,134 @@
+// hud.c — see hud.h.
+
+#include "game/hud.h"
+
+#include <math.h>
+
+#include "sim/cars.h"
+#include "sim/tuning.h"
+
+static vec3 from_b3(b3Vec3 v) {
+    return (vec3){v.x, v.y, v.z};
+}
+
+// Radians from where the camera looks to `at`, seen from above, right positive.
+static float angle_to(const view_camera *camera, vec3 at) {
+    vec3 look = vec3_sub(camera->target, camera->eye), to = vec3_sub(at, camera->eye);
+    float ahead = look.x * to.x + look.z * to.z;
+    float right = look.x * to.z - look.z * to.x;
+    return atan2f(right, ahead);
+}
+
+// Where `at` is in the picture. False when it is behind the camera.
+static bool project(const view_camera *camera, float aspect, vec3 at, float *x, float *y) {
+    vec3 ahead = vec3_normalize(vec3_sub(camera->target, camera->eye));
+    vec3 right = vec3_normalize(vec3_cross(ahead, camera->up));
+    vec3 up = vec3_cross(right, ahead);
+    vec3 to = vec3_sub(at, camera->eye);
+    float deep = vec3_dot(to, ahead);
+    if (deep < 0.5f) {
+        return false;
+    }
+    float half = tanf(0.5f * camera->fov_y) * deep;
+    *x = vec3_dot(to, right) / (half * aspect);
+    *y = vec3_dot(to, up) / half;
+    return true;
+}
+
+// The nearest thing that flies at me.
+static const sim_shot *find_threat(const sim_match *match, int me) {
+    const sim_car *car = &match->cars[me];
+    const sim_shot *worst = nullptr;
+    float soonest = 1.6f; // seconds
+    for (int i = 0; i < SIM_SHOTS; ++i) {
+        const sim_shot *shot = &match->shots[i];
+        if (!shot->live || (shot->owner == me && shot->bounces == 0) || car->wrecked > 0) {
+            continue;
+        }
+        vec3 to = vec3_sub(from_b3(car->position), from_b3(shot->position));
+        vec3 closing = vec3_sub(from_b3(shot->velocity), from_b3(car->velocity));
+        float speed = vec3_length(closing), far = vec3_length(to);
+        if (speed < 1.0f || far < 0.01f) {
+            continue;
+        }
+        float straight = vec3_dot(closing, to) / (speed * far);
+        bool mine = shot->kind == SIM_WEAPON_SEEKER && shot->target == me;
+        if (straight > (mine ? 0.0f : 0.96f) && far / speed < soonest) {
+            soonest = far / speed;
+            worst = shot;
+        }
+    }
+    return worst;
+}
+
+void hud_step(runtime_state *runtime, const game_state *game) {
+    const sim_match *match = sim_get();
+    const sim_car *me = &match->cars[game->me];
+    const view_camera *camera = runtime_get_camera(runtime);
+    float aspect = runtime_aspect(runtime);
+    constexpr float SECOND = 1.0f / (float)SIM_HZ;
+    float hud[GAME_HUD_COUNT] = {
+        [GAME_HUD_SCREEN] = (float)game->screen,
+        [GAME_HUD_MATCH] = (float)game->match,
+        [GAME_HUD_PHASE] = (float)match->phase,
+        [GAME_HUD_CLOCK] = (float)match->clock * SECOND,
+        [GAME_HUD_ME] = (float)game->me,
+        [GAME_HUD_LEADER] = (float)sim_leader(match),
+        [GAME_HUD_SKILL] = (float)game->skill,
+        [GAME_HUD_CAMERA] = (float)game->follow.mode,
+        [GAME_HUD_HEALTH] = me->health / car_get_spec(me->kind)->health,
+        [GAME_HUD_TURBO] = me->turbo,
+        [GAME_HUD_HEAT] = me->heat,
+        [GAME_HUD_JAMMED] = me->jammed ? 1.0f : 0.0f,
+        [GAME_HUD_WEAPON] = (float)me->weapon,
+        [GAME_HUD_PARRY] = 1.0f - (float)me->parry_wait / (float)PARRY_WAIT,
+        [GAME_HUD_SHIELD] = (float)me->shield * SECOND,
+        [GAME_HUD_WRECKED] = (float)me->wrecked * SECOND,
+        [GAME_HUD_SPEED] = fabsf(me->speed),
+        [GAME_HUD_CHAIN] = me->chain_left > 0 ? (float)me->chain : 0.0f,
+    };
+    for (int w = 0; w < SIM_WEAPONS; ++w) {
+        hud[GAME_HUD_AMMO + w] = (float)me->ammo[w];
+    }
+    const sim_shot *threat = find_threat(match, game->me);
+    if (threat != nullptr) {
+        hud[GAME_HUD_THREAT] = 1.0f;
+        hud[GAME_HUD_THREAT_AT] = angle_to(camera, from_b3(threat->position));
+    }
+    for (int c = 0; c < SIM_CARS; ++c) {
+        const sim_car *car = &match->cars[c];
+        float *out = &hud[GAME_HUD_CARS + c * GAME_HUD_CAR_SIZE];
+        vec3 above = from_b3(car->position);
+        above.y += 2.3f;
+        out[GAME_HUD_CAR_SCORE] = (float)car->score;
+        out[GAME_HUD_CAR_HEALTH] =
+            car->wrecked > 0 ? 0.0f : car->health / car_get_spec(car->kind)->health;
+        out[GAME_HUD_CAR_WRECKS] = (float)car->wrecks;
+        out[GAME_HUD_CAR_DEATHS] = (float)car->deaths;
+        float *x = &out[GAME_HUD_CAR_X], *y = &out[GAME_HUD_CAR_Y];
+        bool seen = project(camera, aspect, above, x, y) && fabsf(*x) < 0.96f && fabsf(*y) < 0.96f;
+        out[GAME_HUD_CAR_SEEN] = seen ? 1.0f : 0.0f;
+        out[GAME_HUD_CAR_ANGLE] = angle_to(camera, above);
+        out[GAME_HUD_CAR_FAR] = b3Distance(car->position, me->position);
+        out[GAME_HUD_CAR_TEMPER] = (float)car->bot.temper;
+    }
+    runtime_set_hud(runtime, hud, GAME_HUD_COUNT);
+}
+
+void hud_send_events(runtime_state *runtime, const sim_events *events) {
+    for (int i = 0; i < events->count; ++i) {
+        const sim_event *event = &events->list[i];
+        // Scraping along is one sound, not sixty.
+        bool light = event->type == SIM_EVENT_PROP || event->type == SIM_EVENT_HIT;
+        if (light && event->value < 2.0f) {
+            continue;
+        }
+        const float more[GAME_CUE_MORE] = {
+            [GAME_CUE_CAR] = (float)event->car,      [GAME_CUE_OTHER] = (float)event->other,
+            [GAME_CUE_NORMAL] = event->normal.x,     [GAME_CUE_NORMAL + 1] = event->normal.y,
+            [GAME_CUE_NORMAL + 2] = event->normal.z,
+        };
+        runtime_send_cue_more(runtime, event->type, event->value, from_b3(event->where), more,
+                              GAME_CUE_MORE);
+    }
+}

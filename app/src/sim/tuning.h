@@ -53,4 +53,53 @@ static constexpr int RIGHT_AFTER = 45; // ticks lying down
 static constexpr int RIGHT_TICKS = 50;
 static constexpr float RIGHT_LIFT = 6.0f; // m/s
 
+// ── The match ──
+static constexpr uint32_t COUNTDOWN = 180;      // ticks
+static constexpr uint32_t DOUBLE_POINTS = 3600; // the last minute
+static constexpr int WRECKED = 180;             // ticks out
+static constexpr uint16_t BACK_SHIELD = 120;
+static constexpr uint16_t PROP_BACK = 900; // a loose thing that fell off
+
+// ── The gun ──
+static constexpr int GUN_EVERY = 6; // ticks
+static constexpr float GUN_DAMAGE = 2.3f;
+static constexpr float GUN_RANGE = 75.0f;
+static constexpr float GUN_CONE = 0.985f; // cosine: it helps you aim this far
+static constexpr float GUN_HEAT = 0.030f; // a shot
+static constexpr float GUN_COOL = 0.40f;  // a second
+
+// ── What flies ──
+static constexpr float ROCKET_SPEED = 62.0f; // m/s, and the car's own on top
+static constexpr float ROCKET_DAMAGE = 34.0f;
+static constexpr float ROCKET_CONE = 0.990f;
+static constexpr float SEEKER_SPEED = 36.0f;
+static constexpr float SEEKER_DAMAGE = 21.0f;
+static constexpr float SEEKER_TURN = 2.7f; // rad/s
+static constexpr float SEEKER_CONE = 0.60f;
+static constexpr float PINBALL_SPEED = 44.0f;
+static constexpr float PINBALL_DAMAGE = 14.0f;
+static constexpr float PINBALL_GAIN = 8.0f; // with every bounce
+static constexpr int PINBALL_BOUNCES = 7;
+static constexpr float HIT_RADIUS = 1.75f; // of a car, for what flies
+static constexpr int WEAPON_EVERY = 24;    // ticks
+
+// ── Parry, shield ──
+static constexpr int PARRY_TICKS = 15;
+static constexpr int PARRY_WAIT = 180;
+static constexpr int SHIELD_TICKS = 180;
+
+// ── Rams ──
+static constexpr float RAM_FROM = 6.0f;    // m/s closing speed that does nothing yet
+static constexpr float RAM_DAMAGE = 1.35f; // a m/s above that
+static constexpr float RAM_MOST = 60.0f;
+static constexpr int RAM_WAIT = 25; // ticks before the same two count again
+static constexpr float WALL_FROM = 13.0f;
+static constexpr float WALL_DAMAGE = 1.1f;
+static constexpr uint32_t BLAME = 360; // ticks a hit still counts for a fall
+
+// ── Pickups ──
+static constexpr float PICKUP_REACH = 2.6f; // m
+static constexpr int PICKUP_BACK = 720;     // ticks
+static constexpr int PICKUP_BACK_GOOD = 1200;
+
 #endif // SIM_TUNING_H

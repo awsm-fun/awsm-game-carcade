@@ -3,14 +3,18 @@
 // read back the state and what was sent.
 
 #include <math.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "game/game.h"
+#include "game/hud.h"
 #include "runtime/bridge.h"
 #include "runtime/check.h"
 #include "runtime/headless.h"
 #include "runtime/runtime.h"
+#include "sim/drive.h"
 
 typedef struct fixture {
     bridge_header *bridge;
@@ -35,6 +39,26 @@ static fixture *fixture_new(void) {
     return f;
 }
 
+// Driving, alone: no bots, no clock.
+static fixture *fixture_driving(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 1});
+    f->runtime.game.follow.settled = false;
+    run(f, 0.5f);
+    return f;
+}
+
+// One of the numbers the page reads.
+static float hud(const fixture *f, int index) {
+    bridge_hud *block = (bridge_hud *)(void *)((unsigned char *)f->bridge + f->bridge->hud_offset);
+    uint32_t bits = atomic_load(&block->words[index]);
+    float value;
+    memcpy(&value, &bits, sizeof value);
+    return value;
+}
+
 static void fixture_free(fixture *f) {
     bridge_destroy(f->bridge);
     free(f);
@@ -51,7 +75,10 @@ static vec3 slot_position(const fixture *f, int slot) {
 static void test_everything_that_moves_is_drawn(void) {
     fixture *f = fixture_new();
     const sim_match *match = sim_get();
-    CHECK((int)f->outbox.spawns == SIM_CARS * (1 + SIM_WHEELS) + match->prop_count);
+    CHECK((int)f->outbox.spawns >=
+          SIM_CARS * (1 + SIM_WHEELS) + match->prop_count + match->pickup_count);
+    fixture_free(f);
+    f = fixture_driving();
     run(f, 0.5f);
     for (int c = 0; c < SIM_CARS; ++c) {
         CHECK_NEAR(slot_position(f, SLOT_CARS + c).x, match->cars[c].position.x, 0.0);
@@ -66,8 +93,20 @@ static void test_everything_that_moves_is_drawn(void) {
     fixture_free(f);
 }
 
-static void test_keys_and_sticks_drive(void) {
+static void test_a_new_match_puts_the_old_one_away(void) {
     fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    int shown = 0;
+    for (int i = 0; i < GAME_SLOT_COUNT; ++i) {
+        shown += runtime_get_slot(&f->runtime, (uint32_t)i)->active ? 1 : 0;
+    }
+    CHECK((int)f->outbox.spawns - (int)f->outbox.despawns == shown);
+    fixture_free(f);
+}
+
+static void test_keys_and_sticks_drive(void) {
+    fixture *f = fixture_driving();
     headless_key(f->bridge, BRIDGE_KEY_FORWARD, true);
     run(f, 0.7f);
     CHECK(me(f)->speed > 5.0f);
@@ -85,7 +124,7 @@ static void test_keys_and_sticks_drive(void) {
 
 // Behind the car, looking its way, and never inside a wall or under the deck.
 static void test_the_camera_follows(void) {
-    fixture *f = fixture_new();
+    fixture *f = fixture_driving();
     headless_key(f->bridge, BRIDGE_KEY_FORWARD, true);
     uint32_t s = 9;
     for (int i = 0; i < 240; ++i) {
@@ -96,7 +135,10 @@ static void test_the_camera_follows(void) {
         b3Vec3 at = me(f)->position;
         vec3 off = vec3_sub(camera->eye, (vec3){at.x, at.y, at.z});
         CHECK(isfinite(off.x) && isfinite(off.y) && isfinite(off.z));
-        CHECK(vec3_length(off) < 14.0f);
+        // A car in the sea sinks, and the camera stays above the water.
+        float fall = arena_get_spec(sim_get()->arena)->fall;
+        CHECK(vec3_length(off) < 14.0f || at.y < fall);
+        CHECK(camera->eye.y > fall + 2.0f);
         float fraction;
         b3Vec3 normal, head = {at.x, f->runtime.game.follow.height + 1.25f, at.z};
         b3Vec3 eye = {camera->eye.x, camera->eye.y, camera->eye.z};
@@ -105,9 +147,196 @@ static void test_the_camera_follows(void) {
     fixture_free(f);
 }
 
+static void test_screens(void) {
+    fixture *f = fixture_new();
+    // The title: four bots, no clock.
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE);
+    CHECK(sim_get()->cars[0].bot.skill > 0);
+    headless_key(f->bridge, BRIDGE_KEY_PAUSE, true); // nothing to pause
+    headless_key(f->bridge, BRIDGE_KEY_PAUSE, false);
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE);
+
+    headless_menu(f->bridge, GAME_MENU_PLAY, 3);
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY);
+    CHECK((int)hud(f, GAME_HUD_PHASE) == SIM_PHASE_COUNTDOWN);
+    CHECK(sim_get()->cars[0].bot.skill == 0 && sim_get()->cars[3].bot.skill == 3);
+    run(f, 4.0f);
+    CHECK((int)hud(f, GAME_HUD_PHASE) == SIM_PHASE_PLAY);
+
+    // In a pause nothing moves, not even the scene's own clock.
+    headless_key(f->bridge, BRIDGE_KEY_PAUSE, true);
+    headless_key(f->bridge, BRIDGE_KEY_PAUSE, false);
+    run(f, 0.1f);
+    uint32_t tick = sim_get()->tick;
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PAUSED);
+    CHECK_NEAR(f->outbox.last_clock, 0.0, 0.0);
+    run(f, 1.0f);
+    CHECK(sim_get()->tick == tick);
+    headless_menu(f->bridge, GAME_MENU_RESUME, 0);
+    run(f, 1.0f);
+    CHECK(sim_get()->tick > tick + 50);
+    CHECK_NEAR(f->outbox.last_clock, 1.0, 0.0);
+
+    // The end of the match, then the results, then another.
+    ((sim_match *)(uintptr_t)sim_get())->clock = 30;
+    run(f, 1.5f);
+    CHECK((int)hud(f, GAME_HUD_PHASE) == SIM_PHASE_OVER);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY);
+    run(f, 3.0f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
+    float before = hud(f, GAME_HUD_MATCH);
+    headless_menu(f->bridge, GAME_MENU_RESTART, 0);
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY);
+    CHECK_NEAR(hud(f, GAME_HUD_MATCH), before + 1.0f, 0.0);
+    fixture_free(f);
+}
+
+static void test_shooting(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->cars[0].ammo[SIM_WEAPON_ROCKET] = 2;
+    match->cars[0].weapon = SIM_WEAPON_ROCKET;
+    run(f, 0.1f);
+    CHECK_NEAR(hud(f, GAME_HUD_AMMO + SIM_WEAPON_ROCKET), 2.0, 0.0);
+    headless_key(f->bridge, BRIDGE_KEY_WEAPON, true);
+    run(f, 0.1f);
+    CHECK_NEAR(hud(f, GAME_HUD_AMMO + SIM_WEAPON_ROCKET), 1.0, 0.0);
+    CHECK(f->outbox.cues_by_id[SIM_EVENT_LAUNCH] == 1);
+    int drawn = 0;
+    for (uint32_t i = 0; i < SIM_SHOTS; ++i) {
+        drawn += runtime_get_slot(&f->runtime, SLOT_SHOTS + i)->active ? 1 : 0;
+    }
+    CHECK(drawn == 1);
+    // A click shorter than a step still shoots once.
+    CHECK(f->outbox.cues_by_id[SIM_EVENT_SHOT] == 0);
+    headless_click(f->bridge, 0.0f, 0.0f);
+    run(f, 0.5f);
+    CHECK(f->outbox.cues_by_id[SIM_EVENT_SHOT] == 1);
+    // And everything that flew is gone again.
+    run(f, 6.0f);
+    for (uint32_t i = SLOT_SHOTS; i < GAME_SLOT_COUNT; ++i) {
+        bool flies = i < SLOT_PICKUPS || i >= SLOT_EFFECTS;
+        CHECK(!flies || !runtime_get_slot(&f->runtime, i)->active);
+    }
+    fixture_free(f);
+}
+
+// What the page draws over each car is where the camera sees it.
+static void test_marks_over_rivals(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    headless_set_canvas(f->bridge, 1600, 900);
+    const sim_car *mine = &match->cars[0];
+    b3Vec3 ahead = b3RotateVector(mine->rotation, b3Vec3_axisZ);
+    const int car1 = GAME_HUD_CARS + GAME_HUD_CAR_SIZE;
+    car_place(&match->cars[1], b3MulAdd(mine->position, 20.0f, ahead), mine->rotation);
+    run(f, 0.05f);
+    CHECK_NEAR(hud(f, car1 + GAME_HUD_CAR_SEEN), 1.0, 0.0);
+    CHECK_NEAR(hud(f, car1 + GAME_HUD_CAR_X), 0.0, 0.05);
+    CHECK_NEAR(hud(f, car1 + GAME_HUD_CAR_FAR), 20.0, 0.5);
+    // To the right of the nose: right in the picture, and to the right of it.
+    b3Vec3 right = b3RotateVector(mine->rotation, (b3Vec3){-6.0f, 0.0f, 20.0f});
+    car_place(&match->cars[1], b3Add(mine->position, right), mine->rotation);
+    run(f, 0.05f);
+    CHECK(hud(f, car1 + GAME_HUD_CAR_X) > 0.1f);
+    CHECK(hud(f, car1 + GAME_HUD_CAR_ANGLE) > 0.1f);
+    car_place(&match->cars[1], b3MulAdd(mine->position, -30.0f, ahead), mine->rotation);
+    run(f, 0.05f);
+    CHECK_NEAR(hud(f, car1 + GAME_HUD_CAR_SEEN), 0.0, 0.0);
+    CHECK(fabsf(hud(f, car1 + GAME_HUD_CAR_ANGLE)) > 2.5f);
+    fixture_free(f);
+}
+
+static void test_the_mouse_fights(void) {
+    fixture *f = fixture_driving();
+    sim_car *car = (sim_car *)(uintptr_t)me(f);
+    car->ammo[SIM_WEAPON_ROCKET] = car->ammo[SIM_WEAPON_SEEKER] = car->ammo[SIM_WEAPON_PINBALL] = 2;
+    car->weapon = SIM_WEAPON_ROCKET;
+    headless_wheel(f->bridge, 100.0f);
+    run(f, 0.1f);
+    CHECK(car->weapon == SIM_WEAPON_SEEKER);
+    headless_wheel(f->bridge, -100.0f);
+    run(f, 0.1f);
+    CHECK(car->weapon == SIM_WEAPON_ROCKET);
+    headless_right_drag(f->bridge, 0.0f, 0.0f);
+    run(f, 0.1f);
+    CHECK(car->ammo[SIM_WEAPON_ROCKET] == 1);
+    CHECK(f->outbox.cues_by_id[SIM_EVENT_SHOT] == 0);
+    fixture_free(f);
+}
+
+static void test_settings(void) {
+    fixture *f = fixture_driving();
+    run(f, 1.0f);
+    float fov = runtime_get_camera(&f->runtime)->fov_y;
+    headless_menu(f->bridge, GAME_MENU_WIDE, 120);
+    run(f, 0.1f);
+    CHECK_NEAR(runtime_get_camera(&f->runtime)->fov_y, 1.2f * fov, 0.01);
+    headless_menu(f->bridge, GAME_MENU_CAMERA, FOLLOW_BONNET);
+    run(f, 0.1f);
+    CHECK(f->runtime.game.follow.mode == FOLLOW_BONNET);
+    // The same bang, with the shaking turned off and on.
+    for (int percent = 0; percent <= 100; percent += 100) {
+        headless_menu(f->bridge, GAME_MENU_SHAKE, (uint32_t)percent);
+        sim_car *car = (sim_car *)(uintptr_t)me(f);
+        car->weapon = SIM_WEAPON_ROCKET;
+        car->ammo[SIM_WEAPON_ROCKET] = 1;
+        car->wrecked = 0;
+        car_place(car, (b3Vec3){-14.0f, 0.02f, -40.0f}, arena_yaw(3.14159f)); // at the hall
+        float most = 0.0f;
+        headless_key(f->bridge, BRIDGE_KEY_WEAPON, true);
+        for (int i = 0; i < 60; ++i) {
+            run(f, 1.0f / (float)APP_STEP_HZ);
+            most = fmaxf(most, f->runtime.game.follow.shake);
+        }
+        headless_key(f->bridge, BRIDGE_KEY_WEAPON, false);
+        run(f, 1.0f);
+        CHECK(percent == 0 ? most == 0.0f : most > 0.1f);
+    }
+    // Leaving a match goes back to the title.
+    headless_menu(f->bridge, GAME_MENU_TITLE, 0);
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE);
+    fixture_free(f);
+}
+
+// Wrecked, one sees who did it for a moment, and then oneself again.
+static void test_the_camera_looks_at_who_did_it(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->cars[2].weapon = SIM_WEAPON_ROCKET;
+    match->cars[2].ammo[SIM_WEAPON_ROCKET] = 1;
+    match->cars[0].health = 1.0f;
+    // Right behind me, with a rocket.
+    b3Vec3 ahead = b3RotateVector(match->cars[0].rotation, b3Vec3_axisZ);
+    car_place(&match->cars[2], b3MulAdd(match->cars[0].position, -10.0f, ahead),
+              match->cars[0].rotation);
+    match->cars[2].bot = (sim_bot){.skill = 3, .rival = 0, .pickup = -1, .node = -1};
+    bool saw = false;
+    for (int i = 0; i < 600 && !saw; ++i) {
+        run(f, 1.0f / (float)APP_STEP_HZ);
+        saw = f->runtime.game.watched == 2;
+    }
+    CHECK(match->cars[0].deaths == 1);
+    CHECK(saw);
+    run(f, 4.0f);
+    CHECK(f->runtime.game.watched == 0);
+    fixture_free(f);
+}
+
 int main(void) {
+    test_the_mouse_fights();
+    test_settings();
+    test_the_camera_looks_at_who_did_it();
     test_everything_that_moves_is_drawn();
+    test_a_new_match_puts_the_old_one_away();
     test_keys_and_sticks_drive();
     test_the_camera_follows();
+    test_screens();
+    test_shooting();
+    test_marks_over_rivals();
     return check_report();
 }

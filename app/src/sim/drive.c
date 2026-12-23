@@ -513,7 +513,9 @@ void car_drive(sim_match *match, int index, const sim_input *input, sim_events *
             (sim_event){
                 .type = SIM_EVENT_HOP, .car = (int8_t)index, .other = -1, .where = car->position});
     }
-    get_up(match, index, &a, hop, events);
+    if (car->wrecked == 0) {
+        get_up(match, index, &a, hop, events);
+    }
 
     if (car->grounded > 0) {
         drive_on_ground(car, spec, &a, angle);

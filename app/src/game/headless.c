@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 #include "game/game.h"
+#include "game/hud.h"
 #include "runtime/bridge.h"
 #include "runtime/headless.h"
 #include "runtime/runtime.h"
@@ -20,6 +21,7 @@ void game_headless_scene(bridge_header *bridge, bool used) {
 void game_headless_input(bridge_header *bridge, double now_ms) {
     static bool pressed = false;
     if (!pressed && now_ms >= 500.0) {
+        headless_menu(bridge, GAME_MENU_PLAY, 2);
         headless_key(bridge, BRIDGE_KEY_FORWARD, true);
         pressed = true;
     }

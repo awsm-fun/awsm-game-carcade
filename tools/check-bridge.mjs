@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// check-bridge.mjs — makes sure the two hand-written mirrors of
-// app/src/runtime/bridge.h still agree with it.
+// check-bridge.mjs — makes sure the hand-written mirrors of
+// app/src/runtime/bridge.h and app/src/game/hud.h still agree with them.
 //
 //   node tools/check-bridge.mjs app/build/debug/bridge_layout
 //
@@ -14,6 +14,8 @@
 //
 //   dom/runtime/bridge.js   imported here; its exported LAYOUT object, and
 //                           bridgeHash()
+//   dom/layout.js           imported here: its LAYOUT object, the game's own numbers
+//                           (app/src/game/hud.h)
 //   renderer/src/bridge.rs  parsed: the `mod x { pub const Y: u32 = n; }`
 //                           items between the two "bridge.h mirror" markers
 //                           (a compile-time assert there ties its
@@ -29,6 +31,7 @@ import { fileURLToPath } from 'node:url';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const JS_MIRROR = path.join(repo, 'dom', 'runtime', 'bridge.js');
+const GAME_MIRROR = path.join(repo, 'dom', 'layout.js');
 const RUST_MIRROR = path.join(repo, 'renderer', 'src', 'bridge.rs');
 const RUST_BEGIN = 'bridge.h mirror: begin';
 const RUST_END = 'bridge.h mirror: end';
@@ -86,6 +89,13 @@ if (js.bridgeHash?.('foobar') !== truth.hash.foobar) {
   problems.push('dom/runtime/bridge.js: bridgeHash() disagrees with bridge_hash() in bridge.h');
 }
 
+// ── dom/layout.js ───────────────────────────────────────────────────────────
+
+const gameSource = fs.readFileSync(GAME_MIRROR, 'utf8');
+const game = await import(`data:text/javascript;base64,${Buffer.from(gameSource).toString('base64')}`);
+const gameCompared = compare('dom/layout.js', game.LAYOUT ?? {});
+if (gameCompared === 0) problems.push('dom/layout.js: LAYOUT is empty');
+
 // ── renderer/src/bridge.rs ──────────────────────────────────────────────────
 
 // Reads the marked region: `mod <group> {` opens a group, `pub const <NAME>:
@@ -135,5 +145,6 @@ if (problems.length > 0) {
 }
 console.log(
   `bridge mirrors match bridge.h (dom/runtime/bridge.js: ${jsCompared} values, ` +
+    `dom/layout.js: ${gameCompared} values, ` +
     `renderer/src/bridge.rs: ${rustCompared} values)`,
 );

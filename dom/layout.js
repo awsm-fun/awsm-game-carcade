@@ -1,0 +1,83 @@
+// layout.js — the numbers of app/src/game/hud.h, for the page. `task test`
+// compares the two (tools/check-bridge.mjs), so they can't drift apart.
+export const LAYOUT = {
+  // game_screen
+  game_screen: { TITLE: 0, PLAY: 1, PAUSED: 2, RESULTS: 3 },
+  // GAME_MENU_*
+  game_menu: { PLAY: 1, PAUSE: 2, RESUME: 3, RESTART: 4, TITLE: 5, SHAKE: 16, CAMERA: 17, WIDE: 18 },
+  // GAME_HUD_*: where each number is
+  game_hud: {
+    SCREEN: 0,
+    MATCH: 1,
+    PHASE: 2,
+    CLOCK: 3,
+    ME: 4,
+    LEADER: 5,
+    SKILL: 6,
+    CAMERA: 7,
+    HEALTH: 8,
+    TURBO: 9,
+    HEAT: 10,
+    JAMMED: 11,
+    WEAPON: 12,
+    AMMO: 13,
+    PARRY: 16,
+    SHIELD: 17,
+    WRECKED: 18,
+    SPEED: 19,
+    CHAIN: 20,
+    THREAT: 21,
+    THREAT_AT: 22,
+    CARS: 23,
+  },
+  // GAME_HUD_CAR_*: the same for each car
+  game_hud_car: {
+    SCORE: 0,
+    HEALTH: 1,
+    WRECKS: 2,
+    DEATHS: 3,
+    SEEN: 4,
+    X: 5,
+    Y: 6,
+    ANGLE: 7,
+    FAR: 8,
+    TEMPER: 9,
+    SIZE: 10,
+  },
+  // GAME_CUE_*: what follows a cue's place
+  game_cue: { CAR: 0, OTHER: 1, NORMAL: 2 },
+  // sim_phase
+  sim_phase: { FREE: 0, COUNTDOWN: 1, PLAY: 2, OVER: 3 },
+  // sim_event_type: what each cue is
+  sim_event: {
+    HIT: 0,
+    HOP: 1,
+    LAND: 2,
+    RIGHT: 3,
+    PLACED: 4,
+    PROP: 5,
+    SHOT: 6,
+    JAM: 7,
+    LAUNCH: 8,
+    BOUNCE: 9,
+    EXPLODE: 10,
+    HURT: 11,
+    SAVED: 12,
+    PARRY: 13,
+    WRECK: 14,
+    POINTS: 15,
+    PICKUP: 16,
+    PHASE: 17,
+  },
+  // SIM_PICKUP_*: the first three are the weapons
+  sim_pickup: { ROCKET: 0, SEEKER: 1, PINBALL: 2, REPAIR: 3, TURBO: 4, SHIELD: 5 },
+};
+
+export const SCREEN = LAYOUT.game_screen;
+export const MENU = LAYOUT.game_menu;
+export const HUD = LAYOUT.game_hud;
+export const CAR = LAYOUT.game_hud_car;
+export const CUE = LAYOUT.game_cue;
+export const PHASE = LAYOUT.sim_phase;
+export const EVENT = LAYOUT.sim_event;
+export const PICKUP = LAYOUT.sim_pickup;

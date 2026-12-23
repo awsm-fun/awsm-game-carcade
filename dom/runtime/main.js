@@ -45,7 +45,10 @@ import {
   PLAYING_STATUS,
   STORAGE_PREFIX,
   gameStatsRows,
+  installGame,
   onGameCue,
+  onGameFrame,
+  onGameKey,
   onSceneGone,
 } from '../game.js';
 import { BUTTON_CANCELLED, Bridge, POINTER, RECORD, frameClockUs } from './bridge.js';
@@ -75,7 +78,7 @@ installFullscreen({ button: document.getElementById('fullscreen-btn') });
 // status line. The status line goes booting… → loading scene… →
 // playing, and shows the latest error while there is one.
 
-const HUD_TEXT = `${GAME_NAME}\n${HUD_CONTROLS}\n`;
+const HUD_TEXT = [GAME_NAME, HUD_CONTROLS, ''].filter((line, i) => line || i === 2).join('\n');
 
 // What the status line calls each source of errors.
 const ERROR_NAMES = { page: 'page', renderer: 'render', app: 'app' };
@@ -137,6 +140,28 @@ const page = {
     lastCue = { name, intensity };
   },
   frame: 0,
+  // The layer over the canvas, for the game's own HUD and screens.
+  ui: uiLayer,
+  // The game's numbers for the HUD (Bridge.readHud), or null before the first.
+  hud: null,
+  // Reaches game_menu() in C. Replaced once there is an app to reach.
+  sendMenu: () => false,
+  // This browser's memory, under the game's own prefix. A browser that forbids it
+  // only forgets.
+  storage: {
+    get(key) {
+      try {
+        return localStorage.getItem(STORAGE_PREFIX + key);
+      } catch {
+        return null;
+      }
+    },
+    set(key, text) {
+      try {
+        localStorage.setItem(STORAGE_PREFIX + key, text);
+      } catch {}
+    },
+  },
 };
 
 // ── Start ─────────────────────────────────────────────────────────────────
@@ -399,6 +424,7 @@ function main() {
   const held = new Held((action, down) => {
     const bridge = app?.bridge;
     if (!bridge) return false;
+    if (down) onGameKey(action, page);
     bridge.setKeyHeld(action, down);
     bridge.sendKey(action, down);
     return true;
@@ -418,6 +444,8 @@ function main() {
 
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return; // leave shortcuts alone
+    // Settings or About is open: Escape and the rest are for it.
+    if (document.querySelector('.settings-overlay:not([hidden]), .about-overlay:not([hidden])')) return;
     const key = KEY_CODES[event.code];
     if (key === undefined) return;
     // A button reached with the keyboard keeps the keys that press it. (One
@@ -564,6 +592,8 @@ function main() {
       // This is how the game tells the page something happened; game.js's
       // onGameCue decides what the page does about it.
       page.frame += 1;
+      page.hud = bridge.readHud();
+      if (page.hud) onGameFrame(page.hud, page);
       bridge.drain((record) => {
         if (record.type !== RECORD.CUE) return; // a record type this page does not know
         onGameCue(record, page);
@@ -577,12 +607,19 @@ function main() {
 
   // ── Go ──
 
+  page.sendMenu = (action, value) => app?.bridge?.sendMenu(action, value) ?? false;
+  installGame(page);
+
   window.__awsm = {
     swapApp,
     // The render worker, for dev messages (renderer/web/worker.js).
     renderer,
     get bridge() {
       return app?.bridge ?? null;
+    },
+    // The game's numbers (dom/layout.js, HUD).
+    get hud() {
+      return page.hud;
     },
   };
   spawnApp();

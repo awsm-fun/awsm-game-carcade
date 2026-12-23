@@ -39,6 +39,8 @@ export const LAYOUT = {
     timing_offset: 104,
     timing_capacity: 108,
     timing_stride: 112,
+    hud_offset: 116,
+    hud_words: 120,
   },
   // bridge_input
   input: {
@@ -82,6 +84,8 @@ export const LAYOUT = {
     RENDERER_SUBMIT: 9,
     RENDERER_HOOK: 10,
   },
+  // bridge_hud
+  hud_block: { sequence: 0, words: 8 },
   // bridge_ring
   ring: { head: 0, tail: 4, capacity: 8, dropped: 12 },
   // bridge_record: `payload` is the u[14] / f[14] union.
@@ -100,6 +104,7 @@ export const LAYOUT = {
     EV_FRAME_MARK: 6,
     EV_STICK: 7,
     EV_DEV_START: 8,
+    EV_MENU: 9,
     CUE: 48,
   },
   // BRIDGE_BUTTON_CANCELLED
@@ -132,6 +137,7 @@ export const LAYOUT = {
     AWAY: 21,
     CALM: 22,
     SKIP: 23,
+    WEAPON: 24,
     COUNT: 64,
   },
 };
@@ -236,6 +242,9 @@ export class Bridge {
   // Input has been sent since the last frame mark (see markFrame).
   #unmarked = false;
   // Scratch for turning a float into its bit pattern for an atomic store.
+  #hud = null;
+  #hudRead = null;
+  #hudSeen = false;
   #bitsF32 = new Float32Array(1);
   #bitsU32 = new Uint32Array(this.#bitsF32.buffer);
 
@@ -390,6 +399,34 @@ export class Bridge {
     return this.#push(RECORD.EV_DEV_START, (u) => {
       u[0] = level;
     });
+  }
+
+  // A button of the game's own screens (BRIDGE_EV_MENU).
+  sendMenu(action, value = 0) {
+    return this.#push(RECORD.EV_MENU, (u) => {
+      u[0] = action;
+      u[1] = value;
+    });
+  }
+
+  // The HUD's numbers (runtime_set_hud in C), or null before the first. The array
+  // is reused: it changes with the next call.
+  readHud() {
+    const block = this.#base + this.#header(HEADER.hud_offset);
+    const sequence = Bridge.#word(block + LAYOUT.hud_block.sequence);
+    const first = Bridge.#word(block + LAYOUT.hud_block.words);
+    this.#hud ??= new Float32Array(this.#header(HEADER.hud_words));
+    this.#hudRead ??= new Uint32Array(this.#hud.length);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const before = Atomics.load(this.#u32, sequence);
+      if (before % 2 !== 0) continue;
+      for (let i = 0; i < this.#hudRead.length; i++) this.#hudRead[i] = Atomics.load(this.#u32, first + i);
+      if (Atomics.load(this.#u32, sequence) !== before) continue;
+      this.#hudSeen = before > 0;
+      new Uint32Array(this.#hud.buffer).set(this.#hudRead);
+      break;
+    }
+    return this.#hudSeen ? this.#hud : null;
   }
 
   // An on-screen stick: x right, y up, length at most 1; 0, 0 to let go.
