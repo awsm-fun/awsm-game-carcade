@@ -35,6 +35,9 @@ static voting *voting_for(agree *a, uint32_t block) {
     if (block < a->next || block >= a->next + VOTERS_BLOCKS || block >= a->last_block ||
         a->log[block].here)
         return nullptr;
+    uint8_t voters;
+    if (!agree_voters_of(a, block, &voters) || voters == 0)
+        return nullptr; // nobody is left who could settle it
     voting *v = &a->votings[block % VOTES_RING];
     if (v->block != block)
         *v = (voting){.block = block, .clock = a->clock};
@@ -87,17 +90,21 @@ bool agree_is_vouched(agree *a, const voting *v, const known_proposal *p) {
 // Everything before `next` is settled: what does the newest block change?
 static void apply(agree *a, uint32_t block) {
     const value *v = &a->log[block].is.value;
-    if (v->out != NOBODY && !agree_is_out(a, v->out, block))
-        a->out_at[v->out] = block;
-    // Blocks are voted on side by side, so two can give away the same seat. The
-    // first one counts.
+    // Blocks are voted on side by side, so two can throw out the same player, or
+    // give away the same seat. The first one counts.
+    if (v->out != NOBODY) {
+        seat_history *seats = &a->seats[v->out];
+        seating *s = &seats->is[agree_seat_at(a, v->out, block) - seats->is];
+        if (s->out == NEVER)
+            s->out = block;
+    }
     if (v->seat != NOBODY && agree_request_fits(a, v->seat, v->key, block)) {
         seat_history *seats = &a->seats[v->seat];
         seating *s = &seats->is[seats->count++];
-        s->from = block + VOTERS_BLOCKS;
+        *s = (seating){.from = block + VOTERS_BLOCKS, .out = NEVER};
         memcpy(s->key, v->key, KEY_BYTES);
+        agree_forget_moves(a, v->seat, s->from);
         a->has_asked[v->seat] = false;
-        a->has_proof[v->seat] = false;
         agree_play_dirty(a, s->from * BLOCK_TICKS);
     }
 }
@@ -176,8 +183,7 @@ static void build(agree *a, uint32_t block, proposal *p) {
     p->value = (value){.out = NOBODY, .seat = NOBODY};
     for (uint32_t who = 0; who < PLAYERS; ++who) {
         const known_moves *k = agree_moves_at(a, who, block);
-        if (k == nullptr || k->signed_mask == 0 ||
-            (block >= VOTERS_BLOCKS && agree_is_out(a, who, block - VOTERS_BLOCKS)))
+        if (k == nullptr || k->signed_mask == 0 || agree_is_out(a, who, block))
             continue;
         moves *m = &p->value.moves[who];
         m->mask = k->signed_mask;
@@ -187,8 +193,7 @@ static void build(agree *a, uint32_t block, proposal *p) {
         memcpy(p->move_signatures[who], k->signature, SIGNATURE_BYTES);
     }
     for (uint8_t who = 0; who < PLAYERS && p->value.out == NOBODY; ++who) {
-        if (!a->has_proof[who] || agree_is_out(a, who, block) ||
-            !is_about_seat(a, &a->proofs[who], block))
+        if (!agree_has_proof(a, who) || !is_about_seat(a, &a->proofs[who], block))
             continue;
         p->value.out = who;
         p->proof = a->proofs[who];
@@ -204,13 +209,11 @@ static void build(agree *a, uint32_t block, proposal *p) {
 
 // Would I sign this list? `vouched`: a quorum already has.
 static bool is_fair(agree *a, const voting *v, const known_proposal *p, bool vouched) {
-    if (!p->sound)
-        return false;
     const value *is = &p->is.value;
     bool missing = false;
     for (uint32_t who = 0; who < PLAYERS; ++who) {
         const uint8_t mask = is->moves[who].mask;
-        if (v->block >= VOTERS_BLOCKS && agree_is_out(a, who, v->block - VOTERS_BLOCKS)) {
+        if (agree_is_out(a, who, v->block)) {
             if (mask != 0)
                 return false;
             continue;
@@ -236,7 +239,12 @@ static bool is_fair(agree *a, const voting *v, const known_proposal *p, bool vou
     // locked on this list, and if it were right at first and wrong later, they
     // could neither get it nor let it go. Blocks beside this one may throw
     // out the same player or fill the same seat: `apply` takes the first.
-    if (is->out != NOBODY && !is_about_seat(a, &p->is.proof, v->block))
+    if (is->out != NOBODY &&
+        (!is_about_seat(a, &p->is.proof, v->block) || agree_is_out(a, is->out, v->block)))
+        return false;
+    if (agree_without(a, WITHOUT_STEADY) &&
+        ((is->out != NOBODY && agree_seat_at(a, is->out, v->block)->out != NEVER) ||
+         (is->seat != NOBODY && !agree_request_fits(a, is->seat, is->key, v->block))))
         return false;
     uint8_t voters;
     return is->seat == NOBODY ||
@@ -419,12 +427,10 @@ void agree_vote_begin_due(agree *a) {
 
 // --- What arrives ------------------------------------------------------------
 
-static void take_proposal(agree *a, voting *v, const proposal *p, const uint8_t id[ID_BYTES],
-                          bool sound) {
+static void take_proposal(agree *a, voting *v, const proposal *p, const uint8_t id[ID_BYTES]) {
     use_round(v, p->round);
     known_proposal *place = &v->is[p->round].proposal;
     place->here = true;
-    place->sound = sound;
     place->clock = a->clock;
     memset(place->sent, 0, sizeof place->sent);
     place->twice = 0;
@@ -467,24 +473,34 @@ void agree_hear_proposal(agree *a, const proposal *p, uint32_t arrived) {
         agree_caught(a, &before, known->is.signature, &s, p->signature);
     }
 
-    // The moves in it may be news to me, or differ from what I was told.
-    bool sound = true;
+    // If anything in it isn't right, it isn't a proposal. That has to come out
+    // the same for everyone, whatever they know already: else some could settle
+    // on a list that others refuse for ever. It may not be the timekeeper's
+    // fault: its signature covers the moves, but not the signatures under them,
+    // so whoever passed the list on can have spoiled them. By dropping it I still
+    // lack it, and get another copy.
+    //
+    // The moves may be news to me, or differ from what I was told.
     for (uint8_t who = 0; who < PLAYERS; ++who) {
         if (p->value.moves[who].mask == 0)
             continue;
         signed_moves m = {.block = p->block, .who = who, .moves = p->value.moves[who]};
         memcpy(m.signature, p->move_signatures[who], SIGNATURE_BYTES);
-        sound &= agree_hear_moves(a, &m, arrived);
+        if (!agree_moves_are_right(a, &m))
+            return;
+        agree_take_moves(a, &m, arrived);
     }
     if (known->here)
         return;
-    if (p->value.out != NOBODY)
-        sound &= p->proof.said[0].who == p->value.out && agree_proof_holds(a, &p->proof);
+    if (p->value.out != NOBODY &&
+        (p->proof.said[0].who != p->value.out || !agree_proof_holds(a, &p->proof)))
+        return;
     if (p->value.seat != NOBODY) {
         const statement wish = agree_seat_statement(p->value.seat);
-        sound &= agree_is_signed(a, p->value.key, &wish, p->seat_signature);
+        if (!agree_is_signed(a, p->value.key, &wish, p->seat_signature))
+            return;
     }
-    take_proposal(a, v, p, id, sound);
+    take_proposal(a, v, p, id);
 }
 
 static void take_vote(agree *a, voting *v, const vote *m) {
@@ -552,7 +568,7 @@ void agree_vote_signed(agree *a, const request *r, const uint8_t signature[SIGNA
     if (s->kind == STATEMENT_PROPOSAL) {
         proposal p = r->proposal;
         memcpy(p.signature, signature, SIGNATURE_BYTES);
-        take_proposal(a, v, &p, s->body, true);
+        take_proposal(a, v, &p, s->body);
         return;
     }
     vote mine = {.block = s->block, .round = s->round, .phase = s->phase, .who = s->who};

@@ -37,6 +37,11 @@ typedef struct mischief {
     bool gang;          // and votes against every list that has them
     bool garble;        // sends every packet again, damaged
     bool early;         // proposes its blocks before they are played
+    bool crafted;       // one list, one time, made to divide the others (see mischief.c)
+    bool refuse_once;   // "no" in one second vote, on the second list that gives a seat away
+    bool ahead;         // signs moves for blocks far ahead
+    bool parting;       // plays nothing, and signs two stories far ahead once its seat is open
+    bool far;           // claims to be at the end of time
     uint32_t wait;      // holds its moves back for this many ticks
     int32_t clock;      // claims to be this many ticks ahead
 } mischief;
@@ -80,6 +85,13 @@ typedef struct player {
     uint32_t tape_lengths[200];
     uint32_t tape_count;
     uint32_t next_early; // for `early`
+    struct {
+        uint8_t id[ID_BYTES];
+        uint8_t bytes[AGREE_PACKET_BYTES]; // the list, for the even seats
+        uint32_t length, due;
+        bool sent, voted;
+    } crafted;
+    uint32_t refused; // for `refuse_once`: that block, or 0
 } player;
 
 typedef struct packet {
@@ -158,6 +170,9 @@ struct world {
         bool here;
         uint8_t id[ID_BYTES];
     } agreed[AGREE_BLOCKS_MAX];
+    uint8_t voters[AGREE_BLOCKS_MAX]; // and 1 << 7, once somebody has worked them out
+    uint32_t other_voters;            // how often somebody got to a different list
+    uint32_t fewest_voters;
     uint32_t compared[PLAYERS]; // settled blocks of each that were compared
     uint32_t splits;
     uint32_t framed; // honest players that others threw out
@@ -192,6 +207,9 @@ verdicts world_run(const match_test *test, const world_options *options, bool lo
 double world_random(world *w); // 0 to 1
 void world_leave(world *w, uint32_t seat);
 void world_join(world *w, uint32_t seat, bool somebody_new);
+// Somebody new asks for a seat, through whoever is there.
+void world_ask(world *w, uint32_t seat, const key_pair *key);
+void world_join_as(world *w, uint32_t seat, const key_pair *key, uint32_t signed_to);
 uint8_t world_honest(const world *w); // a bit for each who is there, fair and sound
 void world_send(world *w, uint32_t from, uint32_t to, const uint8_t *bytes, uint32_t length);
 void world_sign(const world *w, const key_pair *key, const statement *s,

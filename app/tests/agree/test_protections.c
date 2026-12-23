@@ -31,6 +31,7 @@ static const needed NEEDED[] = {
      {"evening", "phones"}},
     {WITHOUT_REPAIR, "repairing", {"glitch", "maths"}, {0}},
     {WITHOUT_PATIENCE, "waiting for a block to be over", {"early"}, {0}},
+    {WITHOUT_STEADY, "judging only what can't change", {"neighbours"}, {0}},
     {WITHOUT_BOTH, "counting both votes of a liar", {0}, {"liar"}},
 };
 

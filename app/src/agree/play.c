@@ -24,8 +24,7 @@ static agree_input input_at(agree *a, uint32_t player, uint32_t tick) {
     if (a->log[block].here)
         return a->log[block].is.value.moves[player].inputs[place];
     // Their moves aren't being counted.
-    if (a->tardy[player] ||
-        (block >= VOTERS_BLOCKS && agree_is_out(a, player, block - VOTERS_BLOCKS)))
+    if (a->tardy[player] || agree_is_out(a, player, block))
         return nothing;
     const known_moves *k = agree_moves_at(a, player, block);
     if (k != nullptr && (k->moves.mask >> place & 1) != 0)
@@ -268,6 +267,8 @@ static verdict judge(agree *a, const known_states *s) {
         !agree_voters_of(a, s->checkpoint * CHECKPOINT_BLOCKS, &voters))
         return UNCLEAR;
     const uint32_t n = bits_in(voters);
+    if (n == 0)
+        return UNCLEAR;
     const uint32_t may_lie = n - quorum(n);
     uint32_t same = 0;
     uint32_t most_other = 0;

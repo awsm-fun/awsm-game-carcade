@@ -81,6 +81,8 @@ static void host_sign(void *context, uint32_t ticket, uint32_t block,
     if (block + 1 > p->signed_to)
         p->signed_to = block + 10;
     request *r = &p->a->requests[ticket % REQUESTS_MAX];
+    if (p->evil.parting && r->is.kind == STATEMENT_MOVES)
+        return;
     if (p->evil.silent && (r->is.kind == STATEMENT_VOTE || r->is.kind == STATEMENT_PROPOSAL))
         return;
     if (w->options.sign_loss > 0.0 && world_random(w) < w->options.sign_loss)
@@ -286,14 +288,13 @@ void world_leave(world *w, uint32_t seat) {
     w->on[seat] = false;
 }
 
-void world_join(world *w, uint32_t seat, bool somebody_new) {
+void world_join_as(world *w, uint32_t seat, const key_pair *key, uint32_t signed_to) {
     player *old = w->players[seat];
-    const key_pair key = somebody_new ? world_key(w, 1000 + w->now * 4 + seat) : old->key;
-    if (somebody_new && (w->bad >> seat & 1) != 0) {
+    if (memcmp(key->open, old->key.open, KEY_BYTES) != 0 && (w->bad >> seat & 1) != 0) {
         w->bad &= (uint8_t)~(1u << seat);
         w->bad_until[seat] = w->now + 60;
     }
-    w->players[seat] = new_player(w, seat, &key, somebody_new ? 0 : old->signed_to, true, nullptr);
+    w->players[seat] = new_player(w, seat, key, signed_to, true, nullptr);
     free_player(old);
     w->on[seat] = true;
     w->connection[seat]++;
@@ -303,6 +304,25 @@ void world_join(world *w, uint32_t seat, bool somebody_new) {
     for (uint32_t p = 0; p < PLAYERS; ++p)
         if (p != seat)
             agree_connected(w->players[p]->a, seat);
+}
+
+void world_join(world *w, uint32_t seat, bool somebody_new) {
+    const player *old = w->players[seat];
+    const key_pair key = somebody_new ? world_key(w, 1000 + w->now * 4 + seat) : old->key;
+    world_join_as(w, seat, &key, somebody_new ? 0 : old->signed_to);
+}
+
+void world_ask(world *w, uint32_t seat, const key_pair *key) {
+    seat_request m = {.seat = (uint8_t)seat};
+    memcpy(m.key, key->open, KEY_BYTES);
+    const statement s = agree_seat_statement(m.seat);
+    world_sign(w, key, &s, m.signature);
+    uint8_t bytes[200];
+    writer out = {.start = bytes, .at = bytes, .end = bytes + sizeof bytes};
+    agree_put_seat(&out, &m);
+    for (uint32_t p = 0; p < PLAYERS; ++p)
+        if (p != seat && w->on[p])
+            agree_receive(w->players[p]->a, seat, bytes, (uint32_t)(out.at - bytes));
 }
 
 uint8_t world_honest(const world *w) {
@@ -320,6 +340,7 @@ world *world_create(const match_test *test, const world_options *options) {
     w->test = test;
     if (options != nullptr)
         w->options = *options;
+    w->fewest_voters = PLAYERS;
     w->random = w->options.seed != 0 ? w->options.seed : 7;
     w->base = w->options.base != nullptr ? *w->options.base : (link){.delay_ms = 60, .jitter = 0.3};
     w->bad = test->bad;
@@ -390,6 +411,23 @@ static void watch_blocks(world *w, uint32_t seat, uint32_t end) {
     w->compared[seat] = a->next;
 }
 
+// Everyone has to come to the same list of voters, or they don't agree on what
+// is settled.
+static void watch_voters(world *w, uint32_t seat) {
+    const agree *a = w->players[seat]->a;
+    for (uint32_t i = 0; i < VOTES_RING; ++i) {
+        const uint32_t block = a->voters_of[i];
+        if (block == NEVER || block >= AGREE_BLOCKS_MAX)
+            continue;
+        const uint8_t list = a->voters_are[i] | 1 << 7;
+        if (w->voters[block] == 0)
+            w->voters[block] = list;
+        w->other_voters += w->voters[block] != list;
+        if (bits_in(a->voters_are[i]) < w->fewest_voters)
+            w->fewest_voters = bits_in(a->voters_are[i]);
+    }
+}
+
 static void step_player(world *w, uint32_t seat) {
     player *p = w->players[seat];
     empty_box(w, seat, true);
@@ -456,11 +494,11 @@ void world_tick(world *w) {
     for (uint32_t p = 0; p < PLAYERS; ++p) {
         if ((honest >> p & 1) == 0)
             continue;
+        watch_voters(w, p);
         const agree *a = w->players[p]->a;
         if (a->next > top)
             top = a->next;
-        for (uint32_t q = 0; q < PLAYERS; ++q)
-            w->framed += (honest & (uint8_t)~w->test->bad) >> q & 1 && a->out_at[q] != NEVER;
+        w->framed += (agree_get_status(a).thrown_out & honest & ~(uint32_t)w->test->bad) != 0;
     }
     if (top > w->last_next) {
         if (w->now > WARM_UP && w->now - w->last_moved > w->longest_wait)
@@ -611,6 +649,7 @@ verdicts world_judge(world *w) {
     }
 
     check(&j, w->splits == 0, "different histories", w->splits);
+    check(&j, w->other_voters == 0, "different voters", w->other_voters);
     check(&j, wrong == 0, "players with the wrong state", wrong);
     check(&j, faked == 0, "faked moves", faked);
     check(&j, w->framed == 0, "honest players thrown out", w->framed);

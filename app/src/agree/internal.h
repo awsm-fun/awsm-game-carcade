@@ -22,6 +22,7 @@ enum {
     TURN_BLOCKS = 10,      // how long one player is the timekeeper
     VOTERS_BLOCKS = 20,    // who votes on block h depends only on blocks up to h - this
     AWAY_BLOCKS = 30,      // without a move for this long, a player doesn't count any more
+    MOST_PLAYERS = 3,      // ... counting only blocks in which so many have moved
     AHEAD_MAX = 180,       // the furthest the game runs ahead of what is settled
     CHECKPOINT_BLOCKS = 5, // how often everyone's state is compared
     CHECKPOINT_TICKS = CHECKPOINT_BLOCKS * BLOCK_TICKS,
@@ -78,9 +79,9 @@ typedef struct known_vote {
     uint8_t other_signature[SIGNATURE_BYTES];
 } known_vote;
 
+// Only kept if everything in it is right.
 typedef struct known_proposal {
     bool here;
-    bool sound; // every signature in it is right
     uint32_t clock;
     uint32_t sent[PLAYERS];
     uint8_t twice;
@@ -120,6 +121,7 @@ typedef struct settled_block {
 // Who sits where, from which block on.
 typedef struct seating {
     uint32_t from;
+    uint32_t out; // the block that threw them out, or NEVER. It stays, whoever sits there next
     uint8_t key[KEY_BYTES];
 } seating;
 
@@ -222,7 +224,6 @@ struct agree {
     uint32_t next; // the first block that isn't
     settled_block log[AGREE_BLOCKS_MAX];
     seat_history seats[PLAYERS];
-    uint32_t out_at[PLAYERS];       // the block that threw them out, or NEVER
     uint32_t voters_of[VOTES_RING]; // who votes on a block, once worked out
     uint8_t voters_are[VOTES_RING];
 
@@ -277,6 +278,7 @@ enum {
     WITHOUT_REPAIR = 16,   // going back when my game is wrong
     WITHOUT_PATIENCE = 32, // not voting on a block before its time
     WITHOUT_BOTH = 64,     // counting a liar's second vote, too
+    WITHOUT_STEADY = 128,  // judging a list only by what can't change during the vote
 };
 static inline bool agree_without([[maybe_unused]] const agree *a,
                                  [[maybe_unused]] uint32_t protection) {
@@ -295,8 +297,11 @@ const seating *agree_seat_at(const agree *a, uint32_t player, uint32_t block);
 bool agree_my_seat_at(const agree *a, uint32_t block);
 bool agree_seat_is_open(agree *a, uint32_t seat, uint32_t block);
 bool agree_request_fits(agree *a, uint32_t seat, const uint8_t key[KEY_BYTES], uint32_t block);
-// Whether what is settled up to `block` has thrown the player out.
+// Whether whoever has the seat at `block` was thrown out, long enough before it
+// that everyone who votes on that block knows.
 bool agree_is_out(const agree *a, uint32_t player, uint32_t block);
+// Whether I can prove that a player cheated who hasn't been thrown out yet.
+bool agree_has_proof(const agree *a, uint32_t player);
 // Puts who votes on `block` in `voters`. False if that isn't settled yet.
 bool agree_voters_of(agree *a, uint32_t block, uint8_t *voters);
 void agree_caught(agree *a, const statement *a_said, const uint8_t a_signature[SIGNATURE_BYTES],
@@ -305,6 +310,12 @@ bool agree_proof_holds(agree *a, const proof *p);
 // Signed moves, from whoever: checks them, and keeps what is new. False if
 // they aren't right.
 bool agree_hear_moves(agree *a, const signed_moves *m, uint32_t arrived);
+// The two halves of that. Whether moves are right is the same for everyone: it
+// doesn't depend on what is here already.
+bool agree_moves_are_right(agree *a, const signed_moves *m);
+void agree_take_moves(agree *a, const signed_moves *m, uint32_t arrived);
+// The seat has a new key from `block` on: moves by the old one don't count there.
+void agree_forget_moves(agree *a, uint32_t player, uint32_t block);
 known_moves *agree_moves_at(agree *a, uint32_t player, uint32_t block); // NULL if there are none
 static inline uint32_t quorum(uint32_t voters) {
     return 2 * voters / 3 + 1;

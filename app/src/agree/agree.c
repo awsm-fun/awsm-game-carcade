@@ -78,9 +78,8 @@ bool agree_my_seat_at(const agree *a, uint32_t block) {
 }
 
 bool agree_is_out(const agree *a, uint32_t player, uint32_t block) {
-    // Somebody new in the seat starts with a clean slate.
-    return a->out_at[player] <= block &&
-           agree_seat_at(a, player, block + VOTERS_BLOCKS)->from <= a->out_at[player];
+    const seating *s = agree_seat_at(a, player, block);
+    return s->out != NEVER && s->out + VOTERS_BLOCKS <= block;
 }
 
 bool agree_voters_of(agree *a, uint32_t block, uint8_t *voters) {
@@ -91,15 +90,33 @@ bool agree_voters_of(agree *a, uint32_t block, uint8_t *voters) {
     }
     if (block >= a->next + VOTERS_BLOCKS)
         return false;
-    uint8_t list = 0;
-    for (uint32_t p = 0; p < PLAYERS; ++p) {
-        // Everyone counts at the start, before there is anything to go by.
-        bool there = block < VOTERS_BLOCKS + AWAY_BLOCKS - 1;
-        for (uint32_t back = 0; !there && back < AWAY_BLOCKS; ++back)
-            there = a->log[block - VOTERS_BLOCKS - back].is.value.moves[p].mask != 0;
-        if (there && (block < VOTERS_BLOCKS || !agree_is_out(a, p, block - VOTERS_BLOCKS)))
-            list |= (uint8_t)(1u << p);
+    // Whoever has moved in the last blocks that count, or everyone while there
+    // are too few to go by. A block counts if most players were there: when all
+    // of them sleep, the list has to stay as it is. It would run empty, or get
+    // down to one player, who could then settle whatever they like.
+    uint8_t moved = 0;
+    uint32_t seen = 0;
+    for (uint32_t b = block < VOTERS_BLOCKS ? 0 : block - VOTERS_BLOCKS + 1;
+         b > 0 && seen < AWAY_BLOCKS; --b) {
+        uint8_t here = 0;
+        for (uint32_t p = 0; p < PLAYERS; ++p)
+            if (a->log[b - 1].is.value.moves[p].mask != 0)
+                here |= (uint8_t)(1u << p);
+        if (bits_in(here) < MOST_PLAYERS)
+            continue;
+        seen++;
+        // What the seat's last owner did doesn't make somebody new a voter: they
+        // may never show up, and then nobody could do without them.
+        for (uint32_t p = 0; p < PLAYERS; ++p)
+            if (b - 1 >= agree_seat_at(a, p, block)->from)
+                moved |= here & (uint8_t)(1u << p);
     }
+    if (seen < AWAY_BLOCKS)
+        moved = (1 << PLAYERS) - 1;
+    uint8_t list = 0;
+    for (uint32_t p = 0; p < PLAYERS; ++p)
+        if ((moved >> p & 1) != 0 && !agree_is_out(a, p, block))
+            list |= (uint8_t)(1u << p);
     a->voters_of[entry] = block;
     a->voters_are[entry] = list;
     *voters = list;
@@ -132,10 +149,22 @@ bool agree_request_fits(agree *a, uint32_t seat, const uint8_t key[KEY_BYTES], u
 
 // --- Cheats ------------------------------------------------------------------
 
+// A proof against somebody who is out already, or whose seat has gone to
+// somebody else, is of no more use, and makes room for the next one.
+bool agree_has_proof(const agree *a, uint32_t player) {
+    if (!a->has_proof[player])
+        return false;
+    const seating *about = agree_seat_at(a, player, a->proofs[player].said[0].block);
+    return about->out == NEVER && about >= agree_seat_at(a, player, a->next);
+}
+
 void agree_caught(agree *a, const statement *a_said, const uint8_t a_signature[SIGNATURE_BYTES],
                   const statement *b_said, const uint8_t b_signature[SIGNATURE_BYTES]) {
     const uint32_t who = a_said->who;
-    if (who == a->me || a->has_proof[who])
+    // Who has the seat further on isn't settled yet, so it may turn out to be a
+    // proof against somebody else.
+    if (who == a->me || a_said->block >= a->next + VOTERS_BLOCKS || agree_has_proof(a, who) ||
+        agree_seat_at(a, who, a_said->block)->out != NEVER)
         return;
     proof *p = &a->proofs[who];
     p->said[0] = *a_said;
@@ -156,7 +185,10 @@ bool agree_proof_holds(agree *a, const proof *p) {
 
 static void hear_proof(agree *a, const proof *p) {
     const uint32_t who = p->said[0].who;
-    if (who >= PLAYERS || who == a->me || a->has_proof[who] || !agree_proof_holds(a, p))
+    // Who has the seat further on isn't settled yet.
+    if (who >= PLAYERS || who == a->me || p->said[0].block >= a->next + VOTERS_BLOCKS ||
+        agree_has_proof(a, who) || agree_seat_at(a, who, p->said[0].block)->out != NEVER ||
+        !agree_proof_holds(a, p))
         return;
     a->proofs[who] = *p;
     a->has_proof[who] = true;
@@ -164,7 +196,9 @@ static void hear_proof(agree *a, const proof *p) {
 }
 
 static void hear_seat(agree *a, const seat_request *m) {
-    if (a->has_asked[m->seat] || key_is_known(a, m->key))
+    // A request whose key has got a seat by now is done with.
+    if ((a->has_asked[m->seat] && !key_is_known(a, a->asked[m->seat].key)) ||
+        key_is_known(a, m->key))
         return;
     const statement s = agree_seat_statement(m->seat);
     if (!agree_is_signed(a, m->key, &s, m->signature))
@@ -188,17 +222,35 @@ static known_moves *moves_for(agree *a, uint32_t player, uint32_t block) {
     return k;
 }
 
-bool agree_hear_moves(agree *a, const signed_moves *m, uint32_t arrived) {
-    if (m->block + 1 < a->next || m->block >= a->next + MOVES_RING - 1 || m->block >= a->last_block)
+void agree_forget_moves(agree *a, uint32_t player, uint32_t block) {
+    for (uint32_t i = 0; i < MOVES_RING; ++i)
+        if (a->moves[player][i].block != NEVER && a->moves[player][i].block >= block)
+            a->moves[player][i].block = NEVER;
+    if (a->newest[player] > block * BLOCK_TICKS)
+        a->newest[player] = block * BLOCK_TICKS;
+    a->newest_input[player] = (agree_input){0};
+}
+
+static bool in_reach(const agree *a, uint32_t block) {
+    return block + 1 >= a->next && block < a->next + MOVES_RING - 1 && block < a->last_block;
+}
+
+// Whether everything in `m` is here already, signed.
+static bool have_moves(agree *a, const signed_moves *m) {
+    const known_moves *k = agree_moves_at(a, m->who, m->block);
+    if (k == nullptr)
         return false;
-    known_moves *k = agree_moves_at(a, m->who, m->block);
-    if (k != nullptr) {
-        // Most of what arrives is here already. No need to check it twice.
-        moves known = k->moves;
-        known.mask = k->signed_mask;
-        if (agree_moves_contain(&known, &m->moves))
-            return true;
-    }
+    moves known = k->moves;
+    known.mask = k->signed_mask;
+    return agree_moves_contain(&known, &m->moves);
+}
+
+bool agree_moves_are_right(agree *a, const signed_moves *m) {
+    // Only the very same moves with the very same signature need no second look.
+    const known_moves *k = agree_moves_at(a, m->who, m->block);
+    if (have_moves(a, m) && k->signed_mask == m->moves.mask &&
+        memcmp(k->signature, m->signature, SIGNATURE_BYTES) == 0)
+        return true;
     if (a->setup.game.legal != nullptr)
         for (int i = 0; i < BLOCK_TICKS; ++i)
             if ((m->moves.mask >> i & 1) != 0 && !a->setup.game.legal(&m->moves.inputs[i])) {
@@ -206,19 +258,37 @@ bool agree_hear_moves(agree *a, const signed_moves *m, uint32_t arrived) {
                 return false;
             }
     const statement s = agree_moves_statement(m->block, m->who, &m->moves);
-    if (!agree_is_signed(a, agree_seat_at(a, m->who, m->block)->key, &s, m->signature))
+    return agree_is_signed(a, agree_seat_at(a, m->who, m->block)->key, &s, m->signature);
+}
+
+bool agree_hear_moves(agree *a, const signed_moves *m, uint32_t arrived) {
+    if (!in_reach(a, m->block))
         return false;
-    if (m->who == a->me) {
+    // Most of what arrives is here already. No need to check it twice.
+    if (have_moves(a, m))
+        return true;
+    if (!agree_moves_are_right(a, m))
+        return false;
+    agree_take_moves(a, m, arrived);
+    return true;
+}
+
+void agree_take_moves(agree *a, const signed_moves *m, uint32_t arrived) {
+    if (!in_reach(a, m->block) || have_moves(a, m))
+        return;
+    known_moves *k = agree_moves_at(a, m->who, m->block);
+    if (m->who == a->me && agree_my_seat_at(a, m->block)) {
         // From before I reloaded. `signed_before` should have covered it.
         if (m->block >= a->press_from)
             a->press_from = m->block + 1;
         if (k != nullptr && k->moves.mask != 0)
-            return true;
+            return;
     }
     if (k != nullptr && !agree_moves_contain(&m->moves, &k->moves)) {
         const statement before = agree_moves_statement(m->block, m->who, &k->moves);
-        agree_caught(a, &before, k->signature, &s, m->signature);
-        return true;
+        const statement now = agree_moves_statement(m->block, m->who, &m->moves);
+        agree_caught(a, &before, k->signature, &now, m->signature);
+        return;
     }
 
     k = moves_for(a, m->who, m->block);
@@ -242,7 +312,6 @@ bool agree_hear_moves(agree *a, const signed_moves *m, uint32_t arrived) {
         }
     }
     agree_play_check(a, check_from, (m->block + 1) * BLOCK_TICKS);
-    return true;
 }
 
 // Asks for a signature under my moves in a block, if there are new ones.
@@ -341,6 +410,10 @@ static void follow_others(agree *a) {
             offsets[count++] = a->peers[p].offset;
     if (count == 0)
         return;
+    // One player alone may be lying, and a clock can't leap back. If there are
+    // more, wait until a second one has been heard.
+    const uint32_t others = bits_in(voters & ~(1u << a->me));
+    const bool enough = count > 1 || others < 2;
     offsets[count++] = 0.0;
     sort(offsets, count);
     const double middle = (offsets[(count - 1) / 2] + offsets[count / 2]) / 2.0;
@@ -349,7 +422,7 @@ static void follow_others(agree *a) {
         a->slew = 0.1;
     if (a->slew < -0.1)
         a->slew = -0.1;
-    if (middle < -LEAP_BEHIND && (!a->leapt || a->clock - a->leap_clock > LEAP_PAUSE))
+    if (enough && middle < -LEAP_BEHIND && (!a->leapt || a->clock - a->leap_clock > LEAP_PAUSE))
         leap(a, a->tick + (uint32_t)(-middle + 0.5));
 }
 
@@ -424,12 +497,21 @@ void agree_receive(agree *a, uint32_t from, const uint8_t *bytes, uint32_t lengt
     memcpy(packet->bytes, bytes, length);
 }
 
+static double within(double value, double most) {
+    return value > most ? most : value < -most ? -most : value;
+}
+
 // Everything in a packet has been read: what does it say about their clock?
 static void packet_read(agree *a, peer *p) {
     const inbox_packet *packet = &p->inbox[p->inbox_first];
     if (p->fresh) {
         // The time on signed moves can't be made up as easily as a claim.
-        const uint32_t theirs = p->shown != 0 ? p->shown : p->report.tick;
+        // And nobody can be far past the end, whatever they claim.
+        const uint32_t end = a->setup.last_tick + AHEAD_MAX;
+        uint32_t theirs = p->shown != 0 ? p->shown : p->report.tick;
+        if (theirs > end)
+            theirs = end;
+        const double says = within(p->report.lead / 16.0, (double)end);
         // My clock may have jumped since the packet came in.
         const double mine = (double)a->tick - (double)(a->clock - packet->clock);
         const double lead = mine - (double)theirs;
@@ -441,7 +523,7 @@ static void packet_read(agree *a, peer *p) {
         p->has_lead = true;
         if (p->report.has_lead && (!a->leapt || a->clock - a->leap_clock > ANSWER_TICKS)) {
             // Both leads have the travel time in them, so it cancels out.
-            p->offset = (p->lead - p->report.lead / 16.0) / 2.0;
+            p->offset = (p->lead - says) / 2.0;
             p->has_offset = true;
         }
     }
@@ -557,7 +639,7 @@ agree *agree_create(const agree_setup *setup) {
     for (uint32_t p = 0; p < PLAYERS; ++p) {
         a->seats[p].count = 1;
         memcpy(a->seats[p].is[0].key, setup->keys[p], KEY_BYTES);
-        a->out_at[p] = NEVER;
+        a->seats[p].is[0].out = NEVER;
         for (uint32_t i = 0; i < MOVES_RING; ++i)
             a->moves[p][i].block = NEVER;
         agree_connected(a, p);
@@ -683,7 +765,7 @@ agree_status agree_get_status(const agree *a) {
     agree *b = (agree *)a;
     agree_voters_of(b, a->next, &s.voters);
     for (uint32_t p = 0; p < PLAYERS; ++p) {
-        if (agree_is_out(a, p, a->next))
+        if (agree_seat_at(a, p, a->next)->out != NEVER)
             s.thrown_out |= (uint8_t)(1u << p);
         if (a->next < a->last_block && agree_seat_is_open(b, p, a->next))
             s.open_seats |= (uint8_t)(1u << p);

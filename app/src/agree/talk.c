@@ -458,7 +458,7 @@ void agree_talk(agree *a) {
     }
     uint8_t show = 0; // proofs
     for (uint32_t p = 0; p < PLAYERS; ++p)
-        if (a->has_proof[p] && !agree_is_out(a, p, a->next) &&
+        if (agree_has_proof(a, p) &&
             (a->proof_clock[p] == NEVER || a->clock - a->proof_clock[p] >= PROOF_TICKS)) {
             show |= (uint8_t)(1u << p);
             a->proof_clock[p] = a->clock;
