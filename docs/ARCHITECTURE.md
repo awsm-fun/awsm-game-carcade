@@ -144,6 +144,19 @@ away from where it is comes back somewhere else, like one that fell in the sea.
   fell, it counts as theirs.
 - **The gun** never runs out, but it overheats, and it bends its aim a little towards what
   is in front. Weapons lie around the arena, the good ones where fetching them is risky.
+- **What you pick up** goes in one of three places, keys 1 to 3. A fourth kind takes the
+  place of the one with the fewest rounds left, never the one in your hand.
+
+  | Weapon | What it does |
+  | --- | --- |
+  | Rocket | Straight and fast |
+  | Seeker | Follows a rival |
+  | Pinball | Bounces off walls, and hits harder after a bounce |
+  | Gum | A sticky patch behind you. It holds a car for a moment; a hop gets it loose sooner |
+  | Zapper | Lightning that jumps on to cars close to the first |
+  | Remote | Sticks to what it hits and goes off when you press again. Whoever carries it can ram someone to pass it on |
+  | Skyrocket | Fireworks that come down behind walls |
+
 - **The bumper** (Q) sends a rocket back if you hit the key just before it arrives.
 - **Bots** press the same buttons as a player. They know where everyone is, as the marks
   on your screen tell you too, but shoot only at what is in plain view. They are worse on
