@@ -203,6 +203,28 @@ target_link_libraries(sim PUBLIC box3d PRIVATE project_options)
 # Optimized in Debug too: the tests play whole matches.
 target_compile_options(sim PRIVATE $<$<CONFIG:Debug>:-O1>)
 
+# --- Match agreement -------------------------------------------------------------
+# Rollback and voting (src/agree/). It knows nothing of the game, the runtime or
+# the browser. `agree_lab` is the same with switches that turn single protections
+# off, and the simulated players and network around it: for tests/agree/ only.
+file(GLOB AGREE_SOURCES CONFIGURE_DEPENDS src/agree/*.c)
+add_library(agree STATIC ${AGREE_SOURCES})
+target_include_directories(agree PUBLIC src)
+target_link_libraries(agree PUBLIC monocypher PRIVATE project_options)
+
+add_library(agree_lab STATIC EXCLUDE_FROM_ALL ${AGREE_SOURCES}
+    tests/agree/arena.c
+    tests/agree/cases.c
+    tests/agree/mischief.c
+    tests/agree/world.c
+)
+target_compile_definitions(agree_lab PUBLIC AGREE_SWITCHES)
+target_include_directories(agree_lab PUBLIC src tests)
+target_link_libraries(agree_lab PUBLIC monocypher PRIVATE project_options)
+if(NOT EMSCRIPTEN)
+    target_link_libraries(agree_lab PUBLIC m)
+endif()
+
 # --- Library: the app itself, shared by the entry points and the tests --------
 # Your game is every .c file in src/game/, picked up on the next build (no
 # edit here when you add one). The runtime's files are listed. One library,
@@ -220,7 +242,7 @@ add_library(core
     src/runtime/runtime.c
 )
 target_include_directories(core PUBLIC src)
-target_link_libraries(core PUBLIC sim box3d monocypher PRIVATE project_options)
+target_link_libraries(core PUBLIC agree sim box3d monocypher PRIVATE project_options)
 if(NOT EMSCRIPTEN)
     target_link_libraries(core PUBLIC m) # libm (part of libc under Emscripten)
 endif()
@@ -280,7 +302,14 @@ foreach(_source IN LISTS TEST_SOURCES)
     string(REGEX REPLACE "^test_" "" _name "${_target}")
     add_executable(${_target} "${_source}")
     target_include_directories(${_target} PRIVATE tests)
-    target_link_libraries(${_target} PRIVATE core project_options)
+    if(_source MATCHES "/tests/agree/")
+        target_link_libraries(${_target} PRIVATE agree_lab project_options)
+        if(EMSCRIPTEN) # whole matches, four players each
+            target_link_options(${_target} PRIVATE -sINITIAL_MEMORY=256MB -sSTACK_SIZE=1MB)
+        endif()
+    else()
+        target_link_libraries(${_target} PRIVATE core project_options)
+    endif()
     add_test(NAME ${_name} COMMAND ${_target})
 endforeach()
 

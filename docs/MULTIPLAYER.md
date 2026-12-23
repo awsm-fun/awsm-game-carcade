@@ -4,9 +4,10 @@ Four players, no game server. Every browser runs the whole match, and together t
 make sure they all run the same one.
 
 > **Status:** this is the design, and it is not in the game yet. A prototype of it has
-> run in four real browsers, and its simulated-network tests (`task lab:test`) are the
-> starting point for the real thing. What exists here so far: the lobby, signature checks
-> in C, and tests that four browsers can connect directly. The game doesn't talk to the
+> run in four real browsers. What exists here so far: the agreement and the rollback in C,
+> tested with four simulated players on bad networks and with cheats among them; the lobby;
+> signature checks; and tests that four browsers can connect directly. Still missing: real
+> packets between the browsers, and the match itself on top. The game doesn't talk to the
 > lobby yet.
 
 ## The idea in three sentences
@@ -175,22 +176,45 @@ At the end, all four sign the result.
    pause.
 2. Nothing unsigned reaches the game. Every signature includes the match it is for.
 3. Who may vote depends only on what is already settled, never on what one browser
-   happens to see.
+   happens to see. It is everyone who has moved lately, except those thrown out. Only
+   moments in which at least three played count as "lately": if all four computers sleep,
+   the voters stay the same, and the match goes on when they wake.
 4. A browser that was reloaded doesn't vote on anything it may have voted on before.
 5. No browser starts a match without checking the signed line-up itself.
+6. Whether a list may be voted for never changes while the vote goes on. Otherwise some
+   could be bound to a list that nobody else accepts any more, and the match would stop.
+   So everyone checks everything in it, also what they know already, and a copy with
+   anything wrong in it doesn't count at all. That goes for the signatures and proofs that
+   come with a list, too. They aren't part of what is voted on, so whoever passes a list on
+   can change them. A copy is only kept if they are right for that block, and the vote then
+   looks at nothing but the list itself.
+7. Whoever is thrown out stays out, even when their seat goes to somebody else. The
+   newcomer starts with nothing: no vote until they have moved, and no old proofs or
+   moves against them.
 
 ## What it doesn't do
 
 - It can't stop a program from playing for someone: perfect aim looks like good aim.
 - Every browser knows the whole match, so there are no secrets to hide from a modified
   one.
-- Two cheats who work together can block the voting in a match of four. That stops the
-  match, but doesn't win it.
+- It holds against one cheat, not against two who work together. Two of four can stop the
+  match. If they also vote both ways, they can get the two honest players to settle
+  different things.
+- Anyone with a new key can ask for an empty seat. So a cheat could ask for it too, with a
+  second key, and then there are two. How to choose who gets the seat is still open.
+  **This has to be closed before seats are filled in a real match:** the first signed
+  request counts, whoever it is from, and a cheat can ask long before a seat is empty.
+- It can't lose two at once. A newcomer gets a vote only some seconds after the seat was
+  empty. If someone else leaves for good before that, the match stays paused. A player
+  whose connection comes back can end a pause, but one who reloaded can't: they may not
+  vote on what they could have voted on before.
 
 ## In the code
 
 | | |
 | --- | --- |
+| `app/src/agree/` | The agreement and the rollback. `agree.h` is all the rest of the app sees |
+| `app/tests/agree/` | Four simulated players, their network, the cheats, and what has to come out right |
 | `app/src/lobby/`, `cloudflare/lobby/` | The lobby's rules and messages (`lobby_wire.h`), and the Worker that runs them |
 | `app/tests/lobby/` | The rules one by one, except how the lobby picks between several good groups, and 19 evenings with a simulated crowd: bad routers, quitters, cheats, a lobby that restarts |
 | `app/vendored/monocypher/`, `app/tests/net/` | Checking signatures |
