@@ -4,9 +4,10 @@ Four players, no game server. Every browser runs the whole match, and together t
 make sure they all run the same one.
 
 > **Status:** this is the design, and it is not in the game yet. A prototype of it has
-> run in four real browsers, and its simulated-network tests (`task lab:test`) are the
-> starting point for the real thing. What exists here so far: the lobby, signature checks
-> in C, and tests that four browsers can connect directly. The game doesn't talk to the
+> run in four real browsers. What exists here so far: the agreement and the rollback in C,
+> tested with four simulated players on bad networks and with cheats among them; the lobby;
+> signature checks; and tests that four browsers can connect directly. Still missing: real
+> packets between the browsers, and the match itself on top. The game doesn't talk to the
 > lobby yet.
 
 ## The idea in three sentences
@@ -178,6 +179,8 @@ At the end, all four sign the result.
    happens to see.
 4. A browser that was reloaded doesn't vote on anything it may have voted on before.
 5. No browser starts a match without checking the signed line-up itself.
+6. Whether a list may be voted for never changes while the vote goes on. Otherwise some
+   could be bound to a list that nobody else accepts any more, and the match would stop.
 
 ## What it doesn't do
 
@@ -186,11 +189,17 @@ At the end, all four sign the result.
   one.
 - Two cheats who work together can block the voting in a match of four. That stops the
   match, but doesn't win it.
+- It can't lose two at once. A newcomer gets a vote only some seconds after the seat was
+  empty. If someone else leaves for good before that, the match stays paused. A player
+  whose connection comes back can end a pause, but one who reloaded can't: they may not
+  vote on what they could have voted on before.
 
 ## In the code
 
 | | |
 | --- | --- |
+| `app/src/agree/` | The agreement and the rollback. `agree.h` is all the rest of the app sees |
+| `app/tests/agree/` | Four simulated players, their network, the cheats, and what has to come out right |
 | `app/src/lobby/`, `cloudflare/lobby/` | The lobby's rules and messages (`lobby_wire.h`), and the Worker that runs them |
 | `app/tests/lobby/` | The rules one by one, except how the lobby picks between several good groups, and 19 evenings with a simulated crowd: bad routers, quitters, cheats, a lobby that restarts |
 | `app/vendored/monocypher/`, `app/tests/net/` | Checking signatures |
