@@ -145,9 +145,22 @@ sound code decides what that sounds like.
 The only part that runs on a server: a
 [Cloudflare Worker](https://developers.cloudflare.com/workers/) that introduces players
 to each other. Its rules are C as well, compiled to `lobby.wasm`, so the same tests cover
-them. `worker.js` only moves bytes between that and the sockets.
+them. `worker.js` only moves bytes between that and the sockets, and hands the rules what
+they can't get themselves: the time, random bytes, a player's rough location, and storage.
 
-It is deployed, but so far it only answers pings.
+- **One object holds the whole lobby**, in memory of a fixed size: 1,024 players, at most
+  32 from one address. When it is full it says so, and keeps working.
+- **It may be restarted at any time.** All it stores is a secret, to recognize its own
+  matches when players bring them back, and when each key first played.
+- **It is awake only while someone is connected.** Its sockets don't hibernate, because
+  the queue needs a tick twice a second. One object that is awake all day stays within
+  Cloudflare's free plan.
+- **It only lets in the game's own page**, `https://cdn.awsm.fun`, and when it runs on your
+  computer, pages from there too.
+
+The messages are binary, described in
+[`lobby_wire.h`](../app/src/lobby/lobby_wire.h). The game will use the same C code for its
+end. It doesn't connect yet, and this lobby hasn't been deployed yet either.
 
 ```mermaid
 flowchart LR

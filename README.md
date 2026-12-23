@@ -47,7 +47,8 @@ flowchart LR
   Media is too big for git, so all of `media/` is ignored. Without a scene the
   tests run, but the game doesn't: copy `media/live/` from another checkout, or
   export a scene of your own.
-- `app/src/lobby/`: the lobby that will introduce players, in C. A skeleton so far.
+- `app/src/lobby/`: the lobby that introduces players, in C. `lobby.c` has the rules,
+  `lobby_wire.h` every message between browser and lobby.
 - `cloudflare/lobby/`: the Cloudflare Worker that runs it, as `lobby.wasm`.
 - `taskfile/config.yml`: ports, names and addresses. Secrets are in `.env` (`.env.example`).
 - `e2e/`: browser tests.
