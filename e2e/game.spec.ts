@@ -282,4 +282,35 @@ test('a key the player chose drives the car, also after a reload', async ({ page
   await page.keyboard.down('KeyI');
   await expect.poll(() => page.evaluate((i) => (window as any).__awsm.hud[i] as number, speed)).toBeGreaterThan(5);
   await page.keyboard.up('KeyI');
+
+// The browser is muted: this hears nothing, but it knows whether sound is being made.
+test('sound starts with the first key, and its volume stays', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('console', (m) => m.text().includes('No sound') && problems.push(m.text()));
+  page.on('pageerror', (e) => problems.push(e.message));
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  const game = './game.js';
+  const plays = () => page.evaluate(async (path) => (await import(path)).soundPlays() as boolean, game);
+
+  await page.goto(GAME);
+  await screen('title');
+  expect(await plays()).toBe(false);
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(plays, { timeout: 15_000 }).toBe(true);
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Sound' }).click();
+  const everything = page.getByRole('button', { name: 'Everything' });
+  await expect(everything).toContainText('80%');
+  await everything.click();
+  await expect(everything).toContainText('100%');
+  await page.keyboard.press('Escape'); // closes that one only
+  await screen('settings');
+
+  await page.reload();
+  await screen('title');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Sound' }).click();
+  await expect(everything).toContainText('100%');
+  expect(problems).toEqual([]);
 });

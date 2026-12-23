@@ -60,6 +60,16 @@ test('settings are remembered, told to the game, and survive nonsense', () => {
   assert.equal(new GameSettings(storage(), () => {}, true).get('calm'), 1);
 });
 
+test('the sound is told its volumes, at the start and with every change', () => {
+  const heard = [];
+  const s = storage({ game_settings: '{"engines":40}' });
+  const settings = new GameSettings(s, () => {}, false, (...volumes) => heard.push(volumes));
+  settings.apply();
+  assert.deepEqual(heard.at(-1), [0.8, 1, 0.4, 1]);
+  settings.set('volume', 0);
+  assert.deepEqual(heard.at(-1), [0, 1, 0.4, 1]);
+});
+
 test('a lesson comes until it is done, and never again', () => {
   const s = storage();
   const hud = new Float32Array(126);

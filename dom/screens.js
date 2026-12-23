@@ -1,6 +1,7 @@
 // screens.js — the title, the pause, the settings and the results: which is open
 // is the game's to say (layout.js, SCREEN); this shows it and passes the buttons
 // on. Works with a mouse, a keyboard and a gamepad.
+import { BUTTON } from './audio.js';
 import { HUD, CAR, MENU, SCREEN } from './layout.js';
 import { car, mark, nameOf, standings } from './hud.js';
 import { isFullscreen, toggleFullscreen } from './runtime/kit/fullscreen.js';
@@ -48,13 +49,16 @@ export class Screens {
   #hud = null;
   #hudOf;
   #pad = '';
+  #sound;
 
   // `settings`: settings.js. `keys`: keys.js. `best()`: the best thing you did in the match.
-  constructor(parent, page, settings, keys, best) {
+  // `sound(which)` makes a button heard (audio.js, BUTTON).
+  constructor(parent, page, settings, keys, best, sound = () => {}) {
     this.#page = page;
     this.#settings = settings;
     this.#keys = keys;
     this.#hudOf = best;
+    this.#sound = sound;
     this.#root = document.createElement('div');
     this.#root.className = 'screen';
     this.#root.hidden = true;
@@ -62,6 +66,10 @@ export class Screens {
     this.#root.addEventListener('keydown', (event) => this.#key(event));
     // Wherever the focus is: Safari gives a clicked button none.
     window.addEventListener('keydown', (event) => this.#newKey(event), true);
+    this.#root.addEventListener('click', (event) => {
+      const pressed = event.target.closest?.('button');
+      if (pressed) this.#sound(pressed.classList.contains('back') ? BUTTON.BACK : BUTTON.CHOOSE);
+    }, { capture: true });
   }
 
   // Once a frame, with the game's numbers.
@@ -70,7 +78,8 @@ export class Screens {
     this.#screen = hud[HUD.SCREEN];
     const wanted = { [SCREEN.TITLE]: 'title', [SCREEN.PAUSED]: 'pause', [SCREEN.RESULTS]: 'results' }[this.#screen] ?? null;
     // The settings lie over the title or the pause until they are left.
-    if ((this.#open === 'settings' || this.#open === 'controls') && (wanted === 'title' || wanted === 'pause')) return;
+    const over = ['settings', 'controls', 'sound'].includes(this.#open);
+    if (over && (wanted === 'title' || wanted === 'pause')) return;
     if (this.#open !== wanted) this.#show(wanted);
   }
 
@@ -161,8 +170,24 @@ export class Screens {
       stepper('Larger text', ['Off', 'On'], s.get('large'), (i) => s.set('large', i)),
       stepper('Rumble', ['Off', 'On'], s.get('rumble'), (i) => s.set('rumble', i)),
       button('Controls', () => this.#show('controls')),
+      button('Sound', () => this.#show('sound')),
       button('Graphics', () => document.getElementById('settings-btn').click()),
-      button('Back', () => this.#back(), 'main'),
+      button('Back', () => this.#back(), 'main back'),
+    );
+  }
+
+  _sound() {
+    const s = this.#settings;
+    const steps = [0, 20, 40, 60, 80, 100];
+    const volume = (label, name) =>
+      stepper(label, steps.map((v) => (v ? `${v}%` : 'Off')), Math.max(0, steps.indexOf(s.get(name))), (i) => s.set(name, steps[i]));
+    this.#add('h2', 'heading', 'Sound');
+    const list = this.#add('nav', 'choices');
+    list.append(
+      volume('Everything', 'volume'),
+      volume('Effects', 'effects'),
+      volume('Engines', 'engines'),
+      button('Back', () => this.#show('settings'), 'main back'),
     );
   }
 
@@ -180,7 +205,7 @@ export class Screens {
     }
     const end = this.#add('nav', 'choices');
     end.append(
-      button('Back', () => this.#show('settings'), 'main'),
+      button('Back', () => this.#show('settings'), 'main back'),
       button('As they were', () => {
         this.#keys.reset();
         this.#page.letGo();
@@ -293,7 +318,9 @@ export class Screens {
 
   // Escape goes one step back; on the title there is nowhere to go.
   #escape() {
-    if (this.#open === 'controls') this.#show('settings');
+    if (this.#open === 'title' || this.#open === null) return;
+    this.#sound(BUTTON.BACK);
+    if (this.#open === 'sound' || this.#open === 'controls') this.#show('settings');
     else if (this.#open === 'settings') this.#back();
     else if (this.#open === 'pause') this.#send(MENU.RESUME);
   }
@@ -302,6 +329,7 @@ export class Screens {
     const all = [...this.#root.querySelectorAll('button, input')];
     const at = all.indexOf(document.activeElement);
     all[(at + by + all.length) % all.length]?.focus();
+    this.#sound(BUTTON.MOVE);
   }
 
   // While a screen is open, its keys are its own and not the game's.
