@@ -39,5 +39,5 @@ def light(scene):
         "skybox": ktx("sky_small"), "specular": ktx("reflections"), "irradiance": ktx("light"),
         "stream": {"skybox": [scene.file("sky", SKY / "sky.ktx2")]},
     }
-    scene.sun(SUN_YAW, SUN_UP, (1.0, 0.62, 0.32), 10.5, resolution=2048, max_distance=150.0, cascade_count=3,
+    scene.sun(SUN_YAW, SUN_UP, (1.0, 0.62, 0.32), 10.5, resolution=2048, max_distance=90.0, cascade_count=2,
               cascade_split_lambda=0.75)
