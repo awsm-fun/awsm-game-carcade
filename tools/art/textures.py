@@ -112,11 +112,14 @@ def planks(size=1024, boards=16):
     base = mix(base, np.broadcast_to(color(0.22, 0.15, 0.11), base.shape), nail)
 
     cup = 1 - (across * 2 - 1) ** 2  # boards are a little higher in the middle
-    height = figure * 0.35 + cup * 0.5 + own[..., 3] * 0.5
-    height = height * seam - (1 - seam) * 1.6 - crack * 0.5 - nail * 0.25
+    height = figure * 0.35 + cup * 0.5 + own[..., 3] * 0.2
+    # Rounded edges: under a low sun, steep ones turn black for less than a
+    # pixel, and flicker as one drives over them.
+    edge = smooth(-0.03, 0.10, across) * smooth(1.03, 0.90, across)
+    height = height * edge - (1 - edge) * 0.55 - (1 - joint) * 0.25 - crack * 0.3 - nail * 0.2
     occlusion = 1 - (1 - seam) * 0.85 - crack * 0.25
     rough = 0.70 + 0.16 * (1 - figure) + (1 - seam) * 0.2 - nail * 0.25
-    return base, height * 2.6, occlusion, rough, nail * 0.6
+    return base, height * 2.2, occlusion, rough, nail * 0.6
 
 
 def concrete(size=1024):
