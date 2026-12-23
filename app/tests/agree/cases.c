@@ -61,6 +61,11 @@ static void link_blocked(const world *w, link *l, uint32_t from, uint32_t to) {
     l->cut |= between(from, to, 0, 1);
 }
 
+static void link_go_between(const world *w, link *l, uint32_t from, uint32_t to) {
+    (void)w;
+    l->cut |= between(from, to, 0, 2);
+}
+
 static void link_cutoff(const world *w, link *l, uint32_t from, uint32_t to) {
     l->cut |= (from == 1 || to == 1) && within(w->now, 300, 600);
 }
@@ -244,6 +249,19 @@ static bool d_was_heard(const world *w) {
             return false;
     }
     return true;
+}
+
+static bool clocks_agree(const world *w) {
+    uint32_t first = UINT32_MAX;
+    uint32_t last = 0;
+    for (uint32_t p = 0; p < PLAYERS; ++p) {
+        if ((world_honest(w) >> p & 1) == 0)
+            continue;
+        const uint32_t tick = w->players[p]->a->tick;
+        first = tick < first ? tick : first;
+        last = tick > last ? tick : last;
+    }
+    return last - first <= 3;
 }
 
 static bool b_has_changed(const world *w) {
@@ -565,6 +583,12 @@ const match_test CASES_CHEATS[] = {
      .length = 1200,
      .bad = B,
      .evil = {.crafted = true}},
+    {.id = "twoproofs",
+     .name = "A go-between passes a list on with another proof",
+     .length = 1200,
+     .bad = B,
+     .evil = {.two_proofs = true},
+     .link = link_go_between},
     {.id = "stays",
      .name = "A thrown-out cheat keeps talking",
      .length = 1500,
@@ -604,7 +628,9 @@ const match_test CASES_CHEATS[] = {
     {.id = "farclock",
      .name = "Claiming to be at the end of time",
      .bad = B,
-     .evil = {.far = true}},
+     .evil = {.far = true},
+     .expect = clocks_agree,
+     .expectation = "the others' clocks stay together"},
     {0},
 };
 

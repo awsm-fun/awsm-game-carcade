@@ -38,6 +38,7 @@ typedef struct mischief {
     bool garble;        // sends every packet again, damaged
     bool early;         // proposes its blocks before they are played
     bool crafted;       // one list, one time, made to divide the others (see mischief.c)
+    bool two_proofs;    // another one, that comes with different proofs
     bool refuse_once;   // "no" in one second vote, on the second list that gives a seat away
     bool ahead;         // signs moves for blocks far ahead
     bool parting;       // plays nothing, and signs two stories far ahead once its seat is open
@@ -89,7 +90,7 @@ typedef struct player {
         uint8_t id[ID_BYTES];
         uint8_t bytes[AGREE_PACKET_BYTES]; // the list, for the even seats
         uint32_t length, due;
-        bool sent, voted;
+        bool sent, voted, passed[ROUNDS_MAX];
     } crafted;
     uint32_t refused; // for `refuse_once`: that block, or 0
 } player;

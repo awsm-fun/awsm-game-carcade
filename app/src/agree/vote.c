@@ -207,9 +207,10 @@ static void build(agree *a, uint32_t block, proposal *p) {
     }
 }
 
-// Would I sign this list? `vouched`: a quorum already has.
-static bool is_fair(agree *a, const voting *v, const known_proposal *p, bool vouched) {
-    const value *is = &p->is.value;
+// Would I sign this list? `vouched`: a quorum already has. This only gets to see
+// what the list's id covers. Players can have copies with different signatures
+// and proofs, so those were checked, all of them, before a copy was kept.
+static bool is_fair(agree *a, const voting *v, const value *is, bool vouched) {
     bool missing = false;
     for (uint32_t who = 0; who < PLAYERS; ++who) {
         const uint8_t mask = is->moves[who].mask;
@@ -239,8 +240,7 @@ static bool is_fair(agree *a, const voting *v, const known_proposal *p, bool vou
     // locked on this list, and if it were right at first and wrong later, they
     // could neither get it nor let it go. Blocks beside this one may throw
     // out the same player or fill the same seat: `apply` takes the first.
-    if (is->out != NOBODY &&
-        (!is_about_seat(a, &p->is.proof, v->block) || agree_is_out(a, is->out, v->block)))
+    if (is->out != NOBODY && agree_is_out(a, is->out, v->block))
         return false;
     if (agree_without(a, WITHOUT_STEADY) &&
         ((is->out != NOBODY && agree_seat_at(a, is->out, v->block)->out != NEVER) ||
@@ -352,7 +352,7 @@ static bool advance(agree *a, voting *v) {
         const uint32_t valid = p->is.valid_round;
         if (agree_is_vouched(a, v, p)) {
             const bool free = v->locked_round <= valid || agree_same_id(v->locked_id, p->id);
-            cast(a, v, 0, free && is_fair(a, v, p, valid != 0) ? p->id : NO);
+            cast(a, v, 0, free && is_fair(a, v, &p->is.value, valid != 0) ? p->id : NO);
             return true;
         }
     }
@@ -477,8 +477,8 @@ void agree_hear_proposal(agree *a, const proposal *p, uint32_t arrived) {
     // the same for everyone, whatever they know already: else some could settle
     // on a list that others refuse for ever. It may not be the timekeeper's
     // fault: its signature covers the moves, but not the signatures under them,
-    // so whoever passed the list on can have spoiled them. By dropping it I still
-    // lack it, and get another copy.
+    // nor the proof, so whoever passed the list on can have changed those. By
+    // dropping it I still lack it, and get another copy.
     //
     // The moves may be news to me, or differ from what I was told.
     for (uint8_t who = 0; who < PLAYERS; ++who) {
@@ -493,7 +493,8 @@ void agree_hear_proposal(agree *a, const proposal *p, uint32_t arrived) {
     if (known->here)
         return;
     if (p->value.out != NOBODY &&
-        (p->proof.said[0].who != p->value.out || !agree_proof_holds(a, &p->proof)))
+        (p->proof.said[0].who != p->value.out || !is_about_seat(a, &p->proof, p->block) ||
+         !agree_proof_holds(a, &p->proof)))
         return;
     if (p->value.seat != NOBODY) {
         const statement wish = agree_seat_statement(p->value.seat);

@@ -183,8 +183,11 @@ At the end, all four sign the result.
 5. No browser starts a match without checking the signed line-up itself.
 6. Whether a list may be voted for never changes while the vote goes on. Otherwise some
    could be bound to a list that nobody else accepts any more, and the match would stop.
-   So everyone checks everything in it, also what they know already, and a list with
-   anything wrong in it doesn't count at all.
+   So everyone checks everything in it, also what they know already, and a copy with
+   anything wrong in it doesn't count at all. That goes for the signatures and proofs that
+   come with a list, too. They aren't part of what is voted on, so whoever passes a list on
+   can change them. A copy is only kept if they are right for that block, and the vote then
+   looks at nothing but the list itself.
 7. Whoever is thrown out stays out, even when their seat goes to somebody else. The
    newcomer starts with nothing: no vote until they have moved, and no old proofs or
    moves against them.
@@ -199,6 +202,8 @@ At the end, all four sign the result.
   different things.
 - Anyone with a new key can ask for an empty seat. So a cheat could ask for it too, with a
   second key, and then there are two. How to choose who gets the seat is still open.
+  **This has to be closed before seats are filled in a real match:** the first signed
+  request counts, whoever it is from, and a cheat can ask long before a seat is empty.
 - It can't lose two at once. A newcomer gets a vote only some seconds after the seat was
   empty. If someone else leaves for good before that, the match stays paused. A player
   whose connection comes back can end a pause, but one who reloaded can't: they may not

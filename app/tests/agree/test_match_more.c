@@ -99,8 +99,8 @@ static void test_cheats_on_poor_lines(void) {
     printf("cheats on poor lines\n");
     static const link POOR = {.delay_ms = 70, .jitter = 0.6, .loss = 0.05, .twice = 0.1};
     static const char *const IDS[] = {"liar", "twoblocks", "twomoves", "censor",
-                                      "swap", "stays",     "parting"};
-    for (int i = 0; i < 7; ++i)
+                                      "swap", "stays",     "parting",  "twoproofs"};
+    for (int i = 0; i < 8; ++i)
         for (uint32_t seed = 15; seed <= 20; ++seed) {
             const world_options options = {.seed = seed, .base = &POOR};
             const verdicts v = world_run(case_named(IDS[i]), &options, false);

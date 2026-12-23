@@ -50,8 +50,12 @@ void mischief_before_signing(player *p, request *r) {
         refuse_once(p, s);
 }
 
+static bool is_crafting(const mischief *m) {
+    return m->crafted || m->two_proofs;
+}
+
 bool mischief_changes_packets(const mischief *m) {
-    return m->crafted || m->far || m->two_moves || m->two_blocks || m->silent || m->liar ||
+    return is_crafting(m) || m->far || m->two_moves || m->two_blocks || m->silent || m->liar ||
            m->false_state || m->false_history || m->replay || m->garble || m->clock != 0;
 }
 
@@ -99,58 +103,102 @@ static void change_history(settled *m) {
 }
 
 // The list of one block, made so that the others judge it differently if they
-// look at what they have instead of what is in it:
+// look at what they have instead of what is in it. `crafted`:
 //   1. The even seats are told other moves than the odd ones.
 //   2. The list has the ones the even seats know, with a wrong signature. They
 //      get it a little later, when the odd ones have refused it.
 //   3. Its first vote for it goes to the even seats only, just before they stop
 //      waiting. They have a quorum then, and are bound to the list.
 //   4. After that, not another word about this block.
+// `two_proofs`, when seats 0 and 2 can't connect directly:
+//   1. The list throws the cheat itself out. The proof is right, except in seat
+//      2's copy: that one is about a later block. It is still the same list.
+//   2. Seat 0 gets it later than the others, and the vote for it as above.
+//   3. When seat 0 proposes it again, the cheat passes it on to seat 2 before
+//      anyone else can, with the other proof.
+static bool is_bound(const player *p, uint32_t seat) {
+    return seat == 0 || (seat == 2 && p->evil.crafted);
+}
+
+// Two different votes, in a round that nobody gets to.
+static proof prove_myself(player *p, uint32_t block) {
+    proof made = {0};
+    for (uint8_t i = 0; i < 2; ++i) {
+        vote v = {.block = block, .round = ROUNDS_MAX - 1, .who = (uint8_t)p->seat};
+        v.id[0] = i + 1;
+        made.said[i] = agree_vote_statement(&v);
+        world_sign(p->w, &p->key, &made.said[i], made.signatures[i]);
+    }
+    return made;
+}
+
+static uint32_t write_proposal(const proposal *m, uint8_t bytes[AGREE_PACKET_BYTES]) {
+    writer w = {.start = bytes, .at = bytes, .end = bytes + AGREE_PACKET_BYTES};
+    agree_put_proposal(&w, m);
+    return (uint32_t)(w.at - w.start);
+}
+
+static void send_other_proof(player *p, proposal m) {
+    m.proof = prove_myself(p, CRAFTED_BLOCK + 5);
+    uint8_t bytes[AGREE_PACKET_BYTES];
+    const uint32_t length = write_proposal(&m, bytes);
+    world_send(p->w, p->seat, 2, bytes, length);
+}
+
 static void craft_proposal(player *p, proposal *m) {
     if (p->crafted.length != 0 || m->round != 0 ||
         agree_timekeeper(p->a, CRAFTED_BLOCK, 0) != p->seat)
         return;
-    moves *mine = &m->value.moves[p->seat];
-    for (int i = 0; i < BLOCK_TICKS; ++i)
-        if ((mine->mask >> i & 1) != 0)
-            mine->inputs[i].bytes[0] ^= PRESS_LEFT | PRESS_RIGHT;
-    memset(m->move_signatures[p->seat], 0x5a, SIGNATURE_BYTES);
+    if (p->evil.crafted) {
+        moves *mine = &m->value.moves[p->seat];
+        for (int i = 0; i < BLOCK_TICKS; ++i)
+            if ((mine->mask >> i & 1) != 0)
+                mine->inputs[i].bytes[0] ^= PRESS_LEFT | PRESS_RIGHT;
+        memset(m->move_signatures[p->seat], 0x5a, SIGNATURE_BYTES);
+    } else {
+        m->value.out = (uint8_t)p->seat;
+        m->proof = prove_myself(p, CRAFTED_BLOCK - 2);
+    }
     agree_value_id(&m->value, p->a->setup.match, m->block, p->crafted.id);
     const statement s = agree_proposal_statement(m->block, 0, 0, (uint8_t)p->seat, p->crafted.id);
     world_sign(p->w, &p->key, &s, m->signature);
-    uint8_t *bytes = p->crafted.bytes;
-    writer w = {.start = bytes, .at = bytes, .end = bytes + sizeof p->crafted.bytes};
-    agree_put_proposal(&w, m);
-    p->crafted.length = (uint32_t)(w.at - w.start);
+    p->crafted.length = write_proposal(m, p->crafted.bytes);
     p->crafted.due = p->w->now + CRAFTED_LATER;
-    for (uint32_t to = 1; to < PLAYERS; to += 2)
-        if (to != p->seat)
-            world_send(p->w, p->seat, to, bytes, p->crafted.length);
+    for (uint32_t to = 0; to < PLAYERS; ++to) {
+        if (to == p->seat || is_bound(p, to))
+            continue;
+        if (p->evil.two_proofs && to == 2)
+            send_other_proof(p, *m);
+        else
+            world_send(p->w, p->seat, to, p->crafted.bytes, p->crafted.length);
+    }
 }
 
 static void craft_votes(player *p) {
     world *w = p->w;
     if (p->crafted.length == 0 || p->crafted.voted || w->now < p->crafted.due)
         return;
-    for (uint32_t to = 0; to < PLAYERS && !p->crafted.sent; to += 2)
-        world_send(w, p->seat, to, p->crafted.bytes, p->crafted.length);
+    for (uint32_t to = 0; to < PLAYERS && !p->crafted.sent; ++to)
+        if (is_bound(p, to))
+            world_send(w, p->seat, to, p->crafted.bytes, p->crafted.length);
     p->crafted.sent = true;
-    // Both have voted for it a while ago. A real cheat sees their votes, and
+    // They have voted for it a while ago. A real cheat sees their votes, and
     // knows how long its packets take.
-    for (uint32_t seat = 0; seat < PLAYERS; seat += 2) {
+    for (uint32_t seat = 0; seat < PLAYERS; ++seat) {
         const agree *a = w->players[seat]->a;
         const voting *v = agree_voting_on(w->players[seat]->a, CRAFTED_BLOCK);
-        if (v == nullptr || !v->on || v->round != 0 || v->step != STEP_VOTE ||
-            a->clock - v->step_clock < CRAFTED_WAIT)
+        if (is_bound(p, seat) && (v == nullptr || !v->on || v->round != 0 || v->step != STEP_VOTE ||
+                                  a->clock - v->step_clock < CRAFTED_WAIT))
             return;
     }
     p->crafted.voted = true;
     for (uint32_t to = 0; to < PLAYERS; ++to) {
         if (to == p->seat)
             continue;
-        // To the odd ones a second vote, "no", so that they don't wait for it.
-        vote m = {.block = CRAFTED_BLOCK, .phase = (uint8_t)(to % 2), .who = (uint8_t)p->seat};
-        if (to % 2 == 0)
+        // To the rest a second vote, "no", so that they don't wait for it.
+        const bool yes = is_bound(p, to);
+        vote m = {.block = CRAFTED_BLOCK, .phase = yes ? 0 : 1, .who = (uint8_t)p->seat};
+        if (yes)
             memcpy(m.id, p->crafted.id, ID_BYTES);
         const statement s = agree_vote_statement(&m);
         world_sign(w, &p->key, &s, m.signature);
@@ -158,6 +206,17 @@ static void craft_votes(player *p) {
         writer out = {.start = bytes, .at = bytes, .end = bytes + sizeof bytes};
         agree_put_vote(&out, &m);
         world_send(w, p->seat, to, bytes, (uint32_t)(out.at - bytes));
+    }
+}
+
+static void pass_on_other_proof(player *p) {
+    const voting *v = agree_voting_on(p->a, CRAFTED_BLOCK);
+    for (uint32_t round = 1; v != nullptr && round < v->rounds; ++round) {
+        const known_proposal *known = &v->is[round].proposal;
+        if (!known->here || p->crafted.passed[round] || !agree_same_id(known->id, p->crafted.id))
+            continue;
+        p->crafted.passed[round] = true;
+        send_other_proof(p, known->is);
     }
 }
 
@@ -208,7 +267,7 @@ static uint32_t rewrite(player *p, uint32_t to, const uint8_t *bytes, uint32_t l
             break;
         case MESSAGE_PROPOSAL:
             fine = agree_get_proposal(&r, &m.proposal);
-            if (evil->crafted && fine && m.proposal.block == CRAFTED_BLOCK) {
+            if (is_crafting(evil) && fine && m.proposal.block == CRAFTED_BLOCK) {
                 craft_proposal(p, &m.proposal);
                 break;
             }
@@ -219,7 +278,7 @@ static uint32_t rewrite(player *p, uint32_t to, const uint8_t *bytes, uint32_t l
             break;
         case MESSAGE_VOTE:
             fine = agree_get_vote(&r, &m.vote);
-            if (evil->crafted && m.vote.block == CRAFTED_BLOCK)
+            if (is_crafting(evil) && m.vote.block == CRAFTED_BLOCK)
                 break;
             if (evil->liar && other_story)
                 change_vote(p, &m.vote);
@@ -356,8 +415,15 @@ static bool is_leaving(const player *p) {
 }
 
 void mischief_every_tick(player *p) {
-    if (p->evil.crafted)
+    if (p->evil.far) {
+        // It doesn't believe what the others now say about its clock.
+        p->a->leapt = true;
+        p->a->leap_clock = p->a->clock;
+    }
+    if (is_crafting(&p->evil))
         craft_votes(p);
+    if (p->evil.two_proofs)
+        pass_on_other_proof(p);
     if (p->evil.ahead || (p->evil.parting && is_leaving(p)))
         sign_ahead(p);
     if (p->evil.forge)
