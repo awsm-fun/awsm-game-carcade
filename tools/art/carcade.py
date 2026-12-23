@@ -20,7 +20,7 @@ import things  # noqa: E402
 from bundle import Mesh, Scene  # noqa: E402
 
 TEXTURES = pathlib.Path(__file__).parent / "../../media/original/textures"
-MATTE = ("plain", "cloth", "leaves", "bark", "sand")
+MATTE = ("plain", "cloth", "leaves", "bark", "sand", "rubber")
 
 
 def surface(scene, name, metres, normal=1.0, worn=True, wet=1.0):
@@ -87,6 +87,13 @@ def wheel(scene, shader):
         scene.mesh("glow", art["glow"], group=name, shader=shader["glow"], uniforms={"strength": ("f32", 4.0)}, shadow=False)
 
 
+def carousel(scene):
+    """The horses. The rest of the carousel stands still, and is part of the pier."""
+    art = pier.carousel_turning()
+    kit.occlude(art.surfaces.values(), reach=1.0, rays=24, floor=0.4)
+    scene.mesh("carousel", art["paint"], template=True, roughness=0.30, extensions={"clearcoat": {"factor": 1.0, "roughness_factor": 0.12}})
+
+
 def main(folder):
     start = time.time()
     scene = Scene("carcade", golden_hour.settings())
@@ -113,6 +120,7 @@ def main(folder):
     cars(scene, shader)
     things.add(scene, shader, lambda name, metres, normal=1.0: surface(scene, name, metres, normal, worn=False))
     wheel(scene, shader)
+    carousel(scene)
     scene.camera((0, 6, -60), 0, -10)
     scene.write(folder)
     print(f"took {time.time() - start:.0f} s")

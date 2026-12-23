@@ -179,9 +179,17 @@ renderer blends it between two steps, like everything else.
 ## Drawing
 
 [awsm-renderer](https://github.com/awsm-fun/awsm-renderer) draws the scene from its own
-worker, on an `OffscreenCanvas`. The scene is made in its editor and exported to
-`media/live/bundle/`. The game finds things in it by name and moves them. It can also
-show, hide, copy, scale and light them, and set the values of a shader.
+worker, on an `OffscreenCanvas`. The game finds things in the scene by name and moves
+them. It can also show, hide, copy, scale and light them, and set the values of a shader.
+
+The scene is made by scripts, in `tools/art/`. They work out the sky, the surfaces and the
+meshes, shade the corners, pack it all small and write `media/live/bundle/`. Scripts can
+be read, reviewed and run again, and nothing has to be downloaded or licensed. The pier is
+drawn around the very pieces the match collides with, so what looks solid is solid.
+
+Effects are small clouds of flat pieces in one mesh. Their shader moves each piece by its
+age and turns it to the camera, so the game only says what happened, where and how long
+ago. Tyre marks are strips, laid down where a wheel slides; the oldest go first.
 
 Anti-aliasing, automatic resolution, the Settings window and the Stats panel come from
 [awsm-renderer-kit](https://github.com/awsm-fun/awsm-renderer-kit).

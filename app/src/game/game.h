@@ -89,7 +89,7 @@ typedef struct game_state {
     uint8_t shown_shots[SIM_SHOTS], shown_pickups[SIM_PICKUPS], shown_wrecks[SIM_CARS];
     uint8_t shown_burns[SIM_CARS];
     bool shown_shields[SIM_CARS], shown_turbos[SIM_CARS], shown_crown;
-    float shield_flare[SIM_CARS]; // 1 .. 0, bright when it comes up
+    float shield_flare[SIM_CARS];             // 1 .. 0, bright when it comes up
     float wheel_angles[SIM_CARS][SIM_WHEELS]; // how far each has turned
 } game_state;
 

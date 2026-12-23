@@ -232,7 +232,7 @@ def car():
     for i in range(7):
         t = (i + 0.5) / 7
         y, z = 1.318 - 0.292 * t, -0.90 - 0.90 * t
-        art.put("trim", beam((0.545 + 0.045 * t, 0.009, 0.075), 0.004, (0.035, 0.035, 0.04)), (0, y + 0.028, z), quat(0, 4))
+        art.put("paint", beam((0.545 + 0.045 * t, 0.009, 0.062), 0.004, (1, 1, 1)), (0, y + 0.028, z), quat(0, 4))
     for x in (-0.42, 0, 0.42):
         art.put("trim", tube([(x, 1.325, -0.88), (x * 1.08, 1.02, -1.82)], 0.012, BLACK, 6))
 
@@ -244,8 +244,13 @@ def car():
     for s in (-1, 1):
         for i in range(3):
             x = s * (0.37 + i * 0.155)
-            art.put("metal", beam((0.067, 0.082, 0.012), 0.006, shade(CHROME, 0.6)), (x, 0.80, -2.292))
-            art.put("tail", beam((0.057, 0.072, 0.012), 0.008, shade(RED, 0.8 if i else 1.0)), (x, 0.80, -2.302))
+            # A chrome frame, a dark red glass in it, and behind that the bulb.
+            for dx, dy, w, h in ((0, 0.080, 0.070, 0.008), (0, -0.080, 0.070, 0.008), (0.066, 0, 0.007, 0.086), (-0.066, 0, 0.007, 0.086)):
+                art.put("metal", beam((w, h, 0.024), 0.004, CHROME), (x + dx, 0.80 + dy, -2.300))
+            art.put("tail", beam((0.060, 0.073, 0.008), 0.004, shade(RED, 0.16)), (x, 0.80, -2.292))
+            for k in range(5):
+                art.put("tail", beam((0.056, 0.0045, 0.006), 0.002, shade(RED, 0.5)), (x, 0.80 + (k - 2) * 0.028, -2.301))
+            art.put("tail", ball(0.034, shade(RED, 1.5 if i else 2.0), sides=12), (x, 0.80, -2.284))
     words = text("MARLIN", 0.095, 0.004, CHROME, 1.35)
     art.put("metal", words, (0, 0.80, -2.300), quat(180))
     art.put("metal", tube([(-0.80, 0.60, -2.22), (-0.76, 0.60, -2.30), (0, 0.60, -2.32), (0.76, 0.60, -2.30), (0.80, 0.60, -2.22)], 0.040, CHROME, 10))

@@ -50,7 +50,8 @@ def barrel():
 
 
 def beach_ball():
-    colors = ((0.92, 0.90, 0.84), (0.80, 0.10, 0.06), (0.92, 0.90, 0.84), (0.05, 0.30, 0.55), (0.92, 0.90, 0.84), (0.90, 0.55, 0.05))
+    # Faded by the sun: what one looks for on the deck are the pickups.
+    colors = ((0.66, 0.62, 0.55), (0.46, 0.20, 0.16), (0.66, 0.62, 0.55), (0.18, 0.28, 0.35), (0.66, 0.62, 0.55), (0.52, 0.38, 0.18))
     mesh, r, sides, rows = Mesh(), 0.8, 30, 16
     at = lambda i, j: (math.sin(math.pi * j / rows) * math.sin(2 * math.pi * i / sides), math.cos(math.pi * j / rows),
                        math.sin(math.pi * j / rows) * math.cos(2 * math.pi * i / sides))
@@ -58,7 +59,7 @@ def beach_ball():
         for i in range(sides):
             corners = [at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), at(i, j)]
             corners = corners[:3] if j == 0 else ([corners[0], corners[2], corners[3]] if j == rows - 1 else corners)
-            color = (0.92, 0.90, 0.84) if j in (0, rows - 1) else colors[i * 6 // sides]
+            color = (0.66, 0.62, 0.55) if j in (0, rows - 1) else colors[i * 6 // sides]
             mesh.face([tuple(c * r for c in p) for p in corners], color, corners)
     return mesh
 
@@ -88,8 +89,10 @@ def rocket(color, size=1.0):
     return art
 
 
-def flame(art, size):
+def flame(art, color):
     art.put("glow", lathe([(0.0, -0.75), (0.05, -0.55), (0.075, -0.40), (0.05, -0.33), (0.0, -0.33)], (1.0, 0.55, 0.18), 10), (0, 0, 0), quat(0, -90))
+    # A streak in the nose's colour, so that one sees it coming from across the pier.
+    art.put("glow", tube([(0, 0, -0.45), (0, 0, -1.0), (0, 0, -3.6)], [0.03, 0.10, 0.004], color, 8))
 
 
 def pinball(r=0.42):
@@ -108,6 +111,14 @@ def pickup(color, thing, size=1.0):
     for i in range(3):
         a = i * 120
         art.put("glow", beam((0.02, 0.07, 0.10), 0.005, color), (0.70 * math.sin(math.radians(a)), -0.80, 0.70 * math.cos(math.radians(a))), quat(a))
+    # The light itself stands up from the ring and fades. `glow` is solid, `beam` isn't.
+    pillar = Mesh()
+    for i in range(20):
+        a, b = 2 * math.pi * i / 20, 2 * math.pi * (i + 1) / 20
+        at = lambda c, y: (0.62 * math.sin(c), y, 0.62 * math.cos(c))
+        pillar.face([at(a, -0.88), at(b, -0.88), at(b, 4.6), at(a, 4.6)], color, [at(a, 0), at(b, 0), at(b, 0), at(a, 0)],
+                    uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
+    art.put("beam", pillar)
     return art
 
 
@@ -218,7 +229,7 @@ EFFECTS = {
     "fx_splash": [(30, 3.4, {"up": 1.0, "flat": 1.6}, dict(size=0.35, size_end=1.1, burst=2.0, rise=3.5, fall=7.0, alpha=0.75, spread=0.15, tint=color3(0.80, 0.82, 0.84)))],
     # These run by themselves, on a car.
     "fx_fire": [
-        (22, 1.35, {"flat": 0.3, "up": 1.0}, dict(size=0.62, size_end=0.42, loops=0.9, burst=0.7, rise=2.3, burn=1.05, heat=9.0, alpha=0.25)),
+        (22, 1.35, {"flat": 0.3, "up": 1.0}, dict(size=0.52, size_end=0.26, loops=0.9, burst=0.7, rise=2.6, burn=0.95, heat=4.2, alpha=0.15)),
         (20, 1.0, {"flat": 0.3, "up": 1.0}, dict(size=0.60, size_end=2.3, loops=0.36, burst=0.8, rise=6.5, alpha=0.85, drift=2.4, tint=color3(0.12, 0.11, 0.11))),
     ],
     "fx_smoke": [(7, 0.25, {"flat": 0.4, "up": 1.0}, dict(size=0.16, size_end=0.85, loops=0.8, burst=0.8, rise=1.9, alpha=0.6, drift=1.0, tint=color3(0.30, 0.29, 0.29)))],
@@ -245,12 +256,14 @@ def add(scene, shader, surface):
 
     def show(name, art, strength=4.0, dark=True):
         if dark:
-            solid = [m for k, m in art.surfaces.items() if k != "glow"]
+            solid = [m for k, m in art.surfaces.items() if k not in ("glow", "beam")]
             occlude(solid, reach=0.4, rays=20, floor=0.45)
         scene.group(name, template=True)
         for part, mesh in art.surfaces.items():
             if part == "glow":
                 scene.mesh(part, mesh, group=name, shader=shader["glow"], uniforms={"strength": ("f32", strength)}, shadow=False)
+            elif part == "beam":
+                scene.mesh(part, mesh, group=name, shader=shader["beam"], shadow=False)
             else:
                 scene.mesh(part, mesh, group=name, **flat[part])
 
@@ -259,8 +272,8 @@ def add(scene, shader, surface):
     scene.mesh("prop_ball", beach_ball(), roughness=0.32, template=True)
     show("prop_bin", bin_())
 
-    for name, art in (("shot_rocket", rocket(RED, 1.5)), ("shot_seeker", rocket(GREEN, 1.35))):
-        flame(art, 1.0)
+    for name, color, art in (("shot_rocket", RED, rocket(RED, 1.5)), ("shot_seeker", GREEN, rocket(GREEN, 1.35))):
+        flame(art, color)
         show(name, art, 9.0)
     show("shot_pinball", pinball())
     show("pickup_rocket", pickup(RED, rocket(RED, 1.25)))

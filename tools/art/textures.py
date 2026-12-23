@@ -145,17 +145,17 @@ def paint(size=1024):
     rng = np.random.default_rng(23)
     v, u = np.mgrid[0:size, 0:size].astype(np.float32) / size
     big, mid = fbm(rng, size, 4, 4, 5), fbm(rng, size, 20, 20, 5, 0.6)
-    chip = smooth(0.715, 0.727, mid * 0.75 + fbm(rng, size, 5, 5, 3) * 0.35)
-    rim = smooth(0.690, 0.720, mid * 0.75 + fbm(np.random.default_rng(23), size, 5, 5, 1) * 0.35) * (1 - chip)
+    chip = smooth(0.755, 0.770, mid * 0.75 + fbm(rng, size, 5, 5, 3) * 0.35)
+    rim = smooth(0.715, 0.755, mid * 0.75 + fbm(np.random.default_rng(23), size, 5, 5, 1) * 0.35) * (1 - chip)
     streak = smooth(0.55, 0.85, fbm(rng, size, 90, 3, 3, 0.6)) * smooth(0.40, 0.7, big)
     tone = 0.86 + 0.10 * (big - 0.5) + 0.05 * (mid - 0.5)
     base = tone[..., None] * color(1.0, 0.99, 0.97)
     base = mix(base, base * color(0.74, 0.60, 0.48), np.clip(streak * 0.75 + rim * 0.4, 0, 1))
-    rust = (0.55 + 0.7 * (fbm(rng, size, 60, 60, 3) - 0.3))[..., None] * color(0.46, 0.26, 0.16)
+    rust = (0.55 + 0.7 * (fbm(rng, size, 60, 60, 3) - 0.3))[..., None] * color(0.62, 0.37, 0.24)
     base = mix(base, rust, chip)
     height = (1 - chip) * 0.9 + mid * 0.25
     rough = 0.36 + 0.18 * (mid - 0.5) + streak * 0.2 + chip * 0.45
-    return base, height * 2.0, 1 - chip * 0.15, rough, chip * 0.35
+    return base, height * 2.0, 1 - chip * 0.1, rough, np.zeros_like(u)
 
 
 def weather(size=512):

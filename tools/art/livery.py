@@ -162,7 +162,7 @@ def livery(seat, seed=70):
             behind = sum(np.exp(-((z - c) ** 2) * 9) * smooth(0.95, 0.35, h) for c in (0.85, -2.0))
             dirt = np.clip(low * 0.75 + behind * 0.6 * g * 1.6 + smooth(0.55, 0.8, st) * 0.12, 0, 0.9)
         else:
-            dirt = np.clip(smooth(0.50, 0.72, g) * 0.30 + smooth(0.6, 0.85, s) * 0.10, 0, 0.6)
+            dirt = np.clip(smooth(0.56, 0.76, g) * 0.20 + smooth(0.65, 0.85, s) * 0.05, 0, 0.5)
         dust = np.array((0.36, 0.28, 0.21), np.float32) * (0.75 + 0.5 * s)[..., None]
         paint = mix(paint, dust, dirt * (0.55 + 0.45 * s))
         primer = np.broadcast_to(np.array((0.42, 0.38, 0.35), np.float32), paint.shape)
@@ -171,7 +171,7 @@ def livery(seat, seed=70):
         paint = mix(paint, paint * 0.12, gap)
         color[rows] = paint
         surface[rows, :, 0] = 1 - gap * 0.7
-        surface[rows, :, 1] = np.clip(0.30 + 0.5 * dirt + 0.18 * sc + 0.10 * (g - 0.5) + gap * 0.3, 0.05, 1)
+        surface[rows, :, 1] = np.clip(0.24 + 0.5 * dirt + 0.18 * sc + 0.10 * (g - 0.5) + gap * 0.3, 0.05, 1)
         surface[rows, :, 2] = np.clip(0.35 * (1 - dirt) * (1 - sc), 0, 1)
     return np.clip(color, 0, 1), surface
 

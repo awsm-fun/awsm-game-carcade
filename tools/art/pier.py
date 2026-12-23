@@ -287,13 +287,28 @@ def gondola():
 def carousel(art, core):
     x, z = core.position[0], core.position[2]
     art.put("paint", lathe([(2.2, 0.3), (2.2, 5.0)], sides=16, colors=lambda b, k: (CREAM, CORAL)[k % 2]), (x, 0, z))
+    # Mirrors in golden frames, with a row of bulbs over them.
     for i in range(8):
         a = 2 * math.pi * i / 8 + math.pi / 16
-        art.put("glow", beam((0.5, 0.9, 0.02), 0.01, WARM), (x + 2.2 * math.sin(a), 2.5, z + 2.2 * math.cos(a)), quat(math.degrees(a)))
+        at = lambda r, y: (x + r * math.sin(a), y, z + r * math.cos(a))
+        art.put("paint", beam((0.66, 1.35, 0.03), 0.03, MUSTARD), at(2.17, 2.35), quat(math.degrees(a)))
+        art.put("gloss", beam((0.54, 1.22, 0.02), 0.01, (0.10, 0.17, 0.20)), at(2.20, 2.35), quat(math.degrees(a)))
+        art.put("paint", ball(0.16, CORAL, sides=10), at(2.22, 3.80))
+        for k in range(-2, 3):
+            b = a + k * 0.07
+            art.put("glow", ball(0.05, HOT, sides=6), (x + 2.24 * math.sin(b), 4.15, z + 2.24 * math.cos(b)))
     stripes = lambda b, k: (WHITE, CORAL)[k // 1 % 2]
     canopy = lathe([(8.1, 4.55), (8.25, 4.6), (8.3, 5.3), (5.2, 6.3), (2.4, 7.4), (0.6, 8.9), (0.0, 9.0)], sides=32, colors=stripes)
     art.put("cloth", canopy, (x, 0, z))
     art.put("cloth", lathe([(0.0, 5.6), (8.2, 4.62)][::-1], shade(CREAM, 0.7), 32, sharp=0), (x, 0, z))
+    # The canopy's edge hangs down in scallops.
+    edge = Mesh()
+    for i in range(32):
+        a = [2 * math.pi * (i + k / 4) / 32 for k in range(5)]
+        drop = (4.55, 4.28, 4.18, 4.28, 4.55)
+        low = [(8.27 * math.sin(b), y, 8.27 * math.cos(b)) for b, y in zip(a, drop)]
+        edge.face(low + [(8.27 * math.sin(a[4]), 4.62, 8.27 * math.cos(a[4])), (8.27 * math.sin(a[0]), 4.62, 8.27 * math.cos(a[0]))], (CORAL, MUSTARD)[i % 2])
+    art.put("cloth", two_sided(edge), (x, 0, z))
     art.put("paint", ball(0.35, MUSTARD, sides=12), (x, 9.2, z))
     art.put("paint", tube([(x, 9.4, z), (x, 11.0, z)], 0.04, WHITE, 6))
     flag = Mesh()
@@ -302,6 +317,38 @@ def carousel(art, core):
     for i in range(48):
         a = 2 * math.pi * i / 48
         art.put("glow", ball(0.09, HOT if i % 2 else PINK_GLOW, sides=6), (x + 8.33 * math.sin(a), 4.95, z + 8.33 * math.cos(a)))
+
+
+def horse(art, color, saddle, position, rotation):
+    """In full jump, on its pole, looking along +Z. Its hooves are above every car."""
+    mesh = Mesh()
+    mesh.add(tube([(0, 0.02, -0.62), (0, 0.06, -0.45), (0, 0, -0.10), (0, 0.02, 0.28), (0, 0.10, 0.52), (0, 0.14, 0.62)], [0.10, 0.23, 0.22, 0.24, 0.20, 0.10], color, 12))
+    mesh.add(tube([(0, 0.08, 0.45), (0, 0.38, 0.66), (0, 0.68, 0.78), (0, 0.76, 0.80)], [0.19, 0.14, 0.10, 0.06], color, 10))
+    mesh.add(tube([(0, 0.76, 0.72), (0, 0.70, 0.90), (0, 0.56, 1.10), (0, 0.52, 1.14)], [0.07, 0.10, 0.065, 0.04], color, 10))
+    for s in (-1, 1):
+        mesh.add(tube([(s * 0.05, 0.78, 0.76), (s * 0.06, 0.90, 0.76)], [0.03, 0.005], color, 5))
+        mesh.add(tube([(s * 0.12, -0.06, 0.46), (s * 0.13, -0.22, 0.78), (s * 0.13, -0.50, 0.66)], [0.09, 0.055, 0.035], color, 7))
+        mesh.add(tube([(s * 0.12, -0.04, -0.48), (s * 0.13, -0.32, -0.62), (s * 0.13, -0.50, -0.94)], [0.11, 0.055, 0.035], color, 7))
+        mesh.add(tube([(s * 0.13, -0.50, 0.66), (s * 0.13, -0.58, 0.64)], 0.045, MUSTARD, 7))
+        mesh.add(tube([(s * 0.13, -0.50, -0.94), (s * 0.13, -0.56, -1.00)], 0.045, MUSTARD, 7))
+    mane = shade(saddle, 0.8)
+    mesh.add(tube([(0, 0.84, 0.70), (0, 0.66, 0.60), (0, 0.42, 0.44), (0, 0.24, 0.32)], [0.03, 0.07, 0.08, 0.03], mane, 7))
+    mesh.add(tube([(0, 0.08, -0.60), (0, 0.16, -0.82), (0, -0.06, -1.05), (0, -0.28, -1.02)], [0.05, 0.08, 0.07, 0.01], mane, 7))
+    mesh.add(tube([(0, 0.13, -0.24), (0, 0.10, 0.02), (0, 0.14, 0.24)], [0.17, 0.18, 0.15], saddle, 10))
+    mesh.add(tube([(0, 0.12, 0.52), (0, 0.02, 0.50)], [0.235, 0.235], MUSTARD, 12))
+    art.put("paint", mesh, position, rotation)
+    art.put("paint", tube([(0, -0.35, 0), (0, 5.2 - position[1], 0)], 0.035, MUSTARD, 8), position, rotation)
+
+
+def carousel_turning():
+    """What goes round under the canopy, around (0, 0, 0) at the deck's height."""
+    art = Art(21)
+    colors = ((WHITE, CORAL), (CREAM, TEAL), ((0.16, 0.11, 0.09), MUSTARD), (WHITE, NAVY), (PINK, CREAM))
+    for i in range(10):
+        a = 2 * math.pi * i / 10
+        r = 6.4 if i % 2 else 4.5
+        horse(art, *colors[i % 5], (r * math.sin(a), 3.15 + 0.32 * math.sin(i * 2.4), r * math.cos(a)), quat(math.degrees(a) + 90))
+    return art
 
 
 def carousel_floor(art, piece):
@@ -525,7 +572,11 @@ def city(art):
         far = r.choice((0, 0, 1, 2))
         z = -96 - far * 45 + r.uniform(-6, 6)
         w, h, d = r.uniform(6, 10), r.uniform(9, 17) + far * 9, r.uniform(6, 9)
-        color = shade(r.choice((CREAM, PINK, WHITE, SKY, (0.72, 0.52, 0.40))), r.uniform(0.30, 0.48))
+        # Paler and more alike the farther away: the air between is part of the colour.
+        air = (0.40, 0.52, 0.64)[far]
+        hazy = lambda c: tuple(k * (1 - air) + h * air for k, h in zip(c, (0.46, 0.37, 0.36)))
+        color = hazy(shade(r.choice((CREAM, PINK, WHITE, SKY, (0.72, 0.52, 0.40))), r.uniform(0.34, 0.52)))
+        dark = shade(color, r.uniform(0.62, 0.72))
         art.put("plain", beam((w, h, d), 0.1, color), (x, h, z))
         art.put("plain", beam((w * 0.4, 1.5, d * 0.4), 0.1, shade(color, 0.8)), (x + r.uniform(-2, 2), 2 * h + 1.5, z))
         cols, rows = int(w / 1.3), int(h / 1.8)
@@ -534,8 +585,8 @@ def city(art):
                 y = 3 + b * 3.6
                 if y > 2 * h - 2 or r.random() < 0.12:
                     continue
-                lit = r.random() < 0.28
-                art.put("glow" if lit else "plain", quad(0.75, 0.95, shade(WARM, r.uniform(0.2, 0.5)) if lit else (0.09, 0.11, 0.15)),
+                lit = r.random() < 0.22
+                art.put("glow" if lit else "plain", quad(0.75, 0.95, shade(WARM, r.uniform(0.12, 0.3)) if lit else dark),
                         (x - w + 1.3 + a * (2 * w - 2.6) / max(1, cols - 1), y, z + d + 0.05))
 
 
@@ -570,6 +621,12 @@ def barge(art, piece):
     x, y, z = piece.half
     top(art, piece, "paint", shade(TEAL, 0.85), 2.0)
     art.put("paint", beam((x, y + 1.6, z), 0.08, shade(CORAL, 0.55), faces="xXzZy", step=3), (0, -1.62, 0), frame=piece)
+    # Tyres along its side, weed and rust where the water reaches.
+    for s in (-1, 1):
+        for i in range(7):
+            for end, turn in (((-x + 2 * x * (i + 0.5) / 7, s * (z + 0.12)), 0), ((s * (x + 0.12), -z + 2 * z * (i + 0.5) / 7), 90)):
+                ring = [(0.42 * math.cos(k * math.pi / 6), 0.42 * math.sin(k * math.pi / 6), 0) for k in range(13)]
+                art.put("rubber", tube(ring, 0.15, (0.05, 0.05, 0.05), 6), (end[0], -0.75, end[1]), quat(turn), frame=piece)
     # Yellow and black along the edge you land on.
     n = 24
     for i in range(n):

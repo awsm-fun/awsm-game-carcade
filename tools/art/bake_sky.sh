@@ -2,7 +2,8 @@
 # From tools/art/sky.py to what the renderer loads, in media/original/sky/:
 # the sky you see (a small one first, a sharp one that follows), its reflections
 # and its light. Needs Blender, filament's cmgen, and the renderer's
-# awsm-renderer-env-bake (`cargo install awsm-renderer-env-bake-cli`).
+# awsm-renderer-env-bake, which is not on crates.io:
+#   cargo install --git https://github.com/awsm-fun/awsm-renderer awsm-renderer-env-bake-cli
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 out="$here/../../media/original/sky"

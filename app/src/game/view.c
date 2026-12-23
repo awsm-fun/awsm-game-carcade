@@ -218,8 +218,8 @@ static void step_effects(runtime_state *runtime, game_state *game) {
         if (effect->left == 0) {
             runtime_release_slot(runtime, slot);
         } else if (effect->puffs) {
-            runtime_set_pose(runtime, slot, effect->position,
-                             to_camera(runtime, effect->position), false);
+            runtime_set_pose(runtime, slot, effect->position, to_camera(runtime, effect->position),
+                             false);
             // Every second step is enough for what lasts.
             if (effect->life < 30 || (effect->left & 1) == 0) {
                 runtime_set_slot_uniform(runtime, slot, "age",
