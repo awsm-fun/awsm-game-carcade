@@ -119,9 +119,17 @@ endif()
 # has no shared memory or threads, and those options reach every target that is
 # defined after them.
 if(EMSCRIPTEN)
-    add_executable(lobby src/lobby/lobby.c src/lobby/web_lobby.c)
+    set(LOBBY_MONOCYPHER vendored/monocypher/monocypher.c vendored/monocypher/monocypher-ed25519.c)
+    add_executable(lobby
+        src/lobby/lobby.c
+        src/lobby/lobby_wire.c
+        src/lobby/web_lobby.c
+        ${LOBBY_MONOCYPHER} # not the library below, which is built for threads
+    )
+    set_source_files_properties(${LOBBY_MONOCYPHER} PROPERTIES COMPILE_OPTIONS -w)
     set_target_properties(lobby PROPERTIES SUFFIX ".wasm")
     target_include_directories(lobby PRIVATE src)
+    target_include_directories(lobby SYSTEM PRIVATE vendored/monocypher)
     target_link_libraries(lobby PRIVATE project_options)
     # Just the .wasm, with no JS around it: the Worker loads it itself.
     target_link_options(lobby PRIVATE -sSTANDALONE_WASM --no-entry)
@@ -193,6 +201,7 @@ file(GLOB GAME_SOURCES CONFIGURE_DEPENDS src/game/*.c)
 add_library(core
     ${GAME_SOURCES}
     src/lobby/lobby.c # for the tests; the Worker's copy is lobby.wasm, above
+    src/lobby/lobby_wire.c
     src/runtime/bridge.c
     src/runtime/camera.c
     src/runtime/fixed_step.c
