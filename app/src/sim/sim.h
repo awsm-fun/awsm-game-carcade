@@ -124,7 +124,11 @@ typedef struct sim_car {
     bool drifting;
     bool held_up;       // pushing against a wall, and steering away from it
     uint8_t held_ticks; // how long it has pushed and not moved
-    float grip_back;    // 1 = the rear holds, towards 0 = it slides freely
+    // Asked to move and getting nowhere: since it was last at another place, for
+    // how many ticks it was driven forwards, backwards, and with wheels in the air.
+    b3Vec3 anchor;
+    uint16_t tried_forward, tried_back, tried_hung;
+    float grip_back; // 1 = the rear holds, towards 0 = it slides freely
 
     uint16_t buttons;  // last tick's, to see a press
     uint16_t hop_wait; // ticks until it can hop again

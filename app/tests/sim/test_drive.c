@@ -279,6 +279,98 @@ static void test_stuck(const car_spec *spec, int kind) {
     CHECK(ticks < 150);
 }
 
+// What someone tries who is stuck: back, forward, both ways round, hops, turbo.
+static sim_input try_everything(int tick) {
+    static const sim_input TRY[] = {
+        {.drive = -127},
+        {.drive = 127},
+        {.drive = -127, .steer = -127},
+        {.drive = -127, .steer = 127},
+        {.drive = 127, .steer = -127},
+        {.drive = 127, .steer = 127},
+        {.drive = 127, .buttons = SIM_BUTTON_TURBO},
+    };
+    sim_input input = TRY[(tick / 180) % 7];
+    input.buttons |= tick % 130 < 5 ? SIM_BUTTON_HOP : 0;
+    return input;
+}
+
+// Drives into a place that holds a car, then tries to get out of it.
+static void gets_out(float x, float y, float z, float yaw, uint16_t buttons, int ticks) {
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 1});
+    for (int i = 0; i < SIM_CARS; ++i) {
+        in[i] = (sim_input){0};
+    }
+    run(30);
+    sim_match *m = (sim_match *)(uintptr_t)sim_get();
+    car_place(&m->cars[0], (b3Vec3){x, y, z}, arena_yaw(yaw * B3_PI / 180.0f));
+    m->cars[0].turbo = 1.0f;
+    in[0] = (sim_input){.drive = 127, .buttons = buttons};
+    run(ticks);
+    in[0] = (sim_input){0};
+    run(120);
+    b3Vec3 rest = me()->position;
+    int tried = 0;
+    while (b3Distance(rest, me()->position) < 3.0f && tried < 1200) {
+        in[0] = try_everything(tried);
+        run(1);
+        tried += 1;
+    }
+    printf("from (%.0f, %.0f): out after %.1f s\n", (double)x, (double)z, tried / 60.0);
+    CHECK(tried < 600);
+}
+
+// Four cars driven at random for ten minutes. Whoever has got nowhere for ten
+// seconds tries everything, and always gets away.
+static void test_nobody_is_stuck_for_good(void) {
+    enum { MINUTES = 10, WAIT = 600, TRYING = 1200 };
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 7});
+    const sim_match *m = sim_get();
+    b3Vec3 from[SIM_CARS];
+    int still[SIM_CARS] = {0};
+    int worst = 0;
+    for (int c = 0; c < SIM_CARS; ++c) {
+        from[c] = m->cars[c].position;
+    }
+    uint32_t dice = 99;
+    for (int t = 0; t < MINUTES * 60 * SIM_HZ; ++t) {
+        for (int c = 0; c < SIM_CARS; ++c) {
+            if (still[c] > WAIT) {
+                in[c] = try_everything(still[c] - WAIT);
+            } else if ((t + 9 * c) % 37 == 0) {
+                dice ^= dice << 13;
+                dice ^= dice >> 17;
+                dice ^= dice << 5;
+                in[c].steer = (int8_t)((int)(dice % 255) - 127);
+                in[c].drive = (dice >> 8 & 7) != 0 ? 127 : -127;
+                in[c].buttons = (uint16_t)((dice >> 12 & 7) == 0 ? SIM_BUTTON_TURBO : 0);
+            }
+        }
+        run(1);
+        for (int c = 0; c < SIM_CARS; ++c) {
+            still[c] += 1;
+            if (b3Distance(m->cars[c].position, from[c]) > 3.0f) {
+                from[c] = m->cars[c].position;
+                still[c] = 0;
+            }
+            worst = still[c] > worst ? still[c] : worst;
+        }
+    }
+    printf("ten minutes at random: never more than %.1f s in one place\n", worst / 60.0);
+    CHECK(worst < WAIT + TRYING);
+}
+
+// Pushing against something without giving up is not being stuck.
+static void test_pushing_is_not_stuck(void) {
+    begin(CAR_MARLIN);
+    put(-200.0f, -12.0f, 0.0f);
+    in[0].drive = 127;
+    run(180);
+    b3Vec3 at = me()->position;
+    run(900);
+    CHECK(b3Distance(at, me()->position) < 2.0f);
+}
+
 // Nobody starts a match, or comes back into one, facing a wall.
 static void test_every_start_has_open_road(void) {
     sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 1});
@@ -304,6 +396,10 @@ static void test_every_start_has_open_road(void) {
 }
 
 int main(void) {
+    gets_out(-61.0f, 3.1f, -57.0f, 195.0f, 0, 60);                // off the end of the west bank
+    gets_out(4.0f, 0.05f, -46.0f, 180.0f, SIM_BUTTON_TURBO, 120); // under the roof ramp
+    test_nobody_is_stuck_for_good();
+    test_pushing_is_not_stuck();
     for (int kind = 0; kind < CAR_KINDS; ++kind) {
         const car_spec *spec = car_get_spec(kind);
         test_straight(spec, kind);

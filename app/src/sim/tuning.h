@@ -18,6 +18,11 @@ static constexpr int HELD_AFTER = 15;         // ticks pushing against a wall
 static constexpr float SCRAPE_GRIP = 0.3f;    // of the tyres while it scrapes round
 static constexpr float SCRAPE = 13.0f;        // m/s it steers as if going, when held up
 
+// ── Nowhere to go ──
+static constexpr float STRANDED_ROOM = 2.0f; // m: moving less than this is getting nowhere
+static constexpr int STRANDED_AFTER = 90;    // ticks forwards, and as many backwards
+static constexpr int HUNG_AFTER = 120;       // ticks either way, with wheels in the air
+
 // ── Slides ──
 static constexpr float SLIDE_FROM_SPEED = 7.0f; // m/s
 static constexpr float SLIDE_LEAVE = 0.14f;     // rad between nose and travel: straight again

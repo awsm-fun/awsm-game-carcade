@@ -131,7 +131,8 @@ A car is one solid body on four wheels. Each wheel is a ray downwards, and where
 meets the ground a Box3D tyre joint holds the car up and keeps it from slipping
 sideways. On top of that comes help, because a real car is hard to drive with four keys:
 the nose follows the steering, a slide opens to an angle and stays there, a car in the
-air can be turned, and one on its roof gets up again.
+air can be turned, and one on its roof gets up again. One that can't get
+away from where it is comes back somewhere else, like one that fell in the sea.
 
 What a car can do is a list of numbers in `cars.c`. The `drive` test measures the result
 (how fast, how tight, how high) and fails when a change makes it bad.

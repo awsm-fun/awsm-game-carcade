@@ -9,8 +9,8 @@ static const arena_piece BOARDWALK_PIECES[] = {
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-63.0f, 3.0f, -57.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 3.0f, 15.0f}},
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {63.0f, 3.0f, -57.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 3.0f, 15.0f}},
     // bank
-    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {-58.5f, 1.6f, -57.0f}, {0.0f, -0.707107f, 0.0f, 0.707107f}, {13.0f, 1.6f, 3.5f}},
-    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {58.5f, 1.6f, -64.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {7.0f, 1.6f, 3.5f}},
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {-58.5f, 1.6f, -58.0f}, {0.0f, -0.707107f, 0.0f, 0.707107f}, {14.0f, 1.6f, 3.5f}},
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {58.5f, 1.6f, -64.5f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {7.5f, 1.6f, 3.5f}},
     // hall_roof
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-20.0f, 4.7f, -58.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {14.0f, 0.3f, 8.0f}},
     // hall_wall

@@ -9,6 +9,7 @@ import math
 import pathlib
 import shutil
 import struct
+import sys
 import uuid
 
 from layout import quat, rotate
@@ -208,6 +209,10 @@ def value(v):
     return repr(float(v)) if isinstance(v, float) else str(v)
 
 
+# How a scene made here starts, so that it can be told from one that wasn't.
+MADE_BY = "# Made by tools/art, which may replace it.\n"
+
+
 class Scene:
     def __init__(self, name):
         self.name, self.assets, self.nodes, self.meshes = name, [], [], {}
@@ -246,7 +251,11 @@ class Scene:
 
     def write(self, folder):
         folder = pathlib.Path(folder)
-        assets = folder / "assets"
+        assets, scene = folder / "assets", folder / "scene.toml"
+        # Replaces only what it wrote before: git can't bring back a real scene.
+        ours = scene.is_file() and scene.read_text().startswith(MADE_BY)
+        if not ours and folder.exists() and any(folder.iterdir()):
+            sys.exit(f"{folder} holds a scene that this script didn't make. Move it away first.")
         if assets.exists():
             shutil.rmtree(assets)
         assets.mkdir(parents=True)
@@ -254,6 +263,6 @@ class Scene:
             write_glb(assets / f"{asset}.glb", mesh)
         text = (f"name = {value(self.name)}\nactive_camera = \"{make_id('node camera')}\"\n\n"
                 "[environment]\nskybox = \"built_in_default\"\nspecular = \"built_in_default\"\nirradiance = \"built_in_default\"\n\n")
-        (folder / "scene.toml").write_text(text + "\n".join(self.assets) + "\n" + "\n".join(self.nodes))
+        scene.write_text(MADE_BY + text + "\n".join(self.assets) + "\n" + "\n".join(self.nodes))
         size = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
         print(f"{self.name}: {len(self.meshes)} meshes, {size / 1e6:.2f} MB")

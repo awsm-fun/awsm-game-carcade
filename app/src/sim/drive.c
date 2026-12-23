@@ -111,6 +111,11 @@ void car_read(sim_car *car) {
     car->speed = b3Dot(car->velocity, b3RotateVector(car->rotation, b3Vec3_axisZ));
 }
 
+static void leave_anchor(sim_car *car) {
+    car->anchor = car->position;
+    car->tried_forward = car->tried_back = car->tried_hung = 0;
+}
+
 void car_place(sim_car *car, b3Vec3 position, b3Quat rotation) {
     b3Body_SetTransform(car->body, b3ToPos(position), rotation);
     b3Body_SetLinearVelocity(car->body, b3Vec3_zero);
@@ -121,6 +126,27 @@ void car_place(sim_car *car, b3Vec3 position, b3Quat rotation) {
     car->righting = 0;
     car->air_ticks = 0;
     car_read(car);
+    leave_anchor(car);
+}
+
+bool car_is_stranded(sim_car *car) {
+    if (b3DistanceSquared(car->position, car->anchor) > STRANDED_ROOM * STRANDED_ROOM) {
+        leave_anchor(car);
+        return false;
+    }
+    if (b3AbsFloat(car->drive) > 0.5f) {
+        uint16_t *way = car->drive > 0.0f ? &car->tried_forward : &car->tried_back;
+        *way += *way < STRANDED_AFTER ? 1 : 0;
+        // Counts down again on its wheels, so that hopping on the spot isn't it.
+        if (car->grounded < 3) {
+            car->tried_hung += 1;
+        } else {
+            car->tried_hung -= car->tried_hung > 0 ? 1 : 0;
+        }
+    }
+    // Only pushing one way is not enough: that may be a wall, or a rival.
+    return car->tried_hung >= HUNG_AFTER ||
+           (car->tried_forward >= STRANDED_AFTER && car->tried_back >= STRANDED_AFTER);
 }
 
 // ── Wheels ─────────────────────────────────────────────────────────────────

@@ -47,6 +47,7 @@ flowchart LR
 - `tools/art/`: scripts that make the arena, for the match and for the drawing alike.
   `python3 tools/art/boardwalk.py` writes the shapes the match uses, and
   `python3 tools/art/greybox.py media/live/bundle` a plain scene to drive around in.
+  It replaces only a scene it made itself.
 - `dom/game.js`: which keys reach the game, and the HUD's words.
 - `media/live/bundle/`: the scene the renderer loads (`scene.toml` and `assets/`). What it is made from is in `media/original/`.
   Media is too big for git, so all of `media/` is ignored. Without a scene the

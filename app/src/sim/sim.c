@@ -119,7 +119,8 @@ static void read_hits(sim_events *events) {
     }
 }
 
-// A car that fell off comes back at the starting place furthest from the others.
+// A car that fell off, or can't get away from where it is, comes back at the starting place
+// furthest from the others.
 static void bring_back(int index, sim_events *events) {
     const arena_spec *arena = arena_get_spec(match->arena);
     int best = 0;
@@ -158,7 +159,8 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
     float fall = arena_get_spec(match->arena)->fall;
     for (int i = 0; i < SIM_CARS; ++i) {
         car_read(&match->cars[i]);
-        if (match->cars[i].position.y < fall) {
+        bool stranded = car_is_stranded(&match->cars[i]);
+        if (stranded || match->cars[i].position.y < fall) {
             bring_back(i, events);
         }
     }
@@ -223,7 +225,8 @@ uint64_t sim_hash(void) {
         mix_body(&hash, car->body);
         float rules[] = {car->steer, car->drive, car->turbo, car->grip_back};
         mix(&hash, rules, sizeof rules);
-        uint16_t counts[] = {car->hop_wait, car->air_ticks, car->down_ticks, car->righting};
+        uint16_t counts[] = {car->hop_wait,      car->air_ticks,  car->down_ticks, car->righting,
+                             car->tried_forward, car->tried_back, car->tried_hung};
         mix(&hash, counts, sizeof counts);
     }
     for (int i = 0; i < match->prop_count; ++i) {

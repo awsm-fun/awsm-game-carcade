@@ -24,9 +24,10 @@ def build():
     a.box(-SHORE_X - 1, SHORE_X + 1, 0, 9, SHORE_Z0 - 8, SHORE_Z0, CONCRETE, "shops")
     a.box(-SHORE_X - 2, -SHORE_X, 0, 6, SHORE_Z0, SHORE_Z1, CONCRETE, "end_wall")
     a.box(SHORE_X, SHORE_X + 2, 0, 6, SHORE_Z0, SHORE_Z1, CONCRETE, "end_wall")
-    # Banked corners, to swing around at full speed.
-    a.ramp(-SHORE_X + 3.5, 0, -57, -90, 26, 7, 3.2, CONCRETE, "bank")
-    a.ramp(SHORE_X - 3.5, 0, -64, 90, 14, 7, 3.2, CONCRETE, "bank")
+    # Banked corners, to swing around at full speed. Up against the shops: a car
+    # would get caught in a gap.
+    a.ramp(-SHORE_X + 3.5, 0, -58, -90, 28, 7, 3.2, CONCRETE, "bank")
+    a.ramp(SHORE_X - 3.5, 0, -64.5, 90, 15, 7, 3.2, CONCRETE, "bank")
 
     # ── The arcade hall: drive through it, or over its roof ──
     x0, x1, z0, z1, top = -34, -6, -66, -50, 5.0
