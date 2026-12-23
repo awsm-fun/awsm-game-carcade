@@ -107,6 +107,7 @@ def main(folder):
     scene.mesh("pier_matte", matte, roughness=0.92)
     scene.mesh("pier_gloss", solid["gloss"].add(solid.get("glass", Mesh())), roughness=0.16)
     scene.mesh("pier_glow", art["glow"], shader=shader["glow"], uniforms={"strength": ("f32", 4.0)}, shadow=False)
+    scene.mesh("pier_rubber", pier.old_rubber(), shader=shader["skid"], uniforms={"age": ("f32", 0.35)}, shadow=False)
     scene.mesh("sea", kit.grid((-1400, pier.SEA, 1400), (2800, 0, 0), (0, 0, -2800), 2, 2), shader=shader["sea"], shadow=False)
 
     cars(scene, shader)

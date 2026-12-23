@@ -5,6 +5,7 @@ above the cars, behind walls, or below the decks.
 """
 
 import math
+import random
 
 import boardwalk
 from boardwalk import COASTER_X, COASTER_Y, DECK, PIER_X, PIER_Z1, SHORE_X, SHORE_Z0, SHORE_Z1, WHEEL, WHEEL_RADIUS
@@ -593,6 +594,100 @@ def metal_slab(art, piece):
     art.put("paint", beam(piece.half, 0.03, shade(STEEL, 0.7), step=3, faces="xXyzZ"), frame=piece)
 
 
+# ── What the ground remembers ──────────────────────────────────────────────
+
+
+def ribbon(points, wide, y):
+    """A flat strip along a line on the ground: `u` across it, `v` along it in metres."""
+    mesh, far = Mesh(), 0.0
+    for i, (x, z) in enumerate(points):
+        (ax, az), (bx, bz) = points[max(i - 1, 0)], points[min(i + 1, len(points) - 1)]
+        long = math.hypot(bx - ax, bz - az)
+        sx, sz = (bz - az) / long * wide / 2, -(bx - ax) / long * wide / 2
+        far += math.hypot(x - points[i - 1][0], z - points[i - 1][1]) if i else 0.0
+        for u, s in ((0, 1), (1, -1)):
+            mesh.positions.append((x + s * sx, y, z + s * sz))
+            mesh.normals.append((0, 1, 0))
+            mesh.uvs.append((u, far))
+            mesh.colors.append((1, 1, 1))
+    for i in range(len(points) - 1):
+        a = 2 * i
+        mesh.indices += [a, a + 1, a + 3, a, a + 3, a + 2]
+    return mesh
+
+
+def bend(x, z, radius, start, end):
+    n = max(3, round(abs(math.radians(end - start)) * radius / 0.9))
+    at = lambda i: math.radians(start + (end - start) * i / n)
+    return [(x + radius * math.sin(at(i)), z + radius * math.cos(at(i))) for i in range(n + 1)]
+
+
+def old_rubber():
+    """Where everybody brakes, slides and turns on the spot: two tyres side by side."""
+    r = random.Random(12)
+    mesh = Mesh()
+    slides = [  # the middle of a slide, its radius, from where to where
+        (0, 4, 15, 20, 130), (0, 4, 17, 200, 290), (0, 4, 13, 300, 390), (-22, 24, 11, 100, 215), (-22, 24, 13, -40, 60),
+        (24, -12, 13, 150, 260), (24, -12, 16, 40, 120), (8, 38, 14, 60, 170), (-8, 40, 17, 180, 260), (-6, -20, 9, 0, 280),
+        (30, 22, 6, 30, 380), (-30, -22, 7, 80, 300), (10, -30, 12, 190, 300), (-26, 44, 8, 200, 420), (18, 44, 5, 0, 330),
+        (0, -57, 12, 70, 160), (24, -58, 10, 200, 330), (42, -56, 8, 20, 250), (-48, -56, 7, 60, 300),
+    ]
+    for x, z, radius, start, end in slides:
+        turn = r.uniform(-8, 8)
+        for side in (-0.82, 0.82):
+            mesh.add(ribbon(bend(x, z, radius + side, start + turn, end + turn - 14 * (side > 0)), 0.24, 0.016))
+    for x, z, long in ((0, 34, 13), (1.2, 30, 16), (-4, 0, 11), (4, 8, 12), (33, 12, 9), (-30, -36, 9), (-14, -8, 7), (14, 22, 8)):
+        lean = r.uniform(-0.08, 0.08)  # straight on, before a ramp or a leg of the wheel
+        for side in (-0.82, 0.82):
+            mesh.add(ribbon([(x + side + lean * t, z + t) for t in [long * i / 8 for i in range(9)]], 0.24, 0.016))
+    return mesh
+
+
+def markings(art):
+    """Paint that has seen many summers."""
+    pale, warm, cool = shade(CREAM, 0.62), shade(CORAL, 0.62), shade(TEAL, 0.75)
+
+    def patch(corners, color):
+        mesh = Mesh()
+        mesh.face([(x, 0.012, z) for x, z in corners], color)
+        art.put("paint", mesh)
+
+    # A ring road around the wheel, in dashes.
+    for i in range(28):
+        a, b = 360 * i / 28, 360 * i / 28 + 7.5
+        line = bend(0, 4, 19, a, b)
+        art.put("paint", ribbon(line, 0.45, 0.012 if i % 2 else 0.013), (0, 0, 0))
+    # Arrows down the middle, to the big jump.
+    for z in (28, 33, 38, 43):
+        for s in (1, -1):
+            corners = [(0, z + 1.7), (s * 2.4, z), (s * 2.4, z + 0.8), (0, z + 2.5)]
+            patch(corners if s < 0 else corners[::-1], warm)
+    # Boxes where cars line up.
+    for x, z, yaw in ((-14, -12, 5), (14, 18, -175), (30, 34, -145)):
+        c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        at = lambda u, v: (x + c * u + s * v, z - s * u + c * v)
+        for u0, u1, v0, v1 in ((-1.7, 1.7, 2.8, 3.05), (-1.7, -1.45, -1.6, 2.8), (1.45, 1.7, -1.6, 2.8)):
+            patch([at(u0, v1), at(u1, v1), at(u1, v0), at(u0, v0)], pale)
+    # A sun on the boards at the way in from the shore.
+    art.put("paint", lathe([(2.6, 0.012), (0.0, 0.012)], shade(MUSTARD, 0.7), 28), (-1, 0, -37))
+    for i in range(16):
+        a = 2 * math.pi * i / 16
+        d, w = (math.sin(a), math.cos(a)), 0.32
+        near, far = 3.1, 4.9 if i % 2 else 5.8
+        tip = (-1 + d[0] * far, -37 + d[1] * far)
+        left = (-1 + d[0] * near + d[1] * w, -37 + d[1] * near - d[0] * w)
+        right = (-1 + d[0] * near - d[1] * w, -37 + d[1] * near + d[0] * w)
+        patch([left, tip, right], warm if i % 2 else shade(MUSTARD, 0.7))
+    # Lanes and a crossing on the promenade.
+    for i in range(19):
+        x = -52 + i * 5.6
+        if not -36 < x < -4:
+            patch([(x, -56.8), (x + 2.6, -56.8), (x + 2.6, -57.2), (x, -57.2)], pale)
+    for i in range(9):
+        z = -68 + i * 1.5
+        patch([(8, z + 0.75), (12, z + 0.75), (12, z), (8, z)], pale)
+
+
 # ── Which piece is drawn how ───────────────────────────────────────────────
 
 
@@ -684,4 +779,5 @@ def build():
         palm(art, x, z, h, -1.5 if abs(x) > SHORE_X else 0)
     city(art)
     beach(art)
+    markings(art)
     return art

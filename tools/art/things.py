@@ -281,6 +281,15 @@ def add(scene, shader, surface):
     scene.mesh("fx_turbo", turbo(), template=True, shader=shader["glow"], uniforms={"strength": ("f32", 9.0)}, shadow=False)
     bubble = ball(1.0, (1, 1, 1), sides=40)
     bubble.uvs = [(math.atan2(p[0], p[2]) / (2 * math.pi) + 0.5, p[1] * 0.5 + 0.5) for p in bubble.positions]
+    # Where the way around ends, the last triangles end it at 1 and not at 0.
+    for t in range(0, len(bubble.indices), 3):
+        for k in range(3):
+            corner = bubble.indices[t + k]
+            if bubble.uvs[corner][0] < 0.25 and max(bubble.uvs[c][0] for c in bubble.indices[t:t + 3]) > 0.75:
+                bubble.indices[t + k] = len(bubble.positions)
+                for part in (bubble.positions, bubble.normals, bubble.colors):
+                    part.append(part[corner])
+                bubble.uvs.append((bubble.uvs[corner][0] + 1, bubble.uvs[corner][1]))
     bubble.positions = [(x * 1.55, y * 1.35, z * 2.95) for x, y, z in bubble.positions]
     scene.mesh("fx_shield", bubble, template=True, shader=shader["shield"], shadow=False,
                uniforms={"color": color3(0.10, 0.75, 1.0), "strength": ("f32", 1.3)})
