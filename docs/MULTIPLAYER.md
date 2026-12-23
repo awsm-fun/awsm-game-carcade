@@ -192,7 +192,7 @@ At the end, all four sign the result.
 | | |
 | --- | --- |
 | `app/src/lobby/`, `cloudflare/lobby/` | The lobby's rules and messages (`lobby_wire.h`), and the Worker that runs them |
-| `app/tests/lobby/` | Each rule, and 19 evenings with a simulated crowd: bad routers, quitters, cheats, a lobby that restarts |
+| `app/tests/lobby/` | The rules one by one, except how the lobby picks between several good groups, and 19 evenings with a simulated crowd: bad routers, quitters, cheats, a lobby that restarts |
 | `app/vendored/monocypher/`, `app/tests/net/` | Checking signatures |
 | `e2e/platform.spec.ts` | Four real browsers: keys that can't be read out, direct connections |
 | `app/tests/golden/` | Matches from the prototype, tick by tick, to test against |
