@@ -129,16 +129,16 @@ def concrete(size=1024):
     grit = rng.random((size, size)).astype(np.float32)
     cells = 2
     line = np.minimum(np.abs(u * cells - np.round(u * cells)), np.abs(v * cells - np.round(v * cells))) / cells
-    joint = smooth(0.0045, 0.0025, line)
+    joint = smooth(0.0032, 0.0014, line)
     ridge = np.abs(fbm(rng, size, 2, 2, 5, 0.38) - 0.5)
     crack = smooth(0.0032, 0.001, ridge) * smooth(0.48, 0.62, fbm(rng, size, 3, 3, 2))
     tone = 0.50 + 0.22 * (big - 0.5) + 0.20 * (mid - 0.5) + 0.07 * (grit - 0.5)
     base = tone[..., None] * color(1.03, 0.98, 0.91)
-    base = mix(base, base * 0.35, np.clip(joint + crack * 0.9, 0, 1))
+    base = mix(base, base * 0.52, np.clip(joint + crack * 0.8, 0, 1))
     stone = smooth(0.80, 0.9, fbm(rng, size, 64, 64, 2))
     base = mix(base, base * color(1.22, 1.16, 1.08), stone)
-    height = mid * 1.3 + grit * 0.35 + stone * 0.25 - joint * 3 - crack * 2
-    return base, height * 1.6, 1 - joint * 0.7 - crack * 0.6, 0.78 + 0.2 * (mid - 0.5) + 0.05 * grit, np.zeros_like(u)
+    height = mid * 1.3 + grit * 0.35 + stone * 0.25 - joint * 1.6 - crack * 1.6
+    return base, height * 1.6, 1 - joint * 0.45 - crack * 0.5, 0.78 + 0.2 * (mid - 0.5) + 0.05 * grit, np.zeros_like(u)
 
 
 def paint(size=1024):
@@ -146,6 +146,8 @@ def paint(size=1024):
     v, u = np.mgrid[0:size, 0:size].astype(np.float32) / size
     big, mid = fbm(rng, size, 4, 4, 5), fbm(rng, size, 20, 20, 5, 0.6)
     chip = smooth(0.755, 0.770, mid * 0.75 + fbm(rng, size, 5, 5, 3) * 0.35)
+    # Rust comes in patches, and leaves most of a wall alone.
+    chip = chip * smooth(0.50, 0.62, fbm(np.random.default_rng(24), size, 3, 3, 3))
     rim = smooth(0.715, 0.755, mid * 0.75 + fbm(np.random.default_rng(23), size, 5, 5, 1) * 0.35) * (1 - chip)
     streak = smooth(0.55, 0.85, fbm(rng, size, 90, 3, 3, 0.6)) * smooth(0.40, 0.7, big)
     tone = 0.86 + 0.10 * (big - 0.5) + 0.05 * (mid - 0.5)
@@ -162,8 +164,8 @@ def weather(size=512):
     """Neutral is mid-grey. Green is roughness: dark spots are wet."""
     rng = np.random.default_rng(41)
     big, mid = fbm(rng, size, 5, 5, 6, 0.55), fbm(rng, size, 14, 14, 5, 0.55)
-    wet = smooth(0.600, 0.640, big * 0.75 + mid * 0.25)
-    damp = smooth(0.560, 0.625, big * 0.75 + mid * 0.25)
+    wet = smooth(0.560, 0.600, big * 0.75 + mid * 0.25)
+    damp = smooth(0.520, 0.590, big * 0.75 + mid * 0.25)
     tone = 0.5 + 0.20 * (mid - 0.5) + 0.12 * (fbm(rng, size, 3, 3, 3) - 0.5)
     tint = tone[..., None] * color(1.0, 0.985, 0.96)
     tint = mix(tint, tint * color(0.62, 0.61, 0.62), damp)

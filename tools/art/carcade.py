@@ -99,10 +99,11 @@ def main(folder):
     scene = Scene("carcade", golden_hour.settings())
     golden_hour.light(scene)
     shader = shaders.add(scene)
-    art = pier.build()
+    art, far = pier.build()
     solid = {name: mesh for name, mesh in art.surfaces.items() if name != "glow"}
-    print("shading", sum(len(m.positions) for m in solid.values()), "corners")
-    kit.occlude(solid.values())
+    distant = {name: mesh for name, mesh in far.surfaces.items() if name != "glow"}
+    print("shading", sum(len(m.positions) for m in [*solid.values(), *distant.values()]), "corners")
+    kit.occlude([*solid.values(), *distant.values()])
 
     scene.mesh("pier_planks", solid["planks"], **surface(scene, "planks", 4.0, 0.9))
     scene.mesh("pier_concrete", solid["concrete"], **surface(scene, "concrete", 5.0, 0.8))
@@ -112,6 +113,11 @@ def main(folder):
         if name in solid:
             matte.add(solid[name])
     scene.mesh("pier_matte", matte, roughness=0.92)
+    shore = Mesh()
+    for mesh in distant.values():
+        shore.add(mesh)
+    scene.mesh("shore", shore, roughness=0.92)
+    scene.mesh("shore_glow", far["glow"], shader=shader["glow"], uniforms={"strength": ("f32", 4.0)}, shadow=False)
     scene.mesh("pier_gloss", solid["gloss"].add(solid.get("glass", Mesh())), roughness=0.16)
     scene.mesh("pier_glow", art["glow"], shader=shader["glow"], uniforms={"strength": ("f32", 4.0)}, shadow=False)
     scene.mesh("pier_rubber", pier.old_rubber(), shader=shader["skid"], uniforms={"age": ("f32", 0.35)}, shadow=False)

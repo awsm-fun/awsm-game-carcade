@@ -64,7 +64,20 @@ def posts_under(art, x0, x1, z0, z1, y, step=7.0):
 
 def concrete_box(art, piece, color=(1, 1, 1)):
     x, y, z = piece.half
-    top(art, piece, "concrete", color, 1.6)
+    # Slab by slab, each a little different: poured in other years, by other people.
+    slab, r = 2.5, random.Random(8)
+    px, _, pz = piece.position
+    nx, nz = math.ceil(2 * x / slab), math.ceil(2 * z / slab)
+    sheet = Mesh()
+    for i in range(nx):
+        for k in range(nz):
+            x0, z0 = -x + i * slab, -z + k * slab
+            x1, z1 = min(x0 + slab, x), min(z0 + slab, z)
+            tone = r.uniform(0.80, 1.08) * (0.72 if r.random() < 0.06 else 1.0)
+            tint = (color[0] * tone * r.uniform(0.98, 1.03), color[1] * tone, color[2] * tone * r.uniform(0.96, 1.02))
+            sheet.face([(x0, y, z1), (x1, y, z1), (x1, y, z0), (x0, y, z0)], tint,
+                       uvs=[(pz + b, px + a) for a, b in ((x0, z1), (x1, z1), (x1, z0), (x0, z0))])
+    art.put("concrete", sheet, frame=piece)
     art.put("concrete", beam((x, y, z), 0.05, shade(color, 0.8), step=4, faces="xXyzZ"), frame=piece)
 
 
@@ -565,6 +578,97 @@ def palm(art, x, z, high, y=0.0):
         art.put("bark", ball(0.14, (0.30, 0.20, 0.10), sides=7), (crown[0] + 0.22 * math.sin(a), crown[1] - 0.2, crown[2] + 0.22 * math.cos(a)))
 
 
+def mural(art, piece):
+    """The sun going down behind the waves, on the walls of the arcade."""
+    x, y, z = piece.half
+    w = x - 0.35
+    bottom, top_ = -y + 0.85, y - 0.35
+    middle = bottom + 0.42 * (top_ - bottom)
+    art.put("paint", quad(w, (top_ - bottom) / 2, NAVY), (0, (top_ + bottom) / 2, z + 0.012), frame=piece)
+    # Rays, cut off at the edge of the picture.
+    n = 18
+    for i in range(n):
+        ray = Mesh()
+        ends = []
+        for k in (i, i + 1):
+            a = math.pi * k / n
+            dx, dy = math.cos(a), math.sin(a)
+            far = min(w / max(abs(dx), 1e-6), (top_ - middle) / max(dy, 1e-6))
+            ends.append((dx * far, middle + dy * far, 0))
+        corners = [(0, middle, 0), ends[0], ends[1]]
+        if abs(ends[0][0]) == w and abs(ends[1][1] - top_) < 1e-6 or abs(ends[1][0]) == w and abs(ends[0][1] - top_) < 1e-6:
+            corners.insert(2, (math.copysign(w, ends[0][0] + ends[1][0]), top_, 0))
+        ray.face(corners, (shade(CORAL, 1.1), MUSTARD)[i % 2])
+        art.put("paint", ray, (0, 0, z + 0.016), frame=piece)
+    sun = Mesh()
+    r = 0.62 * (top_ - middle)
+    sun.face([(0, middle, 0)] + [(r * math.cos(math.pi * k / 24), middle + r * math.sin(math.pi * k / 24), 0) for k in range(25)], (0.92, 0.80, 0.52))
+    art.put("paint", sun, (0, 0, z + 0.020), frame=piece)
+    # Waves, one before the other.
+    for row, color in enumerate((TEAL, SKY, shade(TEAL, 0.7), NAVY)):
+        wave, base = Mesh(), middle + 0.18 - row * 0.36
+        steps = 60
+        at = lambda k: base + 0.10 * abs(math.sin(k / steps * math.pi * 9 + row * 0.8)) ** 0.7
+        for k in range(steps):
+            x0, x1 = -w + 2 * w * k / steps, -w + 2 * w * (k + 1) / steps
+            wave.face([(x0, bottom, 0), (x1, bottom, 0), (x1, at(k + 1), 0), (x0, at(k), 0)], color)
+        art.put("paint", wave, (0, 0, z + 0.024 + row * 0.004), frame=piece)
+    for sx in (-1, 1):
+        art.put("paint", beam((0.06, (top_ - bottom) / 2 + 0.06, 0.03), 0.015, WHITE), (sx * w, (top_ + bottom) / 2, z + 0.02), frame=piece)
+    for at in (bottom, top_):
+        art.put("paint", beam((w + 0.06, 0.06, 0.03), 0.015, WHITE), (0, at, z + 0.02), frame=piece)
+
+
+def posters(art, piece):
+    """Inside, one next to the other: old shows, by their colours."""
+    x, y, z = piece.half
+    r = art.random
+    n = round(2 * x / 1.55)
+    for i in range(n):
+        at = -x + 2 * x * (i + 0.5) / n
+        color, second = r.choice(((CORAL, CREAM), (MUSTARD, NAVY), (TEAL, CREAM), (PINK, NAVY), (CREAM, CORAL), (SKY, WHITE)))
+        lean, up = quat(180, 0, r.uniform(-2, 2)), 0.35 + r.uniform(-0.08, 0.08)
+        art.put("plain", quad(0.58, 0.85, color), (at, up, -z - 0.012), lean, piece)
+        disc = lathe([(r.uniform(0.25, 0.42), 0.0), (0.0, 0.0)], second, 20)
+        art.put("plain", disc, (at, up + 0.2, -z - 0.018), quat(0, -90), piece)
+        for k in range(3):
+            art.put("plain", quad(r.uniform(0.25, 0.48), 0.045, second), (at, up - 0.38 - k * 0.15, -z - 0.018), lean, piece)
+    # A warm tube over them.
+    art.put("glow", beam((x - 0.4, 0.03, 0.03), 0.01, HOT), (0, y - 0.35, -z - 0.10), frame=piece)
+
+
+def ramp_front(art, piece):
+    """The high side of the ramp to the roof is what one looks at from inside the hall."""
+    x, y, z = piece.half
+    n = 14
+    for i in range(n):
+        art.put("paint", beam((x / n - 0.01, y - 0.06, 0.02), 0.008, (CREAM, shade(CORAL, 1.1))[i % 2], step=1.5), (-x + 2 * x * (i + 0.5) / n, 0, z + 0.0), frame=piece)
+    words = text("WIN BIG", 1.5, 0.08, GOLD_GLOW, 1.1)
+    art.put("paint", beam((width(words) / 2 + 0.5, 0.85, 0.05), 0.03, NAVY), (0, 0.5, z + 0.06), frame=piece)
+    art.put("glow", words, (0, 0.5, z + 0.16), frame=piece)
+    for i in range(26):
+        for up in (y - 0.25, -y + 0.25):
+            art.put("glow", ball(0.075, HOT if i % 2 else PINK_GLOW, sides=6), (-x + 0.15 + (2 * x - 0.3) * i / 25, up, z + 0.07), frame=piece)
+
+
+def litter(art):
+    """What the wind has left on the street: paper, leaves, sand."""
+    r = random.Random(17)
+    for i in range(170):
+        x = r.uniform(-SHORE_X + 1, SHORE_X - 1)
+        z = r.choice((SHORE_Z0 + 0.4 + abs(r.gauss(0, 1.6)), r.uniform(SHORE_Z0 + 2, SHORE_Z1 - 1)))
+        size, a = r.uniform(0.06, 0.20), r.uniform(0, 360)
+        color = r.choice((CREAM, WHITE, shade(CORAL, 0.8), (0.30, 0.22, 0.10), (0.22, 0.20, 0.08), (0.30, 0.22, 0.10)))
+        mesh = Mesh()
+        mesh.face([(-size, 0.0, size * 0.7), (size, 0.02, size * 0.6), (size * 0.9, 0.03, -size * 0.7), (-size * 0.8, 0.0, -size * 0.6)], color)
+        art.put("plain", two_sided(mesh), (x, 0.012, z), quat(a))
+    # Lids over what runs below.
+    for x, z in ((-44, -47), (-2, -58), (18, -48), (44, -60), (3, -68)):
+        art.put("paint", lathe([(0.48, 0.013), (0.44, 0.022), (0.0, 0.022)], (0.13, 0.13, 0.14), 24), (x, 0, z))
+        for k in range(-3, 4):
+            art.put("paint", beam((math.sqrt(0.16 - (k * 0.1) ** 2), 0.004, 0.015), 0.002, (0.24, 0.24, 0.25)), (x, 0.025, z + k * 0.1))
+
+
 def city(art):
     """Hotels behind the shops, simpler the farther away."""
     r = art.random
@@ -790,8 +894,11 @@ def markings(art):
 
 
 def build():
+    """What is near, and what is far: a mesh as wide as the beach can't be packed as
+    small, because its corners have to be more exact."""
     layout = boardwalk.build()
-    art = Art()
+    art, far = Art(), Art()
+    far.random = art.random
     stalls = 0
     for piece in layout.pieces:
         tag, (x, y, z) = piece.tag, piece.half
@@ -812,11 +919,16 @@ def build():
         elif tag == "hall_wall":
             art.put("paint", beam(piece.half, 0.04, CREAM, step=2.5), frame=piece)
             art.put("paint", beam((x, 0.35, z + 0.005), 0.02, shade(TEAL, 0.8)), (0, -y + 0.35, 0), frame=piece)
+            if x < 10:  # one of the two at the front
+                mural(art, piece)
+                posters(art, piece)
         elif tag == "hall_column":
             art.put("paint", lathe([(x, -y), (x, -y + 0.5), (x * 0.8, -y + 0.6), (x * 0.8, y - 0.3), (x, y - 0.2), (x, y)],
                                    sides=16, colors=(TEAL, TEAL, WHITE, TEAL, TEAL)), frame=piece)
         elif tag in ("kicker", "roof_ramp", "big_ramp", "coaster_foot") or (tag == "low_ramp" and piece.shape == "WEDGE"):
             ramp(art, piece, arrows=None if tag == "coaster_foot" else CREAM)
+            if tag == "roof_ramp":
+                ramp_front(art, piece)
         elif tag == "low_ramp":
             deck(art, piece)
             chevrons(art, piece, CREAM, 3)
@@ -876,8 +988,9 @@ def build():
         bulbs(art, (ax, 6.1, az), (bx, 6.1, bz), 1.1, round(math.hypot(ax - bx, az - bz) / 1.3))
     for x, z, h in ((-66, -66, 11), (-67, -54, 13), (66, -62, 12), (67, -50, 10), (-52, -82, 17), (-24, -83, 19), (8, -82, 18), (33, -83, 20),
                     (58, -82, 17), (-80, -70, 12), (84, -72, 13), (-98, -74, 11), (104, -70, 12), (-120, -72, 13), (126, -75, 12)):
-        palm(art, x, z, h, -1.5 if abs(x) > SHORE_X else 0)
-    city(art)
-    beach(art)
+        palm(far if abs(x) > 70 or z < -80 else art, x, z, h, -1.5 if abs(x) > SHORE_X else 0)
+    city(far)
+    beach(far)
     markings(art)
-    return art
+    litter(art)
+    return art, far

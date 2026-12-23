@@ -4,10 +4,10 @@ Four ridiculous cars, big weapons, and no game server: a car combat game for the
 browser, played straight between the players.
 
 **It is early.** So far it is you against three bots, all in the same car, for five
-minutes on a pier made of plain shapes. There is a machine gun, three weapons to pick
-up, and the sea to push each other into. No sound yet, and no other players. Under it is what the rest needs: C game code, WebGPU
-drawing in a thread of its own, and physics that every browser computes the same way
-and can rewind.
+minutes on a pier at golden hour. There is a machine gun, three weapons to pick up, and
+the sea to push each other into. No sound yet, and no other players. Under it is what
+the rest needs: C game code, WebGPU drawing in a thread of its own, and physics that
+every browser computes the same way and can rewind.
 
 | Read | About |
 | --- | --- |

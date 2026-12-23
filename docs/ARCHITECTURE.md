@@ -47,7 +47,7 @@ same memory. Nothing is turned into JSON, and no messages are sent while playing
 | In it | From → to | What for |
 | --- | --- | --- |
 | Input state | page → app | What the player holds, pointer, canvas size |
-| Snapshots | app → renderer | The camera and up to 256 poses for each of the last 32 steps |
+| Snapshots | app → renderer | The camera and up to 512 poses for each of the last 32 steps |
 | Four queues | between all three | Things that happen once: a key press, a new object, a sound |
 | Counters | all → page | The Stats panel |
 

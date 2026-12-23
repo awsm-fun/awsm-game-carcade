@@ -157,7 +157,9 @@ BEAM = """
 let up = material_uv(input, 0u).y;
 let c = material_vertex_color(input, 0u).rgb;
 let facing = abs(dot(normalize(input.world_normal), input.surface_to_camera));
-let left = pow(1.0 - up, 1.6) * pow(facing, 2.5);
+// Not in the way when it stands between the camera and one's own car.
+let away = length(camera_from_raw(camera_raw).position - input.world_position);
+let left = pow(1.0 - up, 1.6) * pow(facing, 2.5) * smoothstep(5.0, 13.0, away);
 return TransparentShadingOutput(vec4<f32>(c * left * 0.40, 0.0));
 """
 

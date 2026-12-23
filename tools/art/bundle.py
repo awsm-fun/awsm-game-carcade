@@ -72,59 +72,7 @@ class Mesh:
         return self
 
 
-def box(half, color=(1, 1, 1), tile=0.0, other=None):
-    """A box. `tile`: its top is a chessboard of tiles this big, in two colours."""
-    x, y, z = half
-    mesh = Mesh()
-    mesh.face([(-x, -y, z), (x, -y, z), (x, y, z), (-x, y, z)], color)
-    mesh.face([(x, -y, -z), (-x, -y, -z), (-x, y, -z), (x, y, -z)], color)
-    mesh.face([(x, -y, z), (x, -y, -z), (x, y, -z), (x, y, z)], color)
-    mesh.face([(-x, -y, -z), (-x, -y, z), (-x, y, z), (-x, y, -z)], color)
-    mesh.face([(-x, -y, -z), (x, -y, -z), (x, -y, z), (-x, -y, z)], color)
-    nx = max(1, round(2 * x / tile)) if tile else 1
-    nz = max(1, round(2 * z / tile)) if tile else 1
-    for i in range(nx):
-        for j in range(nz):
-            x0, x1 = -x + 2 * x * i / nx, -x + 2 * x * (i + 1) / nx
-            z0, z1 = -z + 2 * z * j / nz, -z + 2 * z * (j + 1) / nz
-            shade = other if other and (i + j) % 2 else color
-            mesh.face([(x0, y, z1), (x1, y, z1), (x1, y, z0), (x0, y, z0)], shade)
-    return mesh
-
-
-def wedge(half, color=(1, 1, 1), other=None):
-    x, y, z = half
-    mesh = Mesh()
-    mesh.face([(-x, -y, z), (x, -y, z), (x, y, z), (-x, y, z)], color)
-    mesh.face([(-x, -y, -z), (x, -y, -z), (x, -y, z), (-x, -y, z)], color)
-    mesh.face([(x, -y, z), (x, -y, -z), (x, y, z)], color)
-    mesh.face([(-x, -y, -z), (-x, -y, z), (-x, y, z)], color)
-    n = max(2, round(2 * z / 1.0))
-    for i in range(n):
-        a, b = i / n, (i + 1) / n
-        z0, z1, y0, y1 = -z + 2 * z * a, -z + 2 * z * b, -y + 2 * y * a, -y + 2 * y * b
-        shade = other if other and i % 2 else color
-        mesh.face([(-x, y1, z1), (x, y1, z1), (x, y0, z0), (-x, y0, z0)], shade)
-    return mesh
-
-
-def cylinder(radius, half, color=(1, 1, 1), sides=20, other=None):
-    """Upright. `other`: every second side has this colour."""
-    mesh = Mesh()
-    ring = [(math.sin(2 * math.pi * i / sides), math.cos(2 * math.pi * i / sides)) for i in range(sides + 1)]
-    for i in range(sides):
-        (ax, az), (bx, bz) = ring[i], ring[i + 1]
-        shade = other if other and i % 2 else color
-        mesh.face(
-            [(ax * radius, -half, az * radius), (bx * radius, -half, bz * radius),
-             (bx * radius, half, bz * radius), (ax * radius, half, az * radius)],
-            shade, [(ax, 0, az), (bx, 0, bz), (bx, 0, bz), (ax, 0, az)])
-    mesh.face([(x * radius, half, z * radius) for x, z in ring[:-1]], color)
-    mesh.face([(x * radius, -half, z * radius) for x, z in reversed(ring[:-1])], color)
-    return mesh
-
-
-def ball(radius, color=(1, 1, 1), other=None, sides=20):
+def ball(radius, color=(1, 1, 1), sides=20):
     mesh = Mesh()
     rows = sides // 2
 
@@ -139,23 +87,23 @@ def ball(radius, color=(1, 1, 1), other=None, sides=20):
                 corners = corners[:3]
             elif j == rows - 1:
                 corners = [corners[0], corners[2], corners[3]]
-            shade = other if other and (i * 6 // sides) % 2 else color
-            mesh.face([tuple(c * radius for c in p) for p in corners], shade, corners)
+            mesh.face([tuple(c * radius for c in p) for p in corners], color, corners)
     return mesh
 
 
-def hull(rings, color=(1, 1, 1)):
-    """Skins closed outlines of equal length, from front (+Z) to back, each
-    counter-clockwise seen from the front."""
-    mesh = Mesh()
-    n = len(rings[0])
-    for a, b in zip(rings, rings[1:]):
-        for i in range(n):
-            j = (i + 1) % n
-            mesh.face([a[i], b[i], b[j], a[j]], color)
-    mesh.face(rings[0], color)
-    mesh.face(list(reversed(rings[-1])), color)
-    return mesh
+def lean(mesh, mapped, lit):
+    """The mesh without what nobody reads: texture coordinates if it has no texture,
+    normals if it is only light. Then many corners are the same, and one is enough."""
+    out, known = Mesh(), {}
+    for i in mesh.indices:
+        corner = (mesh.positions[i], mesh.normals[i] if lit else (0.0, 1.0, 0.0), mesh.uvs[i] if mapped else (0.0, 0.0), mesh.colors[i])
+        key = tuple(round(v, 4) for part in corner for v in part)
+        if key not in known:
+            known[key] = len(out.positions)
+            for part, value in zip((out.positions, out.normals, out.uvs, out.colors), corner):
+                part.append(value)
+        out.indices.append(known[key])
+    return out
 
 
 def write_glb(path, mesh):
@@ -243,6 +191,8 @@ class Scene:
         self.meshes, self.files, self.textures, self.shaders = {}, {}, {}, []
         self.nodes, self.groups = [], {}
         self.moving = set()  # meshes that a shader moves
+        self.mapped, self.lit = set(), set()  # whose texture coordinates and normals are read
+        self.colored = set()  # shaders that read nothing but the mesh's colours
 
     # ── Files ──
 
@@ -263,6 +213,8 @@ class Scene:
     def shader(self, name, source, uniforms=(), includes=(), inputs=(), alpha="opaque", double_sided=False, vertex=None):
         """A material written in WGSL. `uniforms`: (name, type, default)."""
         asset = make_id("shader " + name)
+        if list(includes) == ["vertex_color"] and not inputs and vertex is None:
+            self.colored.add(asset)
         self.shaders.append((asset, name, source, vertex, {
             "name": name, "version": 1, "alpha_mode": alpha, "double_sided": double_sided,
             "uniforms": [{"name": n, "ty": t, "default": {"kind": t, "value": v}} for n, t, v in uniforms],
@@ -297,6 +249,11 @@ class Scene:
         asset = next((a for a, m in self.meshes.items() if m is mesh), make_id("mesh " + label))
         variant = make_id("variant " + label)
         self.meshes[asset] = mesh
+        only_light = shader in self.colored
+        if not only_light:
+            self.lit.add(asset)
+        if shader is not None and not only_light or any("texture" in key or key == "extensions" for key in more):
+            self.mapped.add(asset)
         if shader is None:
             instance = {"asset": make_id("material " + label), "inline": {
                 "base_color": floats((*base, 1.0)), "metallic": float(metallic), "roughness": float(roughness),
@@ -334,7 +291,7 @@ class Scene:
         assets.mkdir(parents=True)
         table = {}
         for asset, mesh in self.meshes.items():
-            write_glb(assets / f"{asset}.glb", mesh)
+            write_glb(assets / f"{asset}.glb", lean(mesh, asset in self.mapped, asset in self.lit))
             table[asset] = {"source": {"mesh": "glb"}}
         for asset, path in self.files.items():
             shutil.copyfile(path, assets / f"{asset}{path.suffix}")
