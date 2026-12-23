@@ -1,0 +1,16 @@
+[package]
+name = "dsp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Rendering to files and measuring them, on your own computer.
+measure = []
+
+[dependencies]
+awsm-audio-worklet.workspace = true

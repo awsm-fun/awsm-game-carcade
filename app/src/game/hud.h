@@ -7,6 +7,7 @@
 #ifndef GAME_HUD_H
 #define GAME_HUD_H
 
+#include "game/sound.h"
 #include "runtime/runtime.h"
 
 // Which screen is open.
@@ -71,7 +72,10 @@ enum {
     GAME_HUD_CAR_SIZE,
 };
 
-enum { GAME_HUD_COUNT = GAME_HUD_CARS + SIM_CARS * GAME_HUD_CAR_SIZE };
+enum {
+    GAME_HUD_SOUND = GAME_HUD_CARS + SIM_CARS * GAME_HUD_CAR_SIZE, // GAME_SOUND_* (sound.h)
+    GAME_HUD_COUNT = GAME_HUD_SOUND + GAME_SOUND_COUNT,
+};
 static_assert(GAME_HUD_COUNT <= BRIDGE_HUD_WORDS, "more numbers than the bridge holds");
 
 // Every event of the match goes to the page as a cue: its id is the
@@ -79,8 +83,9 @@ static_assert(GAME_HUD_COUNT <= BRIDGE_HUD_WORDS, "more numbers than the bridge 
 enum {
     GAME_CUE_CAR,
     GAME_CUE_OTHER,
-    GAME_CUE_NORMAL, // three
-    GAME_CUE_MORE = GAME_CUE_NORMAL + 3,
+    GAME_CUE_NORMAL,                        // three
+    GAME_CUE_MADE_OF = GAME_CUE_NORMAL + 3, // what was hit, GAME_SOUND_OF_*
+    GAME_CUE_MORE,
 };
 
 // After every step.

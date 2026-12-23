@@ -1,0 +1,149 @@
+// sound.c — see sound.h. It only reads the match.
+
+#include "game/sound.h"
+
+#include <math.h>
+
+#include "sim/cars.h"
+
+static void put(float *out, b3Vec3 v) {
+    out[0] = v.x;
+    out[1] = v.y;
+    out[2] = v.z;
+}
+
+static int tag_of(b3ShapeId shape) {
+    return (int)(uintptr_t)b3Body_GetUserData(b3Shape_GetBody(shape));
+}
+
+static int made_of(int tag, uint64_t surface) {
+    if (tag >= SIM_TAG_PROP) {
+        return GAME_SOUND_OF_PROP + sim_get()->props[tag - SIM_TAG_PROP].kind;
+    }
+    return tag >= SIM_TAG_CAR ? (int)GAME_SOUND_OF_CAR : (int)surface;
+}
+
+// How fast the body slides along what it touches, and what that is. The wheels are not
+// part of the body.
+static float find_scrape(const sim_car *car, int *on) {
+    b3ContactData contacts[16];
+    int count = b3Body_GetContactData(car->body, contacts, 16);
+    float fastest = 0.0f;
+    for (int i = 0; i < count; ++i) {
+        const b3ContactData *contact = &contacts[i];
+        b3BodyId a = b3Shape_GetBody(contact->shapeIdA);
+        bool first = B3_ID_EQUALS(a, car->body);
+        b3ShapeId other = first ? contact->shapeIdB : contact->shapeIdA;
+        b3BodyId b = b3Shape_GetBody(other);
+        for (int m = 0; m < contact->manifoldCount; ++m) {
+            const b3Manifold *manifold = &contact->manifolds[m];
+            for (int p = 0; p < manifold->pointCount; ++p) {
+                const b3ManifoldPoint *point = &manifold->points[p];
+                if (point->totalNormalImpulse <= 0.0f) {
+                    continue; // near, but it doesn't touch
+                }
+                b3Vec3 arm = first ? point->anchorA : point->anchorB;
+                b3Pos at = b3OffsetPos(b3Body_GetWorldCenter(car->body), arm);
+                b3Vec3 along = b3Sub(b3Body_GetWorldPointVelocity(car->body, at),
+                                     b3Body_GetWorldPointVelocity(b, at));
+                along = b3MulAdd(along, -b3Dot(along, manifold->normal), manifold->normal);
+                float speed = b3Length(along);
+                if (speed > fastest) {
+                    fastest = speed;
+                    *on = made_of(tag_of(other), b3Shape_GetSurfaceMaterial(other).userMaterialId);
+                }
+            }
+        }
+    }
+    return fastest;
+}
+
+static void put_car(float *out, const sim_car *car) {
+    const float radius = car_get_spec(car->kind)->wheel_radius;
+    const sim_wheel *w = car->wheels;
+    put(&out[GAME_SOUND_CAR_AT], car->position);
+    put(&out[GAME_SOUND_CAR_VELOCITY], car->velocity);
+    out[GAME_SOUND_CAR_KIND] = (float)car->kind;
+    if (car->wrecked > 0) {
+        return; // it does nothing any more
+    }
+    out[GAME_SOUND_CAR_SPEED] = car->speed;
+    out[GAME_SOUND_CAR_DRIVE] = car->drive;
+    out[GAME_SOUND_CAR_BOOST] = car->boosting ? 1.0f : 0.0f;
+    out[GAME_SOUND_CAR_WHEELS] = (float)car->grounded / (float)SIM_WHEELS;
+    out[GAME_SOUND_CAR_SLIP_FRONT] = fmaxf(fabsf(w[0].slip), fabsf(w[1].slip));
+    out[GAME_SOUND_CAR_SLIP_BACK] = fmaxf(fabsf(w[2].slip), fabsf(w[3].slip));
+    out[GAME_SOUND_CAR_TREAD] = 0.5f * (w[2].spin + w[3].spin) * radius;
+    // Most of it is where the rear wheels stand: they do the work.
+    int down = B3_IS_NON_NULL(w[2].joint) ? 2 : B3_IS_NON_NULL(w[3].joint) ? 3 : 0;
+    out[GAME_SOUND_CAR_SURFACE] = (float)w[down].surface;
+    int on = 0;
+    out[GAME_SOUND_CAR_SCRAPE] = find_scrape(car, &on);
+    out[GAME_SOUND_CAR_SCRAPE_ON] = (float)on;
+}
+
+static void put_shot(float *out, const sim_match *match, int slot) {
+    const sim_shot *shot = &match->shots[slot];
+    out[GAME_SOUND_SHOT_KIND] = (float)shot->kind + 1.0f;
+    out[GAME_SOUND_SHOT_SLOT] = (float)slot;
+    put(&out[GAME_SOUND_SHOT_AT], shot->position);
+    put(&out[GAME_SOUND_SHOT_VELOCITY], shot->velocity);
+    if (shot->kind == SIM_WEAPON_SEEKER && shot->target >= 0) {
+        float far = b3Distance(match->cars[shot->target].position, shot->position);
+        out[GAME_SOUND_SHOT_CLOSE] = 1.0f - fminf(far / 60.0f, 1.0f);
+    }
+}
+
+void sound_step(float *out, const game_state *game, const view_camera *camera) {
+    const sim_match *match = sim_get();
+    for (int i = 0; i < GAME_SOUND_COUNT; ++i) {
+        out[i] = 0.0f;
+    }
+    b3Vec3 eye = {camera->eye.x, camera->eye.y, camera->eye.z};
+    put(&out[GAME_SOUND_EYE], eye);
+    put(&out[GAME_SOUND_TARGET], (b3Vec3){camera->target.x, camera->target.y, camera->target.z});
+    out[GAME_SOUND_WATCHED] = (float)game->watched;
+    for (int c = 0; c < SIM_CARS; ++c) {
+        put_car(&out[GAME_SOUND_CARS + c * GAME_SOUND_CAR_SIZE], &match->cars[c]);
+    }
+    bool taken[SIM_SHOTS] = {0};
+    for (int n = 0; n < GAME_SOUND_SHOTS; ++n) {
+        int nearest = -1;
+        float least = INFINITY;
+        for (int i = 0; i < SIM_SHOTS; ++i) {
+            float far = b3DistanceSquared(match->shots[i].position, eye);
+            if (match->shots[i].live && !taken[i] && far < least) {
+                least = far;
+                nearest = i;
+            }
+        }
+        if (nearest < 0) {
+            return;
+        }
+        taken[nearest] = true;
+        put_shot(&out[GAME_SOUND_SHOT + n * GAME_SOUND_SHOT_SIZE], match, nearest);
+    }
+}
+
+int sound_of_event(const sim_event *event) {
+    b3Vec3 from = event->where;
+    if (event->type == SIM_EVENT_SHOT) {
+        if (event->other >= 0) {
+            return GAME_SOUND_OF_CAR;
+        }
+        from = b3MulAdd(from, event->value, event->normal);
+    } else if (event->type == SIM_EVENT_PROP) {
+        return GAME_SOUND_OF_PROP + sim_get()->props[event->other].kind;
+    } else if (event->type != SIM_EVENT_HIT) {
+        return GAME_SOUND_OF_NOTHING;
+    } else if (event->other >= 0) {
+        return made_of(event->other, 0);
+    }
+    // The arena, then: a short look through the place it was hit at.
+    b3QueryFilter filter = b3DefaultQueryFilter();
+    filter.maskBits = SIM_CATEGORY_WORLD;
+    b3RayResult ray =
+        b3World_CastRayClosest(sim_get()->world, b3ToPos(b3MulAdd(from, -0.4f, event->normal)),
+                               b3MulSV(0.9f, event->normal), filter);
+    return ray.hit ? (int)ray.userMaterialId : GAME_SOUND_OF_NOTHING;
+}

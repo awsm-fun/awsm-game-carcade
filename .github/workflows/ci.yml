@@ -59,11 +59,12 @@ jobs:
         with:
           workspaces: |
             renderer
+            audio
           cache-on-failure: true
 
       # Native debug (AddressSanitizer + UBSan), native release and wasm
       # (tests under node) builds of the app, then check + clippy + rustfmt
-      # for the renderer; the lobby's tests; and the reference prototype's.
+      # for the renderer; the sound's tests; the lobby's tests; and the reference prototype's.
       # Not `task e2e`: it needs a GPU.
       # clang for the native builds: it is the compiler the C23 code is
       # developed with (and Emscripten's is clang too).

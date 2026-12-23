@@ -29,6 +29,7 @@ export const LAYOUT = {
     THREAT: 25,
     THREAT_AT: 26,
     CARS: 27,
+    SOUND: 67, // for audio/mixer/src/layout.rs
   },
   // GAME_HUD_CAR_*: the same for each car
   game_hud_car: {
@@ -45,7 +46,7 @@ export const LAYOUT = {
     SIZE: 10,
   },
   // GAME_CUE_*: what follows a cue's place
-  game_cue: { CAR: 0, OTHER: 1, NORMAL: 2 },
+  game_cue: { CAR: 0, OTHER: 1, NORMAL: 2, MADE_OF: 5 },
   // ONLINE_*: the messages of a match with others (game/online.h)
   online: { START: 1, PACKET: 2, SIGNED: 3, CONNECTED: 4, SEND: 32, SIGN: 33 },
   // online_setup: what START carries. Byte offsets

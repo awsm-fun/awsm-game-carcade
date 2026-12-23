@@ -3,6 +3,7 @@
 #
 #   taskfile/app.yml       app:*       the C app (CMake presets in app/)
 #   taskfile/renderer.yml  renderer:*  the Rust renderer (renderer/)
+#   taskfile/audio.yml     audio:*     the sound (audio/)
 #   taskfile/dom.yml       dom:*       the page (dom/)
 #   taskfile/media.yml     media:*     scene bundle, Basis transcoder
 #   taskfile/lobby.yml     lobby:*     the lobby, a Cloudflare Worker (cloudflare/lobby/)
@@ -41,6 +42,7 @@ includes:
     flatten: true
   app: ./taskfile/app.yml
   renderer: ./taskfile/renderer.yml
+  audio: ./taskfile/audio.yml
   dom: ./taskfile/dom.yml
   media: ./taskfile/media.yml
   lobby: ./taskfile/lobby.yml
@@ -117,6 +119,7 @@ tasks:
       - rm -rf dist
       - mkdir -p dist
       - task: renderer:release
+      - task: audio:build
       - task: app:release
       - task: media:build
       # The release build includes the COOP/COEP shim unless COI=0 (see `vars`).
@@ -136,6 +139,7 @@ tasks:
       # Dev builds of everything. Each of these is incremental, so when
       # nothing changed since the last run this takes a few seconds.
       - task: renderer:dev
+      - task: audio:build
       - task: media:build
       - task: dom:build
       - task: app:dev
@@ -158,11 +162,12 @@ tasks:
       - task: app:test
 
   check:
-    desc: 'Everything CI runs: clean configure+build+test of the app (debug, release, wasm), the renderer checks, a syntax check of the page, the lobby, the tests of the reference prototype, and that nothing private is tracked'
+    desc: 'Everything CI runs: clean configure+build+test of the app (debug, release, wasm), the renderer and sound checks, a syntax check of the page, the lobby, the tests of the reference prototype, and that nothing private is tracked'
     cmds:
       - task: public:check
       - task: app:check
       - task: renderer:check
+      - task: audio:check
       - task: dom:check
       - task: lobby:check
       - task: lab:test
@@ -215,10 +220,12 @@ tasks:
     cmds:
       - task: app:fmt
       - task: renderer:fmt
+      - task: audio:fmt
 
   clean:
-    desc: Delete all build output (dist/, app/build/, the renderer's target/)
+    desc: Delete all build output (dist/, app/build/, the target/ folders of cargo)
     cmds:
       - task: app:clean
       - task: renderer:clean
+      - task: audio:clean
       - rm -rf dist .task

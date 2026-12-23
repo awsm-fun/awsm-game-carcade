@@ -1,0 +1,422 @@
+//! What the sounds share. Nothing here allocates, locks or panics.
+
+#[cfg(feature = "measure")]
+pub mod measure;
+
+pub use awsm_audio_worklet::{ParamDesc, Params, Processor, MAX_FRAMES};
+
+pub const TAU: f32 = core::f32::consts::TAU;
+/// Slow things (coefficients, envelopes, smoothing) are worked out once for this many
+/// samples.
+pub const SLICE: usize = 16;
+
+// ── Chance ──────────────────────────────────────────────────────────────────
+
+/// Random numbers, the same every time for the same seed.
+#[derive(Clone, Copy)]
+pub struct Rng(u32);
+
+impl Rng {
+    pub fn new(seed: u32) -> Self {
+        Rng(seed.wrapping_mul(0x9e37_79b9) | 1)
+    }
+    #[inline]
+    fn next(&mut self) -> u32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 17;
+        self.0 ^= self.0 << 5;
+        self.0
+    }
+    /// -1 .. 1: white noise.
+    #[inline]
+    pub fn bi(&mut self) -> f32 {
+        self.next() as i32 as f32 * (1.0 / 2_147_483_648.0)
+    }
+    /// 0 .. 1.
+    #[inline]
+    pub fn uni(&mut self) -> f32 {
+        (self.next() >> 8) as f32 * (1.0 / 16_777_216.0)
+    }
+    #[inline]
+    pub fn range(&mut self, lo: f32, hi: f32) -> f32 {
+        lo + (hi - lo) * self.uni()
+    }
+    /// `value`, up to `part` more or less (a ratio).
+    #[inline]
+    pub fn vary(&mut self, value: f32, part: f32) -> f32 {
+        value * (1.0 + part * self.bi())
+    }
+    /// Whether something that happens `rate` times a second happens in `seconds`.
+    #[inline]
+    pub fn happens(&mut self, rate: f32, seconds: f32) -> bool {
+        self.uni() < rate * seconds
+    }
+}
+
+// ── Numbers ─────────────────────────────────────────────────────────────────
+
+#[inline]
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+/// 0 at `lo`, 1 at `hi`, held at both ends.
+#[inline]
+pub fn ramp(x: f32, lo: f32, hi: f32) -> f32 {
+    ((x - lo) / (hi - lo)).clamp(0.0, 1.0)
+}
+/// The same with soft ends.
+#[inline]
+pub fn smooth(x: f32, lo: f32, hi: f32) -> f32 {
+    let t = ramp(x, lo, hi);
+    t * t * (3.0 - 2.0 * t)
+}
+/// From `a` to `b` in equal ratios, for frequencies.
+#[inline]
+pub fn glide(a: f32, b: f32, t: f32) -> f32 {
+    a * (b / a).powf(t)
+}
+/// How much of the way a smoothed value goes in `n` samples, for a time constant.
+#[inline]
+pub fn toward(seconds: f32, n: usize, sr: f32) -> f32 {
+    1.0 - (-(n as f32) / (seconds.max(1.0e-5) * sr)).exp()
+}
+/// The factor for each sample that dies away to a thousandth (-60 dB) in `seconds`.
+#[inline]
+pub fn decay(seconds: f32, sr: f32) -> f32 {
+    (-6.907_755 / (seconds.max(1.0e-4) * sr)).exp()
+}
+/// sin(2π · phase) for a phase of 0 .. 1.
+#[inline]
+pub fn sin1(phase: f32) -> f32 {
+    let x = 2.0 * phase - 1.0; // -1 .. 1, half a turn off
+    let y = 4.0 * x * (1.0 - x.abs());
+    -(0.225 * (y * y.abs() - y) + y)
+}
+/// Moves a phase on, and keeps it in 0 .. 1.
+#[inline]
+pub fn turn(phase: &mut f32, step: f32) {
+    *phase += step;
+    if *phase >= 1.0 {
+        *phase -= 1.0;
+    }
+}
+/// A ceiling at ±1 that is reached softly; nearly nothing changes below ±0.4.
+#[inline]
+pub fn soft(x: f32) -> f32 {
+    let x = x.clamp(-3.0, 3.0);
+    x * (27.0 + x * x) / (27.0 + 9.0 * x * x)
+}
+
+// ── Filters ─────────────────────────────────────────────────────────────────
+
+/// 6 dB an octave. `k` from [`OnePole::k`].
+#[derive(Clone, Copy, Default)]
+pub struct OnePole(pub f32);
+
+impl OnePole {
+    #[inline]
+    pub fn k(hz: f32, sr: f32) -> f32 {
+        1.0 - (-TAU * hz.min(0.45 * sr) / sr).exp()
+    }
+    #[inline]
+    pub fn low(&mut self, x: f32, k: f32) -> f32 {
+        self.0 += k * (x - self.0);
+        self.0
+    }
+    #[inline]
+    pub fn high(&mut self, x: f32, k: f32) -> f32 {
+        x - self.low(x, k)
+    }
+}
+
+/// A state-variable filter that may be swept while it runs. `band` has a gain of 1 at
+/// its middle.
+#[derive(Clone, Copy, Default)]
+pub struct Svf {
+    a: f32,
+    b: f32,
+}
+#[derive(Clone, Copy, Default)]
+pub struct SvfK {
+    k: f32,
+    a1: f32,
+    a2: f32,
+    a3: f32,
+}
+#[derive(Clone, Copy, Default)]
+pub struct Bands {
+    pub low: f32,
+    pub band: f32,
+    pub high: f32,
+}
+
+impl SvfK {
+    pub fn new(hz: f32, q: f32, sr: f32) -> Self {
+        let g = (core::f32::consts::PI * hz.clamp(5.0, 0.45 * sr) / sr).tan();
+        let k = 1.0 / q.max(0.05);
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        SvfK {
+            k,
+            a1,
+            a2: g * a1,
+            a3: g * g * a1,
+        }
+    }
+}
+
+impl Svf {
+    #[inline]
+    pub fn run(&mut self, x: f32, k: &SvfK) -> Bands {
+        let v3 = x - self.b;
+        let v1 = k.a1 * self.a + k.a2 * v3;
+        let v2 = self.b + k.a2 * self.a + k.a3 * v3;
+        self.a = 2.0 * v1 - self.a;
+        self.b = 2.0 * v2 - self.b;
+        Bands {
+            low: v2,
+            band: k.k * v1,
+            high: x - k.k * v1 - v2,
+        }
+    }
+}
+
+// ── What rings ──────────────────────────────────────────────────────────────
+
+/// Up to N things that ring when they are pushed: the modes of a panel, a bell or a
+/// plank. Side by side in memory, so that the compiler does several at once.
+#[derive(Clone, Copy)]
+pub struct Modes<const N: usize> {
+    y1: [f32; N],
+    y2: [f32; N],
+    a1: [f32; N],
+    a2: [f32; N],
+    gain: [f32; N],
+}
+
+impl<const N: usize> Default for Modes<N> {
+    fn default() -> Self {
+        Modes {
+            y1: [0.0; N],
+            y2: [0.0; N],
+            a1: [0.0; N],
+            a2: [0.0; N],
+            gain: [0.0; N],
+        }
+    }
+}
+
+impl<const N: usize> Modes<N> {
+    /// Mode `i`: its pitch, how long until it has died away, and how loud a push of
+    /// one sample of 1 makes it.
+    pub fn set(&mut self, i: usize, hz: f32, seconds: f32, gain: f32, sr: f32) {
+        if hz >= 0.45 * sr || hz <= 0.0 {
+            self.a1[i] = 0.0;
+            self.a2[i] = 0.0;
+            self.gain[i] = 0.0;
+            return;
+        }
+        let r = decay(seconds, sr);
+        let w = TAU * hz / sr;
+        self.a1[i] = 2.0 * r * w.cos();
+        self.a2[i] = -r * r;
+        self.gain[i] = gain * w.sin();
+    }
+    #[inline]
+    pub fn push(&mut self, force: f32) -> f32 {
+        let mut sum = 0.0;
+        for i in 0..N {
+            let y = self.a1[i] * self.y1[i] + self.a2[i] * self.y2[i] + self.gain[i] * force;
+            self.y2[i] = self.y1[i];
+            self.y1[i] = y;
+            sum += y;
+        }
+        sum
+    }
+    pub fn still(&mut self) {
+        self.y1 = [0.0; N];
+        self.y2 = [0.0; N];
+    }
+}
+
+/// A pipe or a gap: what goes in comes out N samples later at most.
+#[derive(Clone)]
+pub struct Delay<const N: usize> {
+    buffer: [f32; N],
+    at: usize,
+}
+
+impl<const N: usize> Default for Delay<N> {
+    fn default() -> Self {
+        Delay {
+            buffer: [0.0; N],
+            at: 0,
+        }
+    }
+}
+
+impl<const N: usize> Delay<N> {
+    #[inline]
+    pub fn read(&self, samples: usize) -> f32 {
+        self.buffer[(self.at + N - samples.clamp(1, N)) % N]
+    }
+    #[inline]
+    pub fn write(&mut self, x: f32) {
+        self.buffer[self.at] = x;
+        self.at = (self.at + 1) % N;
+    }
+}
+
+/// A blow: a push that lasts `seconds`, shaped like half a wave. The shorter, the
+/// brighter what it hits.
+#[derive(Clone, Copy, Default)]
+pub struct Blow {
+    phase: f32,
+    step: f32,
+    force: f32,
+}
+
+impl Blow {
+    pub fn new(seconds: f32, force: f32, sr: f32) -> Self {
+        let step = 1.0 / (seconds * sr).max(1.0);
+        // The same push whatever its length.
+        Blow {
+            phase: 0.0,
+            step,
+            force: force * step * 1.57,
+        }
+    }
+    #[inline]
+    pub fn step(&mut self) -> f32 {
+        if self.phase >= 1.0 || self.force == 0.0 {
+            return 0.0;
+        }
+        let y = sin1(0.5 * self.phase) * self.force;
+        self.phase += self.step;
+        y
+    }
+    pub fn done(&self) -> bool {
+        self.phase >= 1.0 || self.force == 0.0
+    }
+}
+
+/// Something loud that dies away by itself: level times a factor each sample.
+#[derive(Clone, Copy, Default)]
+pub struct Fade {
+    pub level: f32,
+    factor: f32,
+}
+
+impl Fade {
+    pub fn new(level: f32, seconds: f32, sr: f32) -> Self {
+        Fade {
+            level,
+            factor: decay(seconds, sr),
+        }
+    }
+    #[inline]
+    pub fn step(&mut self) -> f32 {
+        let y = self.level;
+        self.level *= self.factor;
+        y
+    }
+}
+
+// ── The way out ─────────────────────────────────────────────────────────────
+
+/// The last thing every voice does: what no speaker plays (under 38 Hz) is taken out, the
+/// air between it and you takes the highs, then comes its level, which never jumps.
+#[derive(Clone, Copy, Default)]
+pub struct Out {
+    left: [OnePole; 2],
+    right: [OnePole; 2],
+    floor: [[OnePole; 2]; 2],
+    deep: f32,
+    k: f32,
+    gain: f32,
+    step: f32,
+    fresh: bool,
+}
+
+impl Out {
+    /// Once a block. `air`: 0 right here, 1 far away or behind something.
+    pub fn set(&mut self, air: f32, gain: f32, frames: usize, sr: f32) {
+        self.deep = OnePole::k(38.0, sr);
+        self.k = OnePole::k(glide(19_000.0, 900.0, air.clamp(0.0, 1.0)), sr);
+        let gain = gain.clamp(0.0, 4.0);
+        if !self.fresh {
+            self.fresh = true;
+            self.gain = gain;
+        }
+        self.step = (gain - self.gain) / frames.max(1) as f32;
+    }
+    /// A one-shot that starts now is at its level at once.
+    pub fn jump(&mut self) {
+        self.fresh = false;
+        self.left = Default::default();
+        self.right = Default::default();
+        self.floor = Default::default();
+    }
+    #[inline]
+    pub fn run(&mut self, l: f32, r: f32) -> (f32, f32) {
+        self.gain += self.step;
+        let (k, deep) = (self.k, self.deep);
+        let [fl, fr] = &mut self.floor;
+        let l = fl[0].high(l, deep);
+        let l = fl[1].high(l, deep);
+        let r = fr[0].high(r, deep);
+        let r = fr[1].high(r, deep);
+        let a = self.left[0].low(l, k);
+        let l = self.left[1].low(a, k);
+        let b = self.right[0].low(r, k);
+        let r = self.right[1].low(b, k);
+        (soft(l * self.gain), soft(r * self.gain))
+    }
+}
+
+/// What a worklet writes to, both sides at once.
+pub fn silence(output: &mut [&mut [f32]]) {
+    for channel in output.iter_mut() {
+        channel.fill(0.0);
+    }
+}
+
+/// Makes the module's exports, but only where the crate is built as a module: the
+/// page's own crate links the same crates for their parameter lists.
+#[macro_export]
+macro_rules! worklet {
+    ($ty:ty) => {
+        #[cfg(all(target_arch = "wasm32", feature = "module"))]
+        ::awsm_audio_worklet::awsm_worklet!($ty);
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sine_is_a_sine() {
+        for i in 0..100 {
+            let p = i as f32 / 100.0;
+            assert!((sin1(p) - (TAU * p).sin()).abs() < 0.002, "{p}");
+        }
+    }
+
+    #[test]
+    fn a_mode_rings_at_its_pitch_and_dies_in_its_time() {
+        let sr = 48_000.0;
+        let mut m = Modes::<1>::default();
+        m.set(0, 1000.0, 0.5, 1.0, sr);
+        let out: Vec<f32> = (0..48_000)
+            .map(|i| m.push(if i == 0 { 1.0 } else { 0.0 }))
+            .collect();
+        let crossings = out[..4800]
+            .windows(2)
+            .filter(|w| w[0] < 0.0 && w[1] >= 0.0)
+            .count();
+        assert!((99..=101).contains(&crossings), "{crossings}");
+        let top = |a: usize| out[a..a + 480].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        let fall = 20.0 * (top(24_000) / top(0)).log10();
+        assert!((-62.0..-57.0).contains(&fall), "{fall}");
+    }
+}

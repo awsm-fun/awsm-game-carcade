@@ -1,0 +1,104 @@
+# The sound (audio/) into dist/audio/: one audio worklet.
+#
+#   mixer.wasm   the crate audio/mixer with all of audio/sounds/ in it. Always built for
+#                speed: it runs on the audio thread, and a slow build could not keep up.
+#   worklet.js   the browser's side of it
+#
+# dist/audio.stamp comes last and tells the dev server to reload the page.
+version: "3"
+
+vars:
+  AUDIO_SRC: "{{.ROOT_DIR}}/audio"
+  AUDIO_OUT: "{{.ROOT_DIR}}/dist/audio"
+  AUDIO_STAMP: "{{.ROOT_DIR}}/dist/audio.stamp"
+  # As in taskfile/renderer.yml.
+  AUDIO_WASM_FEATURES: >-
+    --enable-bulk-memory
+    --enable-bulk-memory-opt
+    --enable-call-indirect-overlong
+    --enable-multivalue
+    --enable-mutable-globals
+    --enable-nontrapping-float-to-int
+    --enable-reference-types
+    --enable-sign-ext
+  # audio/.cargo/config.toml makes wasm the target: what runs on your own computer names
+  # another one.
+  AUDIO_HOST:
+    sh: "rustc -vV | sed -n 's/^host: //p'"
+
+tasks:
+  build:
+    desc: "Audio: build into dist/audio, then dist/audio.stamp"
+    preconditions:
+      - sh: command -v wasm-opt >/dev/null
+        msg: "wasm-opt not found. It is part of Binaryen: `brew install binaryen` (macOS) or `apt install binaryen` (Linux)."
+    cmds:
+      - task: cargo
+        vars: { ARGS: "build --release" }
+      - rm -f "{{.AUDIO_STAMP}}"
+      - mkdir -p "{{.AUDIO_OUT}}"
+      - >-
+        wasm-opt -O3 {{.AUDIO_WASM_FEATURES}}
+        "{{.AUDIO_SRC}}/target/wasm32-unknown-unknown/release/mixer.wasm"
+        -o "{{.AUDIO_OUT}}/mixer.wasm"
+      - cp "{{.AUDIO_SRC}}/web/worklet.js" "{{.AUDIO_OUT}}/"
+      - date -u +%Y-%m-%dT%H:%M:%SZ > "{{.AUDIO_STAMP}}"
+
+  check:
+    desc: "Audio: the tests, clippy with warnings as errors, and a formatting check"
+    cmds:
+      - task: cargo
+        vars: { ARGS: "clippy -- -D warnings" }
+      - task: cargo
+        vars: { ARGS: "clippy --target {{.AUDIO_HOST}} --workspace --all-targets -- -D warnings" }
+      - task: cargo
+        vars: { ARGS: "test --target {{.AUDIO_HOST}} --workspace --lib" }
+      - task: cargo
+        vars: { ARGS: "fmt --all --check" }
+
+  render:
+    desc: "Audio: write every sound to a file and say how loud, how long and how bright it is, e.g. `task audio:render -- engine` (OUT=<folder>)"
+    vars:
+      OUT: '{{.OUT | default (joinPath .ROOT_DIR "media/original/audio/renders" (now | date "2006-01-02"))}}'
+      SOUNDS: '{{.CLI_ARGS | default "engine road impact weapon flight interface place"}}'
+    cmds:
+      - for: { var: SOUNDS }
+        task: cargo
+        vars: { ARGS: 'run -q --release --target {{.AUDIO_HOST}} -p {{.ITEM}} --example {{.ITEM}}-render -- "{{.OUT}}"' }
+
+  mix:
+    desc: "Audio: record a match of four bots and write all of its sound to a file, with levels and costs (SEED=<n> OUT=<folder>)"
+    vars:
+      SEED: '{{.SEED | default "7"}}'
+      OUT: '{{.OUT | default (joinPath .ROOT_DIR "media/original/audio/renders" (now | date "2006-01-02") (printf "mix-%s" (.SEED | default "7")))}}'
+    cmds:
+      - task: :app:configure
+        vars: { PRESET: release }
+      - cd "{{.ROOT_DIR}}/app" && cmake --build --preset release --target record_match
+      - mkdir -p "{{.OUT}}"
+      - '"{{.ROOT_DIR}}/app/build/release/record_match" "{{.OUT}}/match.bin" 90 {{.SEED}}'
+      - task: cargo
+        vars: { ARGS: 'run -q --release --target {{.AUDIO_HOST}} -p mixer --example mix -- "{{.OUT}}/match.bin" "{{.OUT}}" 3 80' }
+
+  fmt:
+    desc: "Audio: format the Rust sources"
+    cmds:
+      - task: cargo
+        vars: { ARGS: "fmt --all" }
+
+  clean:
+    desc: "Audio: remove cargo's target directory and the built files in dist"
+    cmds:
+      - rm -rf "{{.AUDIO_SRC}}/target" "{{.AUDIO_OUT}}" "{{.AUDIO_STAMP}}"
+
+  # `cargo {{.ARGS}}` in audio/. The remap keeps your home folder's path out of the wasm.
+  cargo:
+    internal: true
+    dir: "{{.AUDIO_SRC}}"
+    requires:
+      vars: [ARGS]
+    cmds:
+      - >-
+        RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=home"
+        CARGO_TARGET_DIR="{{.AUDIO_SRC}}/target"
+        cargo {{.ARGS}}

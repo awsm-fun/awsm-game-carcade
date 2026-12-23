@@ -1,0 +1,27 @@
+[package]
+name = "mixer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# The browser loads the cdylib; the tests and the mix (examples/mix.rs) link the rlib.
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+awsm-audio-worklet.workspace = true
+engine.workspace = true
+flight.workspace = true
+impact.workspace = true
+interface.workspace = true
+master.workspace = true
+place.workspace = true
+road.workspace = true
+weapon.workspace = true
+
+[dev-dependencies]
+dsp = { workspace = true, features = ["measure"] }
