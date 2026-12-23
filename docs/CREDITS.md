@@ -5,6 +5,6 @@ sky, every surface and every effect. No photos, scans or downloaded models.
 
 | What | From | Licence |
 | --- | --- | --- |
-| The letters on the shops, stalls and cars | The font built into [Blender](https://www.blender.org) | Free to use |
+| The letters on the shops, stalls and cars | [Inter](https://rsms.me/inter/), by The Inter Project Authors | SIL Open Font License 1.1 |
 
 The names on the shops are made up.

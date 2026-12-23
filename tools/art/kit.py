@@ -4,6 +4,7 @@ Runs inside Blender, which brings the fonts and the ray casting.
 """
 
 import math
+import pathlib
 import random
 
 import bpy
@@ -244,13 +245,20 @@ def from_blender(thing, color=(1, 1, 1), turned=False):
     return mesh
 
 
+def lettering():
+    """Inter, which comes with Blender and is free to use (docs/CREDITS.md)."""
+    folder = pathlib.Path(bpy.utils.system_resource("DATAFILES")) / "fonts"
+    return bpy.data.fonts.load(str(folder / "Inter.woff2"), check_existing=True)
+
+
 def text(words, size=1.0, depth=0.05, color=(1, 1, 1), spacing=1.0):
     """Letters standing in the XY plane, read from +Z, centred."""
     curve = bpy.data.curves.new("words", "FONT")
+    curve.font = lettering()
     curve.body, curve.size, curve.extrude = words, size, depth
     curve.align_x, curve.align_y, curve.space_character = "CENTER", "CENTER", spacing
     curve.resolution_u = 2
-    curve.offset = size * 0.012  # a little bolder
+    curve.offset = size * 0.022  # a little bolder
     thing = bpy.data.objects.new("words", curve)
     bpy.context.collection.objects.link(thing)
     bpy.context.view_layer.update()
