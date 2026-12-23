@@ -113,7 +113,7 @@ def build():
 
     # ── The end of the pier: a jump to the barge, and a plank back ──
     a.ramp(0, 0, PIER_Z1 - 6, 0, 11, 12, 3.6, WOOD, "big_ramp")
-    a.box(-13, 13, -1.6, -0.4, 78, 104, METAL, "barge")
+    a.box(-13, 13, -10.4, -0.4, 78, 104, METAL, "barge")  # down into the water
     a.wall((-12.7, 78), (-12.7, 104), -0.4, 0.8, 0.5, METAL, "barge_rail")
     a.wall((12.7, 86), (12.7, 104), -0.4, 0.8, 0.5, METAL, "barge_rail")
     a.wall((-13, 103.7), (13, 103.7), -0.4, 0.8, 0.5, METAL, "barge_rail")

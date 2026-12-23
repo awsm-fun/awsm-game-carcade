@@ -270,6 +270,17 @@ static void test_pickups_stand_free(void) {
     }
 }
 
+// The barge is solid down into the water, or the camera looks into it from below.
+static void test_the_barge_has_a_hull(void) {
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 5});
+    for (float y = -1.0f; y > -9.0f; y -= 1.0f) {
+        b3RayResult hit =
+            b3World_CastRayClosest(match()->world, (b3Pos){0.0f, y, 70.0f},
+                                   (b3Vec3){0.0f, 0.0f, 20.0f}, b3DefaultQueryFilter());
+        CHECK(hit.hit);
+    }
+}
+
 // What was pushed into the sea is back where it stood, once nobody is there.
 static void test_loose_things_come_back(void) {
     sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 5});
@@ -403,6 +414,7 @@ static void test_a_wreck_is_nobody(void) {
 }
 
 int main(void) {
+    test_the_barge_has_a_hull();
     test_pickups_stand_free();
     test_loose_things_come_back();
     test_choosing_a_weapon();

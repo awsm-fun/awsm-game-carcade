@@ -105,7 +105,7 @@ static const arena_piece BOARDWALK_PIECES[] = {
     // big_ramp
     {ARENA_WEDGE, ARENA_SURFACE_WOOD, {0.0f, 1.8f, 52.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {5.5f, 1.8f, 6.0f}},
     // barge
-    {ARENA_BOX, ARENA_SURFACE_METAL, {0.0f, -1.0f, 91.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {13.0f, 0.6f, 13.0f}},
+    {ARENA_BOX, ARENA_SURFACE_METAL, {0.0f, -5.4f, 91.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {13.0f, 5.0f, 13.0f}},
     // barge_rail
     {ARENA_BOX, ARENA_SURFACE_METAL, {-12.7f, 0.0f, 91.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 0.4f, 13.0f}},
     {ARENA_BOX, ARENA_SURFACE_METAL, {12.7f, 0.0f, 95.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 0.4f, 9.0f}},

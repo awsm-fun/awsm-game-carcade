@@ -620,18 +620,18 @@ def beach(art):
 def barge(art, piece):
     x, y, z = piece.half
     top(art, piece, "paint", shade(TEAL, 0.85), 2.0)
-    art.put("paint", beam((x, y + 1.6, z), 0.08, shade(CORAL, 0.55), faces="xXzZy", step=3), (0, -1.62, 0), frame=piece)
+    art.put("paint", beam((x, 2.2, z), 0.08, shade(CORAL, 0.55), faces="xXzZ", step=3), (0, y - 2.22, 0), frame=piece)
     # The hull down into the water, red under the line and dark with weed at it.
-    top_, line = -y - 3.2, SEA - piece.position[1]
-    for y1, y0, inset, color in ((top_, line + 1.3, 0.0, shade(NAVY, 1.5)), (line + 1.3, line + 1.05, 0.0, WHITE),
-                                 (line + 1.05, line + 0.35, 0.0, shade(CORAL, 0.5)), (line + 0.35, line - 2.0, 0.0, (0.05, 0.07, 0.05))):
+    top_, line = y - 4.4, SEA - piece.position[1]
+    for y1, y0, color in ((top_, line + 1.3, shade(NAVY, 1.5)), (line + 1.3, line + 1.05, WHITE),
+                                 (line + 1.05, line + 0.35, shade(CORAL, 0.5)), (line + 0.35, -y, (0.05, 0.07, 0.05))):
         art.put("paint", beam((x - 0.02, (y1 - y0) / 2, z - 0.02), 0.0, color, faces="xXzZ", step=3), (0, (y1 + y0) / 2, 0), frame=piece)
     # Tyres along its side, weed and rust where the water reaches.
     for s in (-1, 1):
         for i in range(7):
             for end, turn in (((-x + 2 * x * (i + 0.5) / 7, s * (z + 0.12)), 0), ((s * (x + 0.12), -z + 2 * z * (i + 0.5) / 7), 90)):
                 ring = [(0.42 * math.cos(k * math.pi / 6), 0.42 * math.sin(k * math.pi / 6), 0) for k in range(13)]
-                art.put("rubber", tube(ring, 0.15, (0.05, 0.05, 0.05), 6), (end[0], -0.75, end[1]), quat(turn), frame=piece)
+                art.put("rubber", tube(ring, 0.15, (0.05, 0.05, 0.05), 6), (end[0], y - 1.35, end[1]), quat(turn), frame=piece)
     # Yellow and black along the edge you land on.
     n = 24
     for i in range(n):
