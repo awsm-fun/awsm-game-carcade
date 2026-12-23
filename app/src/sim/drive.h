@@ -15,8 +15,8 @@ void car_drive(sim_match *match, int index, const sim_input *input, sim_events *
 void car_read(sim_car *car);
 
 // Puts a car down at rest.
-// Whether it was asked to drive for a while and can't get away: hung up on its
-// hull, or neither forwards nor backwards helps. Call it once after every tick.
+// Whether it was asked to drive for a while and can't get away, neither forwards
+// nor backwards. Call it once after every tick.
 bool car_is_stranded(sim_car *car);
 
 void car_place(sim_car *car, b3Vec3 position, b3Quat rotation);

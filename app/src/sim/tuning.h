@@ -21,7 +21,7 @@ static constexpr float SCRAPE = 13.0f;        // m/s it steers as if going, when
 // ── Nowhere to go ──
 static constexpr float STRANDED_ROOM = 2.0f; // m: moving less than this is getting nowhere
 static constexpr int STRANDED_AFTER = 90;    // ticks forwards, and as many backwards
-static constexpr int HUNG_AFTER = 120;       // ticks either way, with wheels in the air
+static constexpr int HUNG_AFTER = 45;        // the same with wheels in the air
 
 // ── Slides ──
 static constexpr float SLIDE_FROM_SPEED = 7.0f; // m/s

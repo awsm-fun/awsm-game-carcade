@@ -369,6 +369,24 @@ static void test_pushing_is_not_stuck(void) {
     b3Vec3 at = me()->position;
     run(900);
     CHECK(b3Distance(at, me()->position) < 2.0f);
+
+    // Nor with the front wheels lifted, on a bin that is pushed into the shops.
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 1});
+    in[0] = (sim_input){0};
+    run(30);
+    sim_match *m = (sim_match *)(uintptr_t)sim_get();
+    car_place(&m->cars[0], (b3Vec3){0.0f, 0.05f, -38.0f}, arena_yaw(B3_PI));
+    in[0].drive = 127;
+    for (int t = 0; t < 600; ++t) {
+        run(1);
+        for (int i = 0; i < events.count; ++i) {
+            CHECK(events.list[i].type != SIM_EVENT_PLACED || events.list[i].car != 0);
+        }
+    }
+    b3Vec3 held = me()->position;
+    in[0].drive = -127; // and it backs out by itself
+    run(120);
+    CHECK(b3Distance(held, me()->position) > 5.0f);
 }
 
 // Nobody starts a match, or comes back into one, facing a wall.

@@ -225,8 +225,8 @@ uint64_t sim_hash(void) {
         mix_body(&hash, car->body);
         float rules[] = {car->steer, car->drive, car->turbo, car->grip_back};
         mix(&hash, rules, sizeof rules);
-        uint16_t counts[] = {car->hop_wait,      car->air_ticks,  car->down_ticks, car->righting,
-                             car->tried_forward, car->tried_back, car->tried_hung};
+        uint16_t counts[] = {car->hop_wait, car->air_ticks,     car->down_ticks,
+                             car->righting, car->tried_forward, car->tried_back};
         mix(&hash, counts, sizeof counts);
     }
     for (int i = 0; i < match->prop_count; ++i) {
