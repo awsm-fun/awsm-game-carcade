@@ -66,6 +66,10 @@ static uint32_t fill_layout(bridge_header *h) {
     h->timing_stride = (uint32_t)sizeof(bridge_timing);
     offset += align_up(h->timing_capacity * h->timing_stride);
 
+    h->hud_offset = offset;
+    h->hud_words = BRIDGE_HUD_WORDS;
+    offset += align_up((uint32_t)sizeof(bridge_hud));
+
     h->total_size = offset;
     return offset;
 }
@@ -128,6 +132,20 @@ bridge_stats *bridge_get_stats(bridge_header *bridge) {
 
 bridge_ring *bridge_get_ring(bridge_header *bridge, int which) {
     return at(bridge, bridge->ring_offset[which]);
+}
+
+// ── The HUD's numbers ──────────────────────────────────────────────────────
+
+void bridge_hud_write(bridge_header *bridge, const float *values, int count) {
+    bridge_hud *hud = at(bridge, bridge->hud_offset);
+    uint32_t sequence = atomic_load_explicit(&hud->sequence, memory_order_relaxed);
+    atomic_store(&hud->sequence, sequence + 1u);
+    for (int i = 0; i < count && i < BRIDGE_HUD_WORDS; ++i) {
+        uint32_t bits;
+        memcpy(&bits, &values[i], sizeof bits);
+        atomic_store(&hud->words[i], bits);
+    }
+    atomic_store(&hud->sequence, sequence + 2u);
 }
 
 // ── Timing table ───────────────────────────────────────────────────────────

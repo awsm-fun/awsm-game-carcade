@@ -44,6 +44,9 @@ def write(layout):
     out += ["};", "", f"static const arena_place {upper}_STARTS[] = {{"]
     for position, yaw in layout.starts:
         out.append(f"    {{{numbers(position)}, {number(math.radians(yaw))}}},")
+    out += ["};", "", f"static const arena_pickup {upper}_PICKUPS[] = {{"]
+    for position, good in layout.pickups:
+        out.append(f"    {{{numbers(position)}, {'true' if good else 'false'}}},")
     out += ["};", ""]
     path = ROOT / "app" / "src" / "sim" / f"arena_{layout.name}.inc"
     path.write_text("\n".join(out))

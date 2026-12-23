@@ -24,6 +24,7 @@ typedef struct car_spec {
 
     // ── Weight ──
     float mass;          // kg
+    float health;        // what it takes
     float centre_height; // of the mass, above the ground
     float inertia;       // times a solid box's; more is calmer in the air
 

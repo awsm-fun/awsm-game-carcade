@@ -59,6 +59,12 @@ typedef struct arena_place {
     float yaw; // radians, 0 faces +Z
 } arena_place;
 
+// Where something to pick up lies. `good`: a better one, in a place that costs you.
+typedef struct arena_pickup {
+    float position[3];
+    bool good;
+} arena_pickup;
+
 typedef struct arena_prop {
     uint8_t kind;
     arena_place place;
@@ -66,11 +72,13 @@ typedef struct arena_prop {
 
 typedef struct arena_spec {
     const char *name;
-    float fall; // below this height a car is lost
-    int piece_count, prop_count, start_count;
+    float fall;  // below this height a car is lost
+    bool mapped; // small enough for a map (nav.h), so bots can drive here
+    int piece_count, prop_count, start_count, pickup_count;
     const arena_piece *pieces;
     const arena_prop *props;
     const arena_place *starts;
+    const arena_pickup *pickups;
 } arena_spec;
 
 const arena_spec *arena_get_spec(int arena);

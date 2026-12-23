@@ -56,6 +56,13 @@ void headless_stick(bridge_header *bridge, float x, float y) {
     push(bridge, BRIDGE_RING_DOM_TO_APP, &rec);
 }
 
+void headless_menu(bridge_header *bridge, uint32_t action, uint32_t value) {
+    bridge_record rec = {.type = BRIDGE_EV_MENU};
+    rec.u[0] = action;
+    rec.u[1] = value;
+    push(bridge, BRIDGE_RING_DOM_TO_APP, &rec);
+}
+
 void headless_dev_start(bridge_header *bridge, uint32_t level) {
     bridge_record rec = {.type = BRIDGE_EV_DEV_START};
     rec.u[0] = level;

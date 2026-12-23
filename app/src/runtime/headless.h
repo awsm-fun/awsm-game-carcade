@@ -28,11 +28,12 @@ void headless_scene_ready(bridge_header *bridge, uint32_t collider_count);
 
 // Plays the page's part of user input.
 void headless_set_canvas(bridge_header *bridge, uint32_t width, uint32_t height);
-void headless_key(bridge_header *bridge, uint32_t key, bool down);    // event + held state
-void headless_stick(bridge_header *bridge, float steer, float drive); // a gamepad's stick
-void headless_dev_start(bridge_header *bridge, uint32_t level);       // a `?dev` page's start
-void headless_click(bridge_header *bridge, float ndc_x, float ndc_y); // left mouse button
-void headless_hover(bridge_header *bridge, float ndc_x, float ndc_y); // the pointer, no event
+void headless_key(bridge_header *bridge, uint32_t key, bool down);          // event + held state
+void headless_stick(bridge_header *bridge, float steer, float drive);       // a gamepad's stick
+void headless_menu(bridge_header *bridge, uint32_t action, uint32_t value); // a page's button
+void headless_dev_start(bridge_header *bridge, uint32_t level);             // a `?dev` page's start
+void headless_click(bridge_header *bridge, float ndc_x, float ndc_y);       // left mouse button
+void headless_hover(bridge_header *bridge, float ndc_x, float ndc_y);       // the pointer, no event
 // A right-button mouse drag by (dx, dy) CSS pixels.
 void headless_right_drag(bridge_header *bridge, float dx_px, float dy_px);
 // A finger swiping (dx, dy) CSS pixels at a steady speed over `duration_ms`.

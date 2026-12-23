@@ -1,0 +1,86 @@
+// What the page keeps and works out by itself: settings, high scores, lessons
+// and the order in the table.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { clockText, standings } from '../hud.js';
+import { CAR, CUE, EVENT, HUD, MENU, PHASE, SCREEN } from '../layout.js';
+import { Lessons } from '../lessons.js';
+import { addScore, readScores } from '../scores.js';
+import { GameSettings } from '../settings.js';
+
+function storage(start = {}) {
+  const kept = new Map(Object.entries(start));
+  return { get: (key) => kept.get(key) ?? null, set: (key, text) => kept.set(key, text), kept };
+}
+
+test('high scores: the best eight, the older one first when equal', () => {
+  const s = storage();
+  for (const score of [100, 300, 200, 300, 50, 60, 70, 80, 90]) addScore(s, 'ABC', score);
+  const list = readScores(s);
+  assert.deepEqual(list.map((e) => e.score), [300, 300, 200, 100, 90, 80, 70, 60]);
+  assert.ok(list[0].id < list[1].id);
+});
+
+test('a broken high score list is an empty one, and a broken line is left out', () => {
+  assert.deepEqual(readScores(storage({ scores: '{not json' })), []);
+  assert.deepEqual(readScores(storage({ scores: '7' })), []);
+  const mixed = JSON.stringify([null, { name: '<b>', score: 9 }, { name: 'OK1', score: 'x' }, { name: 'OK2', score: 5 }]);
+  assert.deepEqual(readScores(storage({ scores: mixed })).map((e) => e.name), ['OK2']);
+});
+
+test('settings are remembered, told to the game, and survive nonsense', () => {
+  const s = storage();
+  const sent = [];
+  const settings = new GameSettings(s, (action, value) => sent.push([action, value]));
+  settings.set('shake', 50);
+  assert.deepEqual(sent.at(-1), [MENU.SHAKE, 50]);
+  settings.set('calm', 1); // less motion: no shake at all, whatever its setting
+  assert.deepEqual(sent.at(-1), [MENU.SHAKE, 0]);
+  assert.equal(new GameSettings(s, () => {}).get('shake'), 50);
+  assert.equal(new GameSettings(storage({ game_settings: 'null' }), () => {}).get('shake'), 100);
+  assert.equal(new GameSettings(storage({ game_settings: '{"shake":"lots"}' }), () => {}).get('shake'), 100);
+  assert.equal(new GameSettings(storage(), () => {}, true).get('calm'), 1);
+});
+
+test('a lesson comes until it is done, and never again', () => {
+  const s = storage();
+  const hud = new Float32Array(126);
+  hud[HUD.SCREEN] = SCREEN.PLAY;
+  hud[HUD.PHASE] = PHASE.PLAY;
+  hud[HUD.WEAPON] = -1;
+  const lessons = new Lessons(s);
+  const line = () => {
+    let text = '';
+    for (let i = 0; i < 40; i++) text = lessons.update(hud, 0.1);
+    return text;
+  };
+  assert.match(line(), /to drive/);
+  hud[HUD.SPEED] = 20;
+  lessons.update(hud, 0.1);
+  assert.match(line(), /gun/);
+  const by = (car) => Object.assign(new Float32Array(5), { [CUE.CAR]: car });
+  lessons.event(EVENT.SHOT, by(1), 0); // a rival's shot teaches nothing
+  assert.match(line(), /gun/);
+  lessons.event(EVENT.SHOT, by(0), 0);
+  assert.match(line(), /glows/);
+  hud[HUD.PHASE] = PHASE.COUNTDOWN;
+  assert.equal(line(), '');
+  assert.deepEqual(s.kept.get('lessons').split(','), ['drive', 'gun']);
+});
+
+test('the table goes by points, then by who lost fewer cars', () => {
+  const hud = new Float32Array(126);
+  const set = (car, score, deaths) => {
+    hud[HUD.CARS + car * CAR.SIZE + CAR.SCORE] = score;
+    hud[HUD.CARS + car * CAR.SIZE + CAR.DEATHS] = deaths;
+  };
+  set(0, 100, 2);
+  set(1, 100, 1);
+  set(2, -50, 0);
+  set(3, 400, 5);
+  assert.deepEqual(standings(hud), [3, 1, 0, 2]);
+});
+
+test('the clock says 0:00 only when it is over', () => {
+  assert.deepEqual([300, 61.2, 9.01, 0.1, 0, -1].map(clockText), ['5:00', '1:02', '0:10', '0:01', '0:00', '0:00']);
+});

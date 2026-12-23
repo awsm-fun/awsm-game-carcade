@@ -31,8 +31,10 @@
 enum {
     SIM_HZ = 60,
     SIM_CARS = 4,
-    SIM_WHEELS = 4,  // front left, front right, rear left, rear right
-    SIM_PROPS = 96,  // loose things, at most
+    SIM_WHEELS = 4, // front left, front right, rear left, rear right
+    SIM_PROPS = 96, // loose things, at most
+    SIM_SHOTS = 32, // in the air at once
+    SIM_PICKUPS = 24,
     SIM_EVENTS = 64, // in one tick, at most; more are dropped, the same in every browser
 };
 
@@ -65,7 +67,44 @@ enum {
     SIM_BUTTON_HANDBRAKE = 1u << 0,
     SIM_BUTTON_TURBO = 1u << 1,
     SIM_BUTTON_HOP = 1u << 2,
+    SIM_BUTTON_FIRE = 1u << 3,   // the machine gun, held
+    SIM_BUTTON_WEAPON = 1u << 4, // the chosen pickup
+    SIM_BUTTON_SPECIAL = 1u << 5,
+    SIM_BUTTON_PARRY = 1u << 6,
+    SIM_BUTTON_NEXT = 1u << 7, // choose another weapon
+    SIM_BUTTON_PREVIOUS = 1u << 8,
+    SIM_BUTTON_FIRST = 1u << 9, // choose one directly: << 0, 1, 2
+    SIM_BUTTON_HORN = 1u << 12, // does nothing
 };
+
+// ── Weapons and pickups ────────────────────────────────────────────────────
+
+typedef enum sim_weapon {
+    SIM_WEAPON_ROCKET,  // straight, fast, hurts most
+    SIM_WEAPON_SEEKER,  // follows, for less
+    SIM_WEAPON_PINBALL, // bounces off walls, and gains with each bounce
+    SIM_WEAPONS,
+} sim_weapon;
+
+// What lies on the ground: a weapon (the same numbers), or one of these.
+enum {
+    SIM_PICKUP_REPAIR = SIM_WEAPONS,
+    SIM_PICKUP_TURBO,
+    SIM_PICKUP_SHIELD,
+    SIM_PICKUP_KINDS,
+};
+
+// How a car was hurt or wrecked.
+typedef enum sim_how {
+    SIM_BY_GUN,
+    SIM_BY_ROCKET, // in the order of sim_weapon
+    SIM_BY_SEEKER,
+    SIM_BY_PINBALL,
+    SIM_BY_BLAST, // another car's wreck
+    SIM_BY_RAM,
+    SIM_BY_WALL, // thrown into the arena
+    SIM_BY_FALL,
+} sim_how;
 
 // ── Events ─────────────────────────────────────────────────────────────────
 
@@ -79,6 +118,19 @@ typedef enum sim_event_type {
     SIM_EVENT_RIGHT,  // a car rolls itself back onto its wheels
     SIM_EVENT_PLACED, // a car is somewhere else at once: don't glide there
     SIM_EVENT_PROP,   // a loose thing was knocked: other = its index, value = speed
+
+    SIM_EVENT_SHOT,    // the gun: from `where` along `normal`, value = how far, other = car or -1
+    SIM_EVENT_JAM,     // the gun overheated
+    SIM_EVENT_LAUNCH,  // other = sim_weapon
+    SIM_EVENT_BOUNCE,  // a pinball, off a wall: value = how often so far
+    SIM_EVENT_EXPLODE, // value = how wide, other = sim_how, car = whose
+    SIM_EVENT_HURT,    // value = damage, other = by whom or -1
+    SIM_EVENT_SAVED,   // a shield or a parry took it: other = by whom or -1
+    SIM_EVENT_PARRY,   // the bumper flashes; value = 1 when it threw something back
+    SIM_EVENT_WRECK,   // other = by whom or -1, value = sim_how
+    SIM_EVENT_POINTS,  // value = how many, other = for a wreck: the multiplier; 0: for helping
+    SIM_EVENT_PICKUP,  // other = SIM_PICKUP_*
+    SIM_EVENT_PHASE,   // value = the new sim_phase
 } sim_event_type;
 
 typedef struct sim_event {
@@ -111,6 +163,31 @@ typedef struct sim_wheel {
     uint8_t surface; // ARENA_SURFACE_*
 } sim_wheel;
 
+// What a bot has on its mind. See bots.c.
+typedef struct sim_bot {
+    uint8_t skill;  // 0: a person drives; 1 easy .. 3 hard
+    uint8_t temper; // SIM_TEMPER_*
+    int8_t rival;   // whom it is after, or -1
+    int8_t pickup;  // or what it is getting, or -1
+    uint16_t think; // ticks until it thinks again
+    uint16_t stuck; // how long it has not moved
+    uint16_t back;  // ticks left of reversing
+    uint16_t fire;  // ticks left of holding the gun's button
+    uint16_t wait;  // before the next weapon
+    int16_t node;   // where it is on the map, or -1
+    bool direct;    // it drives straight at what it wants
+    float wander;   // how far off it steers, now
+    b3Vec3 aim;     // where it drives to
+} sim_bot;
+
+enum {
+    SIM_TEMPER_HUNTER,
+    SIM_TEMPER_COWARD,
+    SIM_TEMPER_TRICKSTER,
+    SIM_TEMPER_BRUTE,
+    SIM_TEMPERS,
+};
+
 typedef struct sim_car {
     uint8_t kind; // CAR_*
     b3BodyId body;
@@ -140,12 +217,59 @@ typedef struct sim_car {
     b3Vec3 position, velocity, angular;
     b3Quat rotation;
     float speed; // along its own nose
+
+    // ── The fight ──
+    float health; // of its spec's
+    float heat;   // the gun's, 0 .. 1
+    bool jammed;  // until it has cooled down
+    uint8_t gun_wait, weapon_wait;
+    uint8_t ammo[SIM_WEAPONS];
+    int8_t weapon; // the chosen one, or -1
+    uint8_t parry; // ticks left of the flash
+    uint8_t parry_wait;
+    uint16_t shield;  // ticks left
+    uint16_t wrecked; // ticks until it is back; 0: it drives
+    uint8_t ram_wait[SIM_CARS];
+
+    int32_t score;
+    uint16_t wrecks, deaths;
+    uint8_t streak;            // wrecks since its last own
+    uint8_t chain;             // wrecks in quick succession
+    uint16_t chain_left;       // ticks to add another
+    float damage_by[SIM_CARS]; // since it last came back
+    int8_t last_by;            // who hurt it last, or -1
+    uint32_t last_tick;
+    sim_bot bot;
 } sim_car;
 
 typedef struct sim_prop {
     uint8_t kind; // ARENA_PROP_*
     b3BodyId body;
+    uint16_t gone; // ticks until it is back: it fell off
 } sim_prop;
+
+typedef struct sim_shot {
+    bool live;
+    uint8_t kind; // sim_weapon
+    int8_t owner;
+    int8_t target; // a seeker's, or -1
+    uint8_t bounces;
+    uint16_t age;
+    float damage;
+    b3Vec3 position, velocity;
+} sim_shot;
+
+typedef struct sim_pickup {
+    uint8_t kind;  // SIM_PICKUP_*
+    uint16_t wait; // ticks until it is there again; 0: take it
+} sim_pickup;
+
+typedef enum sim_phase {
+    SIM_PHASE_FREE,      // no clock and no end: driving around, or waiting for others
+    SIM_PHASE_COUNTDOWN, // everyone stands still
+    SIM_PHASE_PLAY,
+    SIM_PHASE_OVER,
+} sim_phase;
 
 typedef struct sim_match {
     uint32_t tick;
@@ -155,12 +279,20 @@ typedef struct sim_match {
     sim_car cars[SIM_CARS];
     int prop_count;
     sim_prop props[SIM_PROPS];
+    sim_shot shots[SIM_SHOTS];
+    int pickup_count;
+    sim_pickup pickups[SIM_PICKUPS];
+    uint8_t phase;  // sim_phase
+    uint32_t clock; // ticks left of it
+    uint32_t length;
 } sim_match;
 
 typedef struct sim_setup {
     uint8_t arena;
     uint8_t cars[SIM_CARS]; // CAR_*
+    uint8_t bots[SIM_CARS]; // 0: a person; 1 .. 3: a bot, and how good
     uint32_t seed;
+    uint32_t length; // ticks; 0: no countdown, no clock, no end
 } sim_setup;
 
 // Starts a match, dropping the one before it.
@@ -168,6 +300,9 @@ void sim_start(const sim_setup *setup);
 
 // One tick. `events` (may be null) is emptied first.
 void sim_step(const sim_input inputs[SIM_CARS], sim_events *events);
+
+// Who leads, or -1 while two share it or nobody has points.
+int sim_leader(const sim_match *match);
 
 // What a ray through the arena hits first, for the camera. Loose things and cars
 // don't count. Returns false if nothing; changes nothing.

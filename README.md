@@ -3,8 +3,9 @@
 Four ridiculous cars, big weapons, and no game server: a car combat game for the
 browser, played straight between the players.
 
-**It is early.** So far you can drive one car around a pier made of plain grey shapes:
-slide, jump, knock things over. Under it is what the rest needs: C game code, WebGPU
+**It is early.** So far it is you against three bots, all in the same car, for five
+minutes on a pier made of plain shapes. There is a machine gun, three weapons to pick
+up, and the sea to push each other into. No sound yet, and no other players. Under it is what the rest needs: C game code, WebGPU
 drawing in a thread of its own, and physics that every browser computes the same way
 and can rewind.
 
@@ -48,7 +49,8 @@ flowchart LR
   `python3 tools/art/boardwalk.py` writes the shapes the match uses, and
   `python3 tools/art/greybox.py media/live/bundle` a plain scene to drive around in.
   It replaces only a scene it made itself.
-- `dom/game.js`: which keys reach the game, and the HUD's words.
+- `dom/`: the page. `game.js` says which keys reach the game, `hud.js` draws what lies
+  over the match, `screens.js` the title, pause, settings and results, `game.css` their look.
 - `media/live/bundle/`: the scene the renderer loads (`scene.toml` and `assets/`). What
   it is made from is in `media/original/`. Media is too big for git, so all of `media/`
   is ignored. Without a scene the tests run, but the game doesn't: copy `media/live/`

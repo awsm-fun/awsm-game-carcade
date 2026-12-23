@@ -1,0 +1,274 @@
+// bots.c — see bots.h. A bot thinks a few times a second: whom to go after, what
+// to fetch, which way. In between it only steers, and shoots what it sees.
+
+#include "sim/bots.h"
+
+#include "sim/fight.h"
+#include "sim/nav.h"
+#include "sim/tuning.h"
+
+// How good they are: by skill, 1 .. 3.
+static const struct {
+    int think;    // ticks between thoughts
+    int react;    // ticks before it shoots at what it sees
+    int again;    // ticks between weapons, at least
+    float wander; // how badly it steers, rad
+    float cone;   // how well it must be lined up to shoot: cosine
+    float parry;  // chance to parry, each tick that it could
+} SKILLS[4] = {
+    {0},
+    {34, 42, 330, 0.34f, 0.955f, 0.0f},
+    {22, 22, 190, 0.18f, 0.970f, 0.025f},
+    {13, 9, 110, 0.06f, 0.978f, 0.075f},
+};
+
+// What it counts on when it stops: twice the braking, m/s².
+static constexpr float BOT_BRAKES = 18.0f;
+
+void bots_start(sim_match *m) {
+    for (int i = 0; i < SIM_CARS; ++i) {
+        sim_bot *bot = &m->cars[i].bot;
+        // All four are there, in other cars every time.
+        bot->temper = (uint8_t)(((uint32_t)i + (m->random >> 8)) % SIM_TEMPERS);
+        bot->rival = bot->pickup = -1;
+        bot->node = -1;
+        bot->think = (uint16_t)(1 + 5 * i); // not all in the same tick
+        bot->aim = m->cars[i].position;
+    }
+}
+
+static bool ground_at(b3Vec3 at) {
+    float fraction;
+    b3Vec3 normal;
+    at.y += 2.0f;
+    return sim_look(at, (b3Vec3){0.0f, -9.0f, 0.0f}, &fraction, &normal);
+}
+
+static int find_rival(sim_match *m, int index) {
+    const sim_car *car = &m->cars[index];
+    int leader = sim_leader(m), best = -1;
+    float best_worth = 1e9f;
+    for (int i = 0; i < SIM_CARS; ++i) {
+        const sim_car *other = &m->cars[i];
+        if (i == index || other->wrecked > 0) {
+            continue;
+        }
+        float worth = b3Distance(other->position, car->position);
+        worth *= 0.55f + 0.45f * other->health / car_get_spec(other->kind)->health;
+        worth *= i == leader ? 0.8f : 1.0f;
+        worth *= i == car->bot.rival ? 0.7f : 1.0f;                                 // sticks to one
+        worth *= car->last_by == i && m->tick - car->last_tick < 240 ? 0.7f : 1.0f; // hits back
+        if (worth < best_worth) {
+            best_worth = worth;
+            best = i;
+        }
+    }
+    return best;
+}
+
+static int find_pickup(const sim_match *m, int index, float *far) {
+    const sim_car *car = &m->cars[index];
+    const arena_spec *arena = arena_get_spec(m->arena);
+    bool weak = car->health < 0.45f * car_get_spec(car->kind)->health;
+    bool armed = car->weapon >= 0;
+    int best = -1;
+    *far = 1e9f;
+    for (int p = 0; p < m->pickup_count; ++p) {
+        if (m->pickups[p].wait > 0) {
+            continue;
+        }
+        const float *at = arena->pickups[p].position;
+        float worth = b3Distance(car->position, (b3Vec3){at[0], at[1], at[2]});
+        int kind = m->pickups[p].kind;
+        if (kind == SIM_PICKUP_REPAIR) {
+            worth *= weak ? 0.35f : 3.0f;
+        } else if (kind == SIM_PICKUP_TURBO) {
+            worth *= 1.6f;
+        } else if (kind < SIM_WEAPONS && armed) {
+            worth *= 1.8f;
+        }
+        if (worth < *far) {
+            *far = worth;
+            best = p;
+        }
+    }
+    return best;
+}
+
+static b3Vec3 pickup_place(const sim_match *m, int p) {
+    const float *at = arena_get_spec(m->arena)->pickups[p].position;
+    return (b3Vec3){at[0], at[1], at[2]};
+}
+
+static void think(sim_match *m, int index) {
+    sim_car *car = &m->cars[index];
+    sim_bot *bot = &car->bot;
+    const int every = SKILLS[bot->skill].think;
+    bot->think = (uint16_t)(every + (int)(sim_random(m) * 8.0f));
+    bot->wander = (sim_random(m) - 0.5f) * 2.0f * SKILLS[bot->skill].wander;
+
+    bot->rival = (int8_t)find_rival(m, index);
+    float far;
+    int pickup = find_pickup(m, index, &far);
+    bool weak = car->health < 0.45f * car_get_spec(car->kind)->health;
+    bool armed = car->weapon >= 0;
+    // How far it goes for something on the ground, by temper.
+    static const float FETCH[SIM_TEMPERS] = {[SIM_TEMPER_HUNTER] = 28.0f,
+                                             [SIM_TEMPER_COWARD] = 80.0f,
+                                             [SIM_TEMPER_TRICKSTER] = 50.0f,
+                                             [SIM_TEMPER_BRUTE] = 14.0f};
+    float reach = FETCH[bot->temper] * (armed ? 0.5f : 1.5f) + (weak ? 60.0f : 0.0f);
+    bot->pickup = (int8_t)(far < reach || bot->rival < 0 ? pickup : -1);
+
+    b3Vec3 goal = car->position;
+    if (bot->pickup >= 0) {
+        goal = pickup_place(m, bot->pickup);
+    } else if (bot->rival >= 0) {
+        const sim_car *rival = &m->cars[bot->rival];
+        goal = rival->position;
+    }
+    int node = nav_find(car->position);
+    bot->node = (int16_t)(node >= 0 ? node : bot->node);
+    int there = nav_find(goal);
+    bot->direct =
+        b3DistanceSquared(goal, car->position) < 1600.0f && nav_straight(car->position, goal);
+    if (bot->direct) {
+        bot->aim = goal;
+    } else if (!nav_next(car->position, bot->node, there, &bot->aim)) {
+        // No way there (it is in the air, say): towards the middle meanwhile.
+        bot->pickup = -1;
+        int middle = nav_find(b3Vec3_zero);
+        if (!nav_next(car->position, bot->node, middle, &bot->aim)) {
+            bot->aim = b3Vec3_zero;
+        }
+    }
+}
+
+// Whether something would hit it in the next few ticks.
+static bool in_danger(const sim_match *m, int index) {
+    const sim_car *car = &m->cars[index];
+    for (int i = 0; i < SIM_SHOTS; ++i) {
+        const sim_shot *shot = &m->shots[i];
+        if (!shot->live || (shot->owner == index && shot->bounces == 0)) {
+            continue;
+        }
+        b3Vec3 to = b3Sub(car->position, shot->position);
+        float closing = b3Dot(b3Sub(shot->velocity, car->velocity), to);
+        float far = b3Length(to);
+        if (closing > 0.0f && far * far < closing * 0.2f + 6.0f) {
+            return true;
+        }
+    }
+    return false;
+}
+
+sim_input bots_drive(sim_match *m, int index) {
+    sim_car *car = &m->cars[index];
+    sim_bot *bot = &car->bot;
+    sim_input input = {0};
+    bool arrived = b3DistanceSquared(bot->aim, car->position) < 9.0f;
+    if (bot->think == 0 || (arrived && bot->think < 60000 && car->grounded > 0)) {
+        think(m, index);
+    }
+    bot->think -= bot->think > 0 ? 1 : 0;
+    bot->wait -= bot->wait > 0 ? 1 : 0;
+    if (bot->direct && bot->pickup < 0 && bot->rival >= 0) {
+        // Straight at it, but not after it into the sea.
+        const sim_car *rival = &m->cars[bot->rival];
+        b3Vec3 there = b3MulAdd(rival->position, 0.3f, rival->velocity);
+        if (rival->wrecked == 0 && b3AbsFloat(there.y - car->position.y) < 3.0f &&
+            ground_at(there)) {
+            bot->aim = there;
+        }
+    }
+
+    // ── Steering ──
+    b3Vec3 to = b3InvRotateVector(car->rotation, b3Sub(bot->aim, car->position));
+    float right = b3Atan2(-to.x, to.z) + bot->wander;
+    float off = b3AbsFloat(right);
+    float far = sqrtf(to.x * to.x + to.z * to.z);
+    float steer = b3ClampFloat(right * 2.2f, -1.0f, 1.0f);
+    float drive = 1.0f;
+    if (off > 0.6f && car->speed > 13.0f) {
+        drive = 0.0f;
+    }
+    if (off > 1.0f && off < 2.5f && car->speed > 11.0f) {
+        input.buttons |= SIM_BUTTON_HANDBRAKE;
+    }
+    if (off > 2.0f && far < 9.0f && car->speed < 6.0f) {
+        drive = -1.0f; // it is right behind: back up rather than circle
+        steer = -steer;
+    }
+    // ── Stuck ──
+    bot->stuck = car->grounded > 0 && b3AbsFloat(car->speed) < 1.2f ? bot->stuck + 1 : 0;
+    if (bot->stuck > 28) {
+        bot->stuck = 0;
+        bot->back = (uint16_t)(30 + (int)(sim_random(m) * 30.0f));
+    }
+    if (bot->back > 0) {
+        bot->back -= 1;
+        drive = -1.0f;
+        steer = steer > 0.0f ? -1.0f : 1.0f;
+        input.buttons &= (uint16_t)~SIM_BUTTON_HANDBRAKE;
+    }
+
+    // ── The edge ──
+    // Looks as far ahead as it needs to stop. When there is nothing there it brakes,
+    // and turns to where there is.
+    float moving = b3Length(car->velocity);
+    if (car->grounded >= 3 && moving > 1.0f) {
+        float reach = 3.0f + 0.25f * moving + moving * moving / BOT_BRAKES;
+        b3Vec3 way = b3MulSV(reach / moving, car->velocity);
+        b3Vec3 side = {0.6f * way.z, 0.0f, -0.6f * way.x}; // to the left
+        bool ahead =
+            ground_at(b3Add(car->position, way)) && ground_at(b3MulAdd(car->position, 0.5f, way));
+        bool left = ground_at(b3Add(car->position, b3Add(b3MulSV(0.8f, way), side)));
+        bool right_side = ground_at(b3Add(car->position, b3Sub(b3MulSV(0.8f, way), side)));
+        bool forwards = car->speed > 0.0f;
+        if (!ahead) {
+            drive = forwards ? -1.0f : 1.0f;
+            bot->back = forwards && moving < 4.0f ? 30 : 0;
+            input.buttons &= (uint16_t)~SIM_BUTTON_HANDBRAKE;
+        }
+        if (forwards && left != right_side) {
+            steer = left ? b3MinFloat(steer, -0.6f) : b3MaxFloat(steer, 0.6f);
+        }
+    }
+
+    // ── Turbo: to ram, or on a long way ──
+    bool rams = bot->temper == SIM_TEMPER_BRUTE || bot->temper == SIM_TEMPER_HUNTER;
+    b3Vec3 soon = b3MulAdd(car->position, 1.3f, car->velocity);
+    if (off < 0.2f && drive > 0.9f && ground_at(soon) &&
+        car->turbo > (car->boosting ? 0.02f : 0.45f) &&
+        ((rams && bot->direct && far > 10.0f && bot->pickup < 0) ||
+         (far > 14.0f && bot->skill > 1))) {
+        input.buttons |= SIM_BUTTON_TURBO;
+    }
+
+    // ── Shooting ──
+    b3Vec3 way;
+    int seen = fight_aim(m, index, 55.0f, SKILLS[bot->skill].cone, &way);
+    bot->fire = seen >= 0 ? (uint16_t)b3MinInt(bot->fire + 1, 1000) : 0;
+    if (bot->fire > SKILLS[bot->skill].react && car->heat < 0.92f) {
+        input.buttons |= SIM_BUTTON_FIRE;
+    }
+    if (bot->wait == 0 && car->weapon >= 0) {
+        float range = b3Distance(car->position, seen >= 0 ? m->cars[seen].position : bot->aim);
+        bool good = seen >= 0 && bot->fire > SKILLS[bot->skill].react && range > 7.0f;
+        if (car->weapon == SIM_WEAPON_SEEKER && !good) {
+            good = fight_aim(m, index, 60.0f, 0.8f, &way) >= 0;
+        }
+        if (good) {
+            input.buttons |= SIM_BUTTON_WEAPON;
+            bot->wait = (uint16_t)(SKILLS[bot->skill].again + (int)(sim_random(m) * 90.0f));
+        }
+    }
+    if (car->parry_wait == 0 && SKILLS[bot->skill].parry > 0.0f && in_danger(m, index) &&
+        sim_random(m) < SKILLS[bot->skill].parry) {
+        input.buttons |= SIM_BUTTON_PARRY;
+    }
+
+    input.steer = (int8_t)(steer * 127.0f);
+    input.drive = (int8_t)(drive * 127.0f);
+    return input;
+}

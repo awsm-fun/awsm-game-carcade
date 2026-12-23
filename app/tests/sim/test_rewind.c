@@ -17,7 +17,7 @@
 
 // Changes whenever the game step does. If you meant to change the game, put in
 // the new one that the test prints; native and wasm must agree on it.
-static constexpr uint64_t EXPECTED = 0xdb63dec5e8907edeull;
+static constexpr uint64_t EXPECTED = 0xfa9066a9fee785e2ull;
 
 enum {
     TICKS = 60 * 90,
@@ -57,7 +57,9 @@ static void play(int tick, bool guess) {
 
 int main(void) {
     static uint64_t truth[TICKS + 1];
-    const sim_setup setup = {.arena = ARENA_BOARDWALK, .seed = 7};
+    // Two of them bots, and a clock: everything there is takes part.
+    const sim_setup setup = {
+        .arena = ARENA_BOARDWALK, .seed = 7, .bots = {0, 0, 2, 3}, .length = TICKS - 400};
 
     sim_start(&setup);
     double driven = 0.0;

@@ -29,6 +29,9 @@ static const arena_spec ARENAS[ARENA_COUNT] = {
             .prop_count = COUNT(BOARDWALK_PROPS),
             .starts = BOARDWALK_STARTS,
             .start_count = COUNT(BOARDWALK_STARTS),
+            .pickups = BOARDWALK_PICKUPS,
+            .pickup_count = COUNT(BOARDWALK_PICKUPS),
+            .mapped = true,
         },
     [ARENA_PROVING] =
         {
@@ -42,6 +45,7 @@ static const arena_spec ARENAS[ARENA_COUNT] = {
 };
 
 static_assert(COUNT(BOARDWALK_PROPS) <= SIM_PROPS, "too many loose things");
+static_assert(COUNT(BOARDWALK_PICKUPS) <= SIM_PICKUPS, "too many pickups");
 
 static const arena_prop_spec PROPS[ARENA_PROP_KINDS] = {
     [ARENA_PROP_CRATE] = {0, {0.55f, 0.55f, 0.55f}, 45.0f, 0.5f, 0.1f},

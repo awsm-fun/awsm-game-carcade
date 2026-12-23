@@ -208,6 +208,10 @@ void game_key(runtime_state *runtime, game_state *game, uint32_t key, bool down)
 // the scene is ready; never on a page without `?dev`.
 void game_dev_start(runtime_state *runtime, game_state *game, uint32_t level);
 
+// A button of the page's screens (BRIDGE_EV_MENU). Called whether or not the scene
+// is ready.
+void game_menu(runtime_state *runtime, game_state *game, uint32_t action, uint32_t value);
+
 // A pointer or wheel event. Called whether or not the scene is ready (so the
 // camera can be turned while it loads): check runtime_scene_ready() before
 // touching the world.
@@ -320,6 +324,14 @@ void runtime_send_cue_more(runtime_state *runtime, uint32_t cue, float value, ve
 // whether it was sent. Cue ids from RUNTIME_CUE_IDS up are always sent.
 bool runtime_send_cue_throttled(runtime_state *runtime, uint32_t cue, float value, vec3 where,
                                 float min_gap_s);
+
+// ── The HUD ──
+
+// The picture's width over its height.
+float runtime_aspect(const runtime_state *runtime);
+
+// What the page shows over the picture. Call it once a step.
+void runtime_set_hud(runtime_state *runtime, const float *values, int count);
 
 // ── Stats panel ──
 

@@ -197,8 +197,11 @@ typedef struct bridge_header {
     uint32_t timing_capacity; // 108  entries in the table
     uint32_t timing_stride;   // 112  bytes per entry
 
-    uint32_t reserved1[3]; // 116
-} bridge_header;           // 128
+    uint32_t hud_offset; // 116  the bridge_hud
+    uint32_t hud_words;  // 120  how many numbers it holds
+
+    uint32_t reserved1; // 124
+} bridge_header;        // 128
 
 // ── Input state (dom → app) ────────────────────────────────────────────────
 
@@ -227,6 +230,7 @@ enum {
     BRIDGE_KEY_HORN = 18,
     BRIDGE_KEY_PAUSE = 19,
     BRIDGE_KEY_CONFIRM = 20,
+    BRIDGE_KEY_WEAPON = 24, // uses the chosen weapon
     // Pressed by the page itself.
     BRIDGE_KEY_AWAY = 21,  // the page lost focus
     BRIDGE_KEY_CALM = 22,  // held while the system asks for less motion
@@ -440,6 +444,18 @@ typedef struct bridge_record {
     }; //  8
 } bridge_record; // 64
 
+enum { BRIDGE_HUD_WORDS = 126 };
+
+// What the page shows over the picture, as numbers: written whole by the app
+// after every step, read by the page once a frame. What each one means is up to
+// the game (game/hud.h, dom/hud.js). `sequence` is odd while it is being written,
+// and a reader that sees it change reads again.
+typedef struct bridge_hud {
+    _Atomic uint32_t sequence;                // 0
+    uint32_t reserved;                        // 4
+    _Atomic uint32_t words[BRIDGE_HUD_WORDS]; // 8  bits of floats
+} bridge_hud;                                 // 512
+
 // Names cross the bridge as 32-bit hashes, never as strings: bridge_hash() of
 // the UTF-8 name (FNV-1a). Scene nodes and material variants are identified
 // this way. 0 means "none".
@@ -498,6 +514,9 @@ enum {
     // game's (game_dev_start in runtime.h); the runtime only passes it on.
     //                             u[0] = a level, the game's to read (0: none)
     BRIDGE_EV_DEV_START = 8,
+    // A button of the game's own screens. u[0] = which, u[1] = a number with it.
+    // Both are the game's (GAME_MENU_* in game/hud.h).
+    BRIDGE_EV_MENU = 9,
 
     // ── renderer → app ─────────────────────────────────────────────────────
     // Sent once per attach, after the scene is on screen, and again after
@@ -644,6 +663,11 @@ static_assert(offsetof(bridge_header, frame_time_us) == 96, "bridge_header.frame
 static_assert(offsetof(bridge_header, frame_time_valid) == 100, "bridge_header.frame_time_valid");
 static_assert(offsetof(bridge_header, timing_offset) == 104, "bridge_header.timing_offset");
 
+static_assert(offsetof(bridge_header, hud_offset) == 116, "bridge_header.hud_offset");
+
+static_assert(sizeof(bridge_hud) == 512, "bridge_hud size");
+static_assert(offsetof(bridge_hud, words) == 8, "bridge_hud.words");
+
 static_assert(sizeof(bridge_input) == 64, "bridge_input size");
 static_assert(offsetof(bridge_input, canvas_width) == 8, "bridge_input.canvas_width");
 static_assert(offsetof(bridge_input, pointer_ndc_x) == 16, "bridge_input.pointer_ndc_x");
@@ -719,6 +743,11 @@ void bridge_destroy(bridge_header *bridge);
 
 bridge_input *bridge_get_input(bridge_header *bridge);
 bridge_stats *bridge_get_stats(bridge_header *bridge);
+
+// ── The HUD's numbers ──
+
+// Replaces the first `count` of them, all at once for the reader.
+void bridge_hud_write(bridge_header *bridge, const float *values, int count);
 
 // ── Timing table ──
 
