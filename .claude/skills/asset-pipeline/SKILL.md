@@ -119,9 +119,10 @@ of this.
 ## The scene's format
 
 `bundle.py` writes `scene.toml`, the models and the shaders for the version of
-awsm-renderer in `renderer/Cargo.toml`. The renderer reads it strictly, so after an
-upgrade run `task media:scene`, `task build` and `task e2e`: the browser tests fail when a
-scene doesn't load. `app/src/game/view.c` finds nodes by name; change one only together
+awsm-renderer in `renderer/Cargo.toml`. The renderer skips keys it doesn't know without a
+word, so `tools/art/pack/` looks for them and stops. After an upgrade, change the version in
+its `Cargo.toml` too, run `task media:scene`, and compare pictures from before and after:
+a value can also change its meaning. `app/src/game/view.c` finds nodes by name; change one only together
 with it.
 
 Models are packed by `tools/art/pack/`. The site sends models and textures as they are, so

@@ -14,7 +14,7 @@ SUN_YAW, SUN_UP = 38.0, 15.0  # as in sky.py
 def settings():
     return {
         "shadows": {
-            "sscs_enabled": True, "sscs_step_count": 16, "sscs_step_world": 0.03, "sscs_thickness": 0.08,
+            "sscs_enabled": True, "sscs_step_count": 12, "sscs_step_world": 0.03, "sscs_thickness": 0.08,
             "atlas_size": 4096, "evsm_atlas_size": 1024,
         },
         "post_process": {
@@ -25,7 +25,7 @@ def settings():
                 "base_height": -8.0, "height_falloff": 0.085,
             },
             "ssr": {
-                "enabled": True, "intensity": 0.9, "max_distance": 60.0, "thickness": 0.6, "max_steps": 48,
+                "enabled": True, "intensity": 0.9, "max_distance": 60.0, "thickness": 0.6, "max_steps": 32,
                 "spread_cutoff": 0.45, "edge_fade": 0.08, "resolution_scale": 0.5,
             },
         },
