@@ -23,6 +23,8 @@ def build():
 
     # ── The shore: a concrete promenade with shops behind it ──
     a.box(-SHORE_X, SHORE_X, -DECK, 0, SHORE_Z0, SHORE_Z1, CONCRETE, "promenade")
+    # It stands on a wall in the water: nobody gets under the street, nor the camera.
+    a.box(-SHORE_X - 2, SHORE_X + 2, -10.4, -DECK, SHORE_Z0 - 8, SHORE_Z1 - 0.6, CONCRETE, "sea_wall")
     a.box(-SHORE_X - 1, SHORE_X + 1, 0, 9, SHORE_Z0 - 8, SHORE_Z0, CONCRETE, "shops")
     a.box(-SHORE_X - 2, -SHORE_X, 0, 6, SHORE_Z0, SHORE_Z1, CONCRETE, "end_wall")
     a.box(SHORE_X, SHORE_X + 2, 0, 6, SHORE_Z0, SHORE_Z1, CONCRETE, "end_wall")

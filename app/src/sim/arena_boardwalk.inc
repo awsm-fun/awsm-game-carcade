@@ -3,6 +3,8 @@
 static const arena_piece BOARDWALK_PIECES[] = {
     // promenade
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {0.0f, -0.6f, -57.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {62.0f, 0.6f, 15.0f}},
+    // sea_wall
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {0.0f, -5.8f, -61.3f}, {0.0f, 0.0f, 0.0f, 1.0f}, {64.0f, 4.6f, 18.7f}},
     // shops
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {0.0f, 4.5f, -76.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {63.0f, 4.5f, 4.0f}},
     // end_wall

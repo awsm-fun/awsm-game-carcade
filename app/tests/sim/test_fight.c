@@ -270,13 +270,17 @@ static void test_pickups_stand_free(void) {
     }
 }
 
-// The barge is solid down into the water, or the camera looks into it from below.
-static void test_the_barge_has_a_hull(void) {
+// The barge and the street are solid down into the water, or the camera looks into
+// them from below.
+static void test_nothing_hangs_in_the_air(void) {
     sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 5});
     for (float y = -1.0f; y > -9.0f; y -= 1.0f) {
         b3RayResult hit =
             b3World_CastRayClosest(match()->world, (b3Pos){0.0f, y, 70.0f},
                                    (b3Vec3){0.0f, 0.0f, 20.0f}, b3DefaultQueryFilter());
+        CHECK(hit.hit);
+        hit = b3World_CastRayClosest(match()->world, (b3Pos){20.0f, y, -36.0f},
+                                     (b3Vec3){0.0f, 0.0f, -20.0f}, b3DefaultQueryFilter());
         CHECK(hit.hit);
     }
 }
@@ -414,7 +418,7 @@ static void test_a_wreck_is_nobody(void) {
 }
 
 int main(void) {
-    test_the_barge_has_a_hull();
+    test_nothing_hangs_in_the_air();
     test_pickups_stand_free();
     test_loose_things_come_back();
     test_choosing_a_weapon();

@@ -336,6 +336,7 @@ def horse(art, color, saddle, position, rotation):
     mesh.add(tube([(0, 0.08, -0.60), (0, 0.16, -0.82), (0, -0.06, -1.05), (0, -0.28, -1.02)], [0.05, 0.08, 0.07, 0.01], mane, 7))
     mesh.add(tube([(0, 0.13, -0.24), (0, 0.10, 0.02), (0, 0.14, 0.24)], [0.17, 0.18, 0.15], saddle, 10))
     mesh.add(tube([(0, 0.12, 0.52), (0, 0.02, 0.50)], [0.235, 0.235], MUSTARD, 12))
+    mesh.positions = [tuple(0.88 * v for v in p) for p in mesh.positions]
     art.put("paint", mesh, position, rotation)
     art.put("paint", tube([(0, -0.35, 0), (0, 5.2 - position[1], 0)], 0.035, MUSTARD, 8), position, rotation)
 
@@ -347,7 +348,7 @@ def carousel_turning():
     for i in range(10):
         a = 2 * math.pi * i / 10
         r = 6.4 if i % 2 else 4.5
-        horse(art, *colors[i % 5], (r * math.sin(a), 3.15 + 0.32 * math.sin(i * 2.4), r * math.cos(a)), quat(math.degrees(a) + 90))
+        horse(art, *colors[i % 5], (r * math.sin(a), 3.80 + 0.16 * math.sin(i * 2.4), r * math.cos(a)), quat(math.degrees(a) + 90))
     return art
 
 
@@ -617,6 +618,16 @@ def beach(art):
 # ── The barge ──────────────────────────────────────────────────────────────
 
 
+def sea_wall(art, piece):
+    x, y, z = piece.half
+    art.put("concrete", beam((x, y, z), 0.05, (0.62, 0.60, 0.58), step=4, faces="xXZ"), frame=piece)
+    # Wet and green as far as the waves reach.
+    line = SEA - piece.position[1]
+    art.put("concrete", grid((-x, -y, z + 0.02), (2 * x, 0, 0), (0, line + 0.9 + y, 0), 24, 2, (0.16, 0.19, 0.14)), frame=piece)
+    for i in range(13):
+        art.put("concrete", beam((0.5, y, 0.35), 0.1, (0.55, 0.53, 0.52), step=3, faces="xXZ"), (-x + 2 * x * (i + 0.5) / 13, 0, z + 0.2), frame=piece)
+
+
 def barge(art, piece):
     x, y, z = piece.half
     top(art, piece, "paint", shade(TEAL, 0.85), 2.0)
@@ -788,6 +799,8 @@ def build():
             deck(art, piece)
         elif tag == "promenade":
             concrete_box(art, piece)
+        elif tag == "sea_wall":
+            sea_wall(art, piece)
         elif tag == "end_wall":
             art.put("concrete", beam(piece.half, 0.08, (0.95, 0.92, 0.88), step=2.5), frame=piece)
         elif tag == "bank":
