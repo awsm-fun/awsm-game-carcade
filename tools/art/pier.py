@@ -524,7 +524,7 @@ def city(art):
         far = r.choice((0, 0, 1, 2))
         z = -96 - far * 45 + r.uniform(-6, 6)
         w, h, d = r.uniform(6, 10), r.uniform(9, 17) + far * 9, r.uniform(6, 9)
-        color = shade(r.choice((CREAM, PINK, WHITE, SKY, (0.72, 0.52, 0.40))), r.uniform(0.6, 0.85))
+        color = shade(r.choice((CREAM, PINK, WHITE, SKY, (0.72, 0.52, 0.40))), r.uniform(0.30, 0.48))
         art.put("plain", beam((w, h, d), 0.1, color), (x, h, z))
         art.put("plain", beam((w * 0.4, 1.5, d * 0.4), 0.1, shade(color, 0.8)), (x + r.uniform(-2, 2), 2 * h + 1.5, z))
         cols, rows = int(w / 1.3), int(h / 1.8)
@@ -548,9 +548,9 @@ def beach(art):
     """Sand under the promenade, running into the sea on both sides."""
     for side in (-1, 1):
         x0, x1 = (SHORE_X, 420) if side > 0 else (-420, -SHORE_X)
-        sheet = grid((x0, -1.5, -76), (x1 - x0, 0, 0), (0, 0, -90), 14, 3, (0.80, 0.66, 0.48), lambda p: (p[0], p[2]))
+        sheet = grid((x0, -1.5, -76), (x1 - x0, 0, 0), (0, 0, -90), 14, 3, (0.46, 0.35, 0.24), lambda p: (p[0], p[2]))
         art.put("sand", sheet)
-        slope = grid((x0, SEA - 0.8, -34), (x1 - x0, 0, 0), (0, -SEA - 0.7, -42), 14, 8, (0.72, 0.58, 0.42), lambda p: (p[0], p[2]))
+        slope = grid((x0, SEA - 0.8, -34), (x1 - x0, 0, 0), (0, -SEA - 0.7, -42), 14, 8, (0.36, 0.27, 0.19), lambda p: (p[0], p[2]))
         art.put("sand", slope)
     r = art.random
     for i in range(26):  # parasols

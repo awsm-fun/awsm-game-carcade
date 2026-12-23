@@ -18,10 +18,10 @@ def settings():
             "atlas_size": 4096, "evsm_atlas_size": 1024,
         },
         "post_process": {
-            "tonemapping": "aces", "exposure": -0.15, "bloom": True, "bloom_threshold": 1.4, "bloom_knee": 0.5,
+            "tonemapping": "aces", "exposure": -0.45, "bloom": True, "bloom_threshold": 1.4, "bloom_knee": 0.5,
             "bloom_intensity": 0.22, "bloom_scatter": 0.7,
             "atmosphere": {
-                "mode": "fog", "color": floats((0.92, 0.60, 0.44)), "density": 0.0026,
+                "mode": "fog", "color": floats((0.62, 0.42, 0.40)), "density": 0.0024,
                 "base_height": -8.0, "height_falloff": 0.085,
             },
             "ssr": {
@@ -39,5 +39,5 @@ def light(scene):
         "skybox": ktx("sky_small"), "specular": ktx("reflections"), "irradiance": ktx("light"),
         "stream": {"skybox": [scene.file("sky", SKY / "sky.ktx2")]},
     }
-    scene.sun(SUN_YAW, SUN_UP, (1.0, 0.66, 0.36), 7.5, resolution=2048, max_distance=150.0, cascade_count=3,
+    scene.sun(SUN_YAW, SUN_UP, (1.0, 0.62, 0.32), 10.5, resolution=2048, max_distance=150.0, cascade_count=3,
               cascade_split_lambda=0.75)

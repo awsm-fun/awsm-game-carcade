@@ -31,6 +31,12 @@ static const char *const PICKUP_NODES[SIM_PICKUP_KINDS] = {
     [SIM_PICKUP_TURBO] = "pickup_turbo",     [SIM_PICKUP_SHIELD] = "pickup_shield",
 };
 
+// The Ferris wheel's middle and size, as in tools/art/boardwalk.py.
+static const vec3 WHEEL_HUB = {0.0f, 15.0f, 4.0f};
+constexpr float WHEEL_RADIUS = 13.0f;
+constexpr float WHEEL_SPEED = 0.09f; // rad/s
+constexpr float SEA = -8.2f;
+
 static vec3 to_vec3(b3Vec3 v) {
     return (vec3){v.x, v.y, v.z};
 }
@@ -78,6 +84,20 @@ static void show_car(runtime_state *runtime, game_state *game, int index) {
                        to_vec3(car->position), to_quat(car->rotation));
 }
 
+// The wheel turns, and what hangs from it stays upright.
+static void step_scenery(runtime_state *runtime, const game_state *game, bool teleport) {
+    float turned = fmodf(game->time * WHEEL_SPEED, 2.0f * MATH3D_PI);
+    runtime_set_pose(runtime, SLOT_WHEEL, WHEEL_HUB,
+                     quat_from_axis_angle((vec3){1.0f, 0.0f, 0.0f}, turned), teleport);
+    for (int i = 0; i < GAME_GONDOLAS; ++i) {
+        float angle = turned + 2.0f * MATH3D_PI * (float)i / (float)GAME_GONDOLAS;
+        vec3 at = {0.0f, WHEEL_RADIUS * cosf(angle), WHEEL_RADIUS * sinf(angle)};
+        float swing = 0.05f * sinf(game->time * 0.9f + (float)i * 1.7f);
+        runtime_set_pose(runtime, (uint32_t)(SLOT_GONDOLAS + i), vec3_add(WHEEL_HUB, at),
+                         quat_from_axis_angle((vec3){1.0f, 0.0f, 0.0f}, swing), teleport);
+    }
+}
+
 void view_begin(runtime_state *runtime, game_state *game) {
     const sim_match *match = sim_get();
     for (int c = 0; c < SIM_CARS; ++c) {
@@ -114,31 +134,28 @@ void view_begin(runtime_state *runtime, game_state *game) {
     }
     game->shown_crown = false;
     runtime_release_slot(runtime, SLOT_CROWN);
+    for (int c = 0; c < SIM_CARS; ++c) {
+        game->shown_burns[c] = 0;
+        game->shown_turbos[c] = false;
+        runtime_release_slot(runtime, (uint32_t)(SLOT_BURNS + c));
+        runtime_release_slot(runtime, (uint32_t)(SLOT_TURBOS + c));
+        for (int w = 0; w < SIM_WHEELS; ++w) {
+            game->skids[c][w].sliding = false;
+        }
+    }
+    for (int i = 0; i < GAME_SKIDS; ++i) {
+        game->skid_left[i] = 0;
+        runtime_release_slot(runtime, (uint32_t)(SLOT_SKIDS + i));
+    }
+    runtime_spawn_node(runtime, SLOT_WHEEL, "ferris_wheel", WHEEL_HUB, quat_identity());
+    for (int i = 0; i < GAME_GONDOLAS; ++i) {
+        runtime_spawn_node(runtime, (uint32_t)(SLOT_GONDOLAS + i), "gondola", WHEEL_HUB,
+                           quat_identity());
+    }
+    step_scenery(runtime, game, true);
 }
 
 // ── What is only drawn ─────────────────────────────────────────────────────
-
-static void add_effect(runtime_state *runtime, game_state *game, const char *node,
-                       game_effect effect) {
-    int index = game->next_effect;
-    game->next_effect = (index + 1) % GAME_EFFECTS;
-    effect.left = effect.life;
-    game->effects[index] = effect;
-    uint32_t slot = (uint32_t)(SLOT_EFFECTS + index);
-    runtime_spawn_node(runtime, slot, node, effect.position, effect.rotation);
-    if (effect.grows) {
-        runtime_set_scale(runtime, slot, 0.2f * effect.size);
-    }
-}
-
-static void add_flash(runtime_state *runtime, game_state *game, vec3 at, float size, int life) {
-    add_effect(runtime, game, "fx_flash",
-               (game_effect){.life = (uint8_t)life,
-                             .grows = true,
-                             .size = size,
-                             .position = at,
-                             .rotation = quat_identity()});
-}
 
 // +Z turned towards `way`.
 static quat facing(vec3 way) {
@@ -148,17 +165,45 @@ static quat facing(vec3 way) {
                     quat_from_axis_angle((vec3){1.0f, 0.0f, 0.0f}, pitch));
 }
 
+// Particles are flat: they are turned towards the camera.
+static quat to_camera(runtime_state *runtime, vec3 at) {
+    return facing(vec3_sub(runtime_get_camera(runtime)->eye, at));
+}
+
+static uint32_t add_effect(runtime_state *runtime, game_state *game, const char *node,
+                           game_effect effect) {
+    int index = game->next_effect;
+    game->next_effect = (index + 1) % GAME_EFFECTS;
+    effect.left = effect.life;
+    game->effects[index] = effect;
+    uint32_t slot = (uint32_t)(SLOT_EFFECTS + index);
+    runtime_spawn_node(runtime, slot, node, effect.position, effect.rotation);
+    return slot;
+}
+
+// Fire, smoke, sparks: `node` says which, `life` is in steps.
+static void add_puff(runtime_state *runtime, game_state *game, const char *node, vec3 at,
+                     float size, int life) {
+    uint32_t slot = add_effect(runtime, game, node,
+                               (game_effect){.life = (uint8_t)life,
+                                             .puffs = true,
+                                             .position = at,
+                                             .rotation = to_camera(runtime, at)});
+    runtime_set_scale(runtime, slot, size);
+}
+
 static void add_tracer(runtime_state *runtime, game_state *game, const sim_event *event) {
     constexpr float STEP = 5.0f; // m
-    vec3 way = to_vec3(event->normal);
+    vec3 way = to_vec3(event->normal), from = to_vec3(event->where);
     add_effect(runtime, game, "fx_tracer",
                (game_effect){.life = (uint8_t)clampf(event->value / STEP, 1.0f, 16.0f),
-                             .position = to_vec3(event->where),
+                             .position = from,
                              .step = vec3_scale(way, STEP),
                              .rotation = facing(way)});
+    add_puff(runtime, game, "fx_muzzle", from, 1.0f, 4);
     if (event->other >= 0 || event->value < 70.0f) {
-        vec3 end = vec3_add(to_vec3(event->where), vec3_scale(way, event->value));
-        add_flash(runtime, game, end, 0.35f, 4);
+        vec3 end = vec3_add(from, vec3_scale(way, event->value));
+        add_puff(runtime, game, "fx_spark", end, 1.0f, 22);
     }
 }
 
@@ -172,14 +217,76 @@ static void step_effects(runtime_state *runtime, game_state *game) {
         effect->left -= 1;
         if (effect->left == 0) {
             runtime_release_slot(runtime, slot);
-        } else if (effect->grows) {
-            float t = 1.0f - (float)effect->left / (float)effect->life;
-            // Quickly out, then in again.
-            float wide = t < 0.35f ? t / 0.35f : 1.0f - (t - 0.35f) / 0.65f;
-            runtime_set_scale(runtime, slot, effect->size * fmaxf(wide, 0.05f));
+        } else if (effect->puffs) {
+            runtime_set_pose(runtime, slot, effect->position,
+                             to_camera(runtime, effect->position), false);
+            // Every second step is enough for what lasts.
+            if (effect->life < 30 || (effect->left & 1) == 0) {
+                runtime_set_slot_uniform(runtime, slot, "age",
+                                         1.0f - (float)effect->left / (float)effect->life);
+            }
         } else {
             effect->position = vec3_add(effect->position, effect->step);
             runtime_set_pose(runtime, slot, effect->position, effect->rotation, false);
+        }
+    }
+}
+
+// ── Rubber, smoke and dust off the tyres ───────────────────────────────────
+
+static void add_skid(runtime_state *runtime, game_state *game, vec3 from, vec3 to, vec3 up) {
+    int index = game->next_skid;
+    game->next_skid = (index + 1) % GAME_SKIDS;
+    game->skid_left[index] = 1500;
+    // Lies along the way it was made, a hair above the ground.
+    vec3 z = vec3_normalize(vec3_sub(to, from));
+    vec3 x = vec3_normalize(vec3_cross(up, z));
+    vec3 y = vec3_cross(z, x);
+    b3Matrix3 axes = {{x.x, x.y, x.z}, {y.x, y.y, y.z}, {z.x, z.y, z.z}};
+    vec3 at = vec3_add(vec3_scale(vec3_add(from, to), 0.5f), vec3_scale(up, 0.018f));
+    runtime_spawn_node(runtime, (uint32_t)(SLOT_SKIDS + index), "fx_skid", at,
+                       to_quat(b3MakeQuatFromMatrix(&axes)));
+}
+
+static void step_skids(runtime_state *runtime, game_state *game) {
+    constexpr float PIECE = 1.9f; // m
+    constexpr int FADE = 180;
+    for (int c = 0; c < SIM_CARS; ++c) {
+        const sim_car *car = &sim_get()->cars[c];
+        for (int w = 0; w < SIM_WHEELS; ++w) {
+            const sim_wheel *wheel = &car->wheels[w];
+            game_skid *skid = &game->skids[c][w];
+            bool down = B3_IS_NON_NULL(wheel->joint) && car->wrecked == 0;
+            vec3 at = to_vec3(wheel->contact);
+            bool slides = down && fabsf(wheel->slip) > 3.2f;
+            if (!slides || !skid->sliding) {
+                skid->sliding = slides;
+                skid->from = at;
+                continue;
+            }
+            float made = vec3_length(vec3_sub(at, skid->from));
+            if (made > PIECE) {
+                if (made < 2.0f * PIECE) { // or else it jumped
+                    add_skid(runtime, game, skid->from, at, to_vec3(wheel->normal));
+                    if (w >= 2) {
+                        add_puff(runtime, game, "fx_tyre", vec3_add(at, (vec3){0.0f, 0.12f, 0.0f}),
+                                 clampf(fabsf(wheel->slip) / 9.0f, 0.6f, 1.3f), 48);
+                    }
+                }
+                skid->from = at;
+            }
+        }
+    }
+    for (int i = 0; i < GAME_SKIDS; ++i) {
+        uint32_t slot = (uint32_t)(SLOT_SKIDS + i);
+        if (game->skid_left[i] == 0) {
+            continue;
+        }
+        int left = --game->skid_left[i];
+        if (left == 0) {
+            runtime_release_slot(runtime, slot);
+        } else if (left < FADE && left % 12 == 0) {
+            runtime_set_slot_uniform(runtime, slot, "age", 1.0f - (float)left / (float)FADE);
         }
     }
 }
@@ -200,22 +307,34 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
             break;
         case SIM_EVENT_HIT:
             shake = mine && event->value > 4.0f ? clampf(event->value / 30.0f, 0.15f, 0.8f) : 0.0f;
+            if (event->car >= 0 && event->value > 5.0f) {
+                add_puff(runtime, game, "fx_spark", to_vec3(event->where),
+                         clampf(event->value / 12.0f, 0.8f, 2.2f), 28);
+            }
             break;
         case SIM_EVENT_LAND:
             shake = mine ? clampf(event->value / 26.0f, 0.0f, 0.6f) : 0.0f;
+            if (event->value > 5.0f) {
+                add_puff(runtime, game, "fx_dust", to_vec3(match->cars[event->car].position),
+                         clampf(event->value / 10.0f, 0.7f, 1.5f), 55);
+            }
             break;
         case SIM_EVENT_SHOT:
             add_tracer(runtime, game, event);
             break;
         case SIM_EVENT_EXPLODE: {
-            add_flash(runtime, game, to_vec3(event->where), fmaxf(event->value * 0.7f, 1.5f), 22);
+            add_puff(runtime, game, "fx_blast", to_vec3(event->where),
+                     clampf(event->value / 5.0f, 0.55f, 1.4f), 90);
             float far = b3Distance(event->where, match->cars[game->me].position);
             shake = clampf(1.0f - far / 35.0f, 0.0f, 1.0f);
             break;
         }
         case SIM_EVENT_WRECK:
-            if ((int)event->value != SIM_BY_FALL) { // the sea puts it out
-                add_flash(runtime, game, to_vec3(event->where), 5.0f, 30);
+            if ((int)event->value != SIM_BY_FALL) {
+                add_puff(runtime, game, "fx_blast", to_vec3(event->where), 1.7f, 120);
+            } else {
+                add_puff(runtime, game, "fx_splash", (vec3){event->where.x, SEA, event->where.z},
+                         1.5f, 80);
             }
             if (mine) {
                 game->killer = event->other;
@@ -223,8 +342,8 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
             }
             break;
         case SIM_EVENT_PARRY:
-            add_flash(runtime, game, to_vec3(match->cars[event->car].position),
-                      event->value > 0.0f ? 3.5f : 1.6f, 10);
+            add_puff(runtime, game, "fx_spark", to_vec3(match->cars[event->car].position),
+                     event->value > 0.0f ? 3.0f : 1.6f, 20);
             break;
         case SIM_EVENT_HURT:
             shake = mine ? clampf(event->value / 40.0f, 0.1f, 0.9f) : 0.0f;
@@ -253,6 +372,10 @@ static void step_shots(runtime_state *runtime, game_state *game) {
             show(runtime, slot, shows != 0 ? SHOT_NODES[shot->kind] : nullptr, position, rotation);
         } else if (shows != 0) {
             runtime_set_pose(runtime, slot, position, rotation, false);
+        }
+        if (shows != 0 && shot->kind != SIM_WEAPON_PINBALL && shot->age % 3 == 1) {
+            vec3 back = vec3_scale(vec3_normalize(to_vec3(shot->velocity)), -0.6f);
+            add_puff(runtime, game, "fx_trail", vec3_add(position, back), 1.0f, 42);
         }
     }
 }
@@ -312,6 +435,45 @@ static void step_marks(runtime_state *runtime, game_state *game) {
     }
 }
 
+// Smoke from a car that is nearly done, fire on a wreck, flames from the turbo.
+static void step_burns(runtime_state *runtime, game_state *game) {
+    enum { NOTHING, SMOKE, FIRE };
+    for (int c = 0; c < SIM_CARS; ++c) {
+        const sim_car *car = &sim_get()->cars[c];
+        float whole = car_get_spec(car->kind)->health;
+        uint8_t burns = NOTHING;
+        if (car->position.y < SEA + 2.0f) {
+            burns = NOTHING; // the sea puts it out
+        } else if (car->wrecked > 0) {
+            burns = FIRE;
+        } else if (car->health < 0.35f * whole) {
+            burns = SMOKE;
+        }
+        b3Vec3 from = burns == FIRE ? (b3Vec3){0.0f, 0.8f, 0.4f} : (b3Vec3){0.0f, 0.95f, 1.5f};
+        vec3 at = to_vec3(b3Add(car->position, b3RotateVector(car->rotation, from)));
+        quat rotation = to_camera(runtime, at);
+        uint32_t slot = (uint32_t)(SLOT_BURNS + c);
+        if (burns != game->shown_burns[c]) {
+            game->shown_burns[c] = burns;
+            const char *node = burns == FIRE ? "fx_fire" : "fx_smoke";
+            show(runtime, slot, burns == NOTHING ? nullptr : node, at, rotation);
+        } else if (burns != NOTHING) {
+            runtime_set_pose(runtime, slot, at, rotation, false);
+        }
+
+        slot = (uint32_t)(SLOT_TURBOS + c);
+        bool boosts = car->boosting && car->wrecked == 0;
+        vec3 position = to_vec3(car->position);
+        rotation = to_quat(car->rotation);
+        if (boosts != game->shown_turbos[c]) {
+            game->shown_turbos[c] = boosts;
+            show(runtime, slot, boosts ? "fx_turbo" : nullptr, position, rotation);
+        } else if (boosts) {
+            runtime_set_pose(runtime, slot, position, rotation, false);
+        }
+    }
+}
+
 void view_step(runtime_state *runtime, game_state *game, const sim_events *events, float dt) {
     const sim_match *match = sim_get();
     bool jumped[SIM_CARS] = {0};
@@ -341,5 +503,8 @@ void view_step(runtime_state *runtime, game_state *game, const sim_events *event
     step_shots(runtime, game);
     step_pickups(runtime, game);
     step_marks(runtime, game);
+    step_skids(runtime, game);
+    step_burns(runtime, game);
     step_effects(runtime, game);
+    step_scenery(runtime, game, false);
 }

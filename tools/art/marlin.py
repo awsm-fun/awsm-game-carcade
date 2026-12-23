@@ -15,7 +15,7 @@ from layout import quat
 
 RADIUS, WIDTH, TRACK, FRONT, BACK = 0.38, 0.26, 0.86, 1.45, -1.40
 RUBBER, BLACK, GUNMETAL, CHROME = (0.028, 0.027, 0.028), (0.02, 0.02, 0.022), (0.20, 0.21, 0.23), (0.62, 0.62, 0.64)
-RED, AMBER, LAMP = (1.0, 0.045, 0.02), (1.0, 0.38, 0.04), (1.0, 0.86, 0.62)
+RED, AMBER, LAMP = (1.0, 0.012, 0.006), (1.0, 0.38, 0.04), (1.0, 0.86, 0.62)
 
 # z: the belly, then the side from the sill up over the shoulder to the middle, (x, y).
 BODY = {

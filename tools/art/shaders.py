@@ -68,8 +68,121 @@ return OpaqueShadingOutput(color, 1.0);
 """
 
 
+# ── Fire, smoke, dust, sparks ──────────────────────────────────────────────
+#
+# An effect is one mesh of many small squares. Each square's corners sit at the place
+# its particle flies to (so that the mesh is as big as the effect), its uv says which
+# corner it is, and its normal is three random numbers. The game turns the copy towards
+# the camera and says how old it is: `age`, 0 .. 1. With `loops` it runs by itself.
+
+# A shader here is the inside of a function, so what two of them share is pasted in.
+FX_AGE = """
+var age = clamp((m.age - dice.x * m.spread) / max(1.0 - m.spread, 0.01), 0.0, 1.0);
+if (m.loops > 0.0) { age = fract(time * m.loops + dice.x); }
+"""
+
+FX_VERTEX = """
+let m = input.material;
+let dice = input.normal * 0.5 + 0.5;
+let time = input.globals.time;
+""" + FX_AGE + """
+let out = 1.0 - pow(1.0 - age, m.burst);
+var at = input.position * out;
+at.y += m.rise * age - m.fall * age * age;
+at.x += m.drift * age * (dice.y - 0.3);
+let corner = input.uv[0] * 2.0 - 1.0;
+var size = mix(m.size, m.size_end, sqrt(age)) * (0.6 + 0.8 * dice.z);
+if (age <= 0.0 || age >= 1.0) { size = 0.0; }
+var offset: vec2<f32>;
+if (m.stretch > 0.0) {
+    // Sparks: long the way they fly.
+    var way = input.position.xy * m.burst * pow(1.0 - age, m.burst - 1.0) + vec2<f32>(0.0, m.rise - 2.0 * m.fall * age);
+    way = way / max(length(way), 0.001);
+    offset = way * corner.x * size * m.stretch + vec2<f32>(-way.y, way.x) * corner.y * size;
+} else {
+    let turn = dice.y * 6.28 + (dice.x - 0.5) * age * 2.0;
+    offset = vec2<f32>(corner.x * cos(turn) - corner.y * sin(turn), corner.x * sin(turn) + corner.y * cos(turn)) * size;
+}
+return VertexDisplaceOutput(at + vec3<f32>(offset, 0.0), input.normal, input.tangent);
+"""
+
+FX = """
+let m = input.material;
+let dice = material_vertex_color(input, 0u).rgb;
+let time = frame_globals_from_raw(frame_globals_raw).time;
+""" + FX_AGE + """
+let corner = material_uv(input, 0u) * 2.0 - 1.0;
+let far = length(corner);
+if (m.stretch > 0.0) {
+    let body = smoothstep(1.0, 0.0, abs(corner.y)) * smoothstep(1.0, 0.2, abs(corner.x));
+    let hot = m.heat * (1.0 - age * 0.7) * mix(vec3<f32>(1.0, 0.30, 0.06), vec3<f32>(1.0, 0.78, 0.42), (1.0 - age) * body);
+    return TransparentShadingOutput(vec4<f32>(hot, body * m.alpha * (1.0 - age * age)));
+}
+var cloud = 0.0;
+var q = corner * 1.7 + dice.xy * 37.0 + vec2<f32>(0.0, -age * 1.2);
+var weight = 0.5;
+for (var i = 0; i < 3; i = i + 1) {
+    let cell = floor(q);
+    let f = fract(q);
+    let u = f * f * (3.0 - 2.0 * f);
+    let k = vec2<f32>(127.1, 311.7);
+    let h = fract(sin(vec4<f32>(dot(cell, k), dot(cell + vec2<f32>(1.0, 0.0), k), dot(cell + vec2<f32>(0.0, 1.0), k), dot(cell + 1.0, k))) * 43758.5453);
+    cloud += weight * mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
+    q = q * 2.1 + 3.7;
+    weight *= 0.6;
+}
+let thick = smoothstep(1.0, 0.25, far + (cloud - 0.45) * 1.15);
+// Fire first, from white over orange to red, then what it leaves.
+let burn = clamp(1.0 - age / max(m.burn, 0.001), 0.0, 1.0);
+let heat = burn * smoothstep(0.15, 0.85, thick * (0.35 + 0.9 * cloud) + burn * 0.45);
+let fire = m.heat * (vec3<f32>(1.0, 0.16, 0.02) * smoothstep(0.02, 0.45, heat) + vec3<f32>(0.8, 0.55, 0.12) * smoothstep(0.35, 0.8, heat)
+    + vec3<f32>(0.5, 0.6, 0.55) * smoothstep(0.75, 1.0, heat));
+// Smoke is lit by the low sun from one side, and by the sky.
+let side = clamp(0.5 + 0.38 * corner.y + 0.30 * corner.x + (cloud - 0.5) * 0.9, 0.0, 1.0);
+let smoke = m.tint * mix(vec3<f32>(0.34, 0.30, 0.38), vec3<f32>(1.55, 1.12, 0.78), side);
+let fade = smoothstep(0.0, 0.06, age) * pow(1.0 - age, 1.3);
+let glow = clamp(heat * 1.6, 0.0, 1.0);
+let alpha = thick * mix(m.alpha * fade, clamp(thick * 1.3, 0.0, 1.0), glow);
+return TransparentShadingOutput(vec4<f32>(mix(smoke, fire, glow), clamp(alpha, 0.0, 1.0)));
+"""
+
+FX_UNIFORMS = [
+    ("tint", "color3", [0.30, 0.28, 0.27]), ("age", "f32", 0.0), ("loops", "f32", 0.0), ("spread", "f32", 0.25),
+    ("burst", "f32", 2.5), ("rise", "f32", 1.0), ("fall", "f32", 0.0), ("drift", "f32", 0.0),
+    ("size", "f32", 0.5), ("size_end", "f32", 1.5), ("stretch", "f32", 0.0),
+    ("burn", "f32", 0.0), ("heat", "f32", 10.0), ("alpha", "f32", 0.6),
+]
+
+# A bubble of light: brightest at its rim, with cells running over it.
+SHIELD = """
+let time = frame_globals_from_raw(frame_globals_raw).time;
+let rim = pow(1.0 - abs(dot(normalize(input.world_normal), input.surface_to_camera)), 2.2);
+let uv = material_uv(input, 0u) * vec2<f32>(14.0, 8.0);
+let cell = abs(fract(uv + vec2<f32>(0.5 * floor(uv.y), 0.0)) - 0.5);
+let grid = smoothstep(0.42, 0.50, max(cell.x, cell.y));
+let wave = 0.5 + 0.5 * sin(input.world_position.y * 7.0 - time * 6.0);
+let light = rim * 1.4 + grid * 0.22 * (0.4 + wave) + 0.03;
+return TransparentShadingOutput(vec4<f32>(input.material.color * input.material.strength, clamp(light, 0.0, 0.8)));
+"""
+
+# Rubber on the boards. Its age only fades it.
+SKID = """
+let uv = material_uv(input, 0u);
+let across = smoothstep(0.0, 0.2, uv.x) * smoothstep(1.0, 0.8, uv.x);
+let tread = 0.75 + 0.25 * smoothstep(0.2, 0.5, abs(fract(uv.x * 4.0) - 0.5) * 2.0);
+let grit = 0.72 + 0.28 * sin(uv.y * 41.0 + sin(uv.x * 23.0) * 2.0);
+return TransparentShadingOutput(vec4<f32>(vec3<f32>(0.006, 0.005, 0.005), across * tread * grit * 0.62 * (1.0 - input.material.age)));
+"""
+
+
 def add(scene):
-    glow = scene.shader("glow", GLOW, [("strength", "f32", 4.0)], ["vertex_color"], double_sided=True)
-    sea = scene.shader("sea", SEA, [("deep", "color3", [0.012, 0.075, 0.085]), ("shallow", "color3", [0.05, 0.32, 0.27])],
-                       ["ibl", "camera", "frame_globals"], ["normals", "view_dir"])
-    return {"glow": glow, "sea": sea}
+    lit = ["vertex_color", "textures", "camera", "frame_globals"]
+    return {
+        "glow": scene.shader("glow", GLOW, [("strength", "f32", 4.0)], ["vertex_color"], double_sided=True),
+        "sea": scene.shader("sea", SEA, [("deep", "color3", [0.012, 0.075, 0.085]), ("shallow", "color3", [0.05, 0.32, 0.27])],
+                            ["ibl", "camera", "frame_globals"], ["normals", "view_dir"]),
+        "fx": scene.shader("fx", FX, FX_UNIFORMS, lit, alpha="blend", double_sided=True, vertex=FX_VERTEX),
+        "shield": scene.shader("shield", SHIELD, [("color", "color3", [0.10, 0.75, 1.0]), ("strength", "f32", 3.0)], lit,
+                               ["normals", "view_dir"], alpha="blend", double_sided=True),
+        "skid": scene.shader("skid", SKID, [("age", "f32", 0.0)], lit, alpha="blend"),
+    }

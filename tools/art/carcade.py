@@ -12,11 +12,11 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
 import golden_hour  # noqa: E402
-import greybox  # noqa: E402
 import kit  # noqa: E402
 import marlin  # noqa: E402
 import pier  # noqa: E402
 import shaders  # noqa: E402
+import things  # noqa: E402
 from bundle import Mesh, Scene  # noqa: E402
 
 TEXTURES = pathlib.Path(__file__).parent / "../../media/original/textures"
@@ -57,7 +57,7 @@ def cars(scene, shader):
         "trim": {"roughness": 0.55},
         "metal": {"metallic": 1.0, "roughness": 0.24},
         "glass": {"base": (0.012, 0.016, 0.022), "roughness": 0.05},
-        "lamp": glow(5.0), "tail": glow(3.0),
+        "lamp": glow(5.0), "tail": glow(1.7),
     }
     for seat in range(4):
         name = f"car_marlin_{seat + 1}"
@@ -77,6 +77,14 @@ def cars(scene, shader):
     scene.mesh("rim", wheel["metal"], group="wheel_marlin", metallic=1.0, roughness=0.3)
     for name, one in (("car", art), ("wheel", wheel)):
         print(name, sum(len(m.indices) // 3 for m in one.surfaces.values()), "triangles")
+
+
+def wheel(scene, shader):
+    """The part of the Ferris wheel that turns, and what hangs from it."""
+    for name, art in (("ferris_wheel", pier.wheel_turning()), ("gondola", pier.gondola())):
+        scene.group(name, template=True)
+        scene.mesh("paint", art["paint"], group=name, **surface(scene, "paint", 3.0, 0.6, worn=False))
+        scene.mesh("glow", art["glow"], group=name, shader=shader["glow"], uniforms={"strength": ("f32", 4.0)}, shadow=False)
 
 
 def main(folder):
@@ -102,7 +110,8 @@ def main(folder):
     scene.mesh("sea", kit.grid((-1400, pier.SEA, 1400), (2800, 0, 0), (0, 0, -2800), 2, 2), shader=shader["sea"], shadow=False)
 
     cars(scene, shader)
-    greybox.things(scene)
+    things.add(scene, shader, lambda name, metres, normal=1.0: surface(scene, name, metres, normal, worn=False))
+    wheel(scene, shader)
     scene.camera((0, 6, -60), 0, -10)
     scene.write(folder)
     print(f"took {time.time() - start:.0f} s")
