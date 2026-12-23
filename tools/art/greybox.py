@@ -10,6 +10,7 @@ import math
 import sys
 
 import boardwalk
+import golden_hour
 from bundle import Mesh, Scene, ball, box, cylinder, hull, wedge
 from layout import BOX, CYLINDER, quat
 
@@ -126,8 +127,8 @@ def fight(scene):
 
 
 def build():
-    scene = Scene("carcade")
-    scene.sun(150, 28, (1.0, 0.82, 0.62), 5.0)
+    scene = Scene("carcade", golden_hour.settings())
+    golden_hour.light(scene)
     scene.mesh("boardwalk", arena(boardwalk.build()))
     scene.mesh("sea", Mesh().add(box((900, 0.1, 900), (0.04, 0.16, 0.22)), (0, -8.2, 0)), roughness=0.25)
     for i, paint in enumerate(PAINT):

@@ -209,45 +209,112 @@ def value(v):
     return repr(float(v)) if isinstance(v, float) else str(v)
 
 
+def toml(table, path=()):
+    """Nested dicts and lists of dicts, as TOML."""
+    is_tables = lambda v: isinstance(v, list) and v and isinstance(v[0], dict)
+    lines = [f"{k} = {value(v)}" for k, v in table.items() if not isinstance(v, dict) and not is_tables(v)]
+    for key, v in table.items():
+        name = ".".join((*path, key))
+        if isinstance(v, dict):
+            lines += ["", f"[{name}]", toml(v, (*path, key))]
+        elif is_tables(v):
+            for one in v:
+                lines += ["", f"[[{name}]]", toml(one, (*path, key))]
+    return "\n".join(lines)
+
+
+def floats(values):
+    return [float(v) for v in values]
+
+
 # How a scene made here starts, so that it can be told from one that wasn't.
 MADE_BY = "# Made by tools/art, which may replace it.\n"
 
+GROUP = "group"
+
 
 class Scene:
-    def __init__(self, name):
-        self.name, self.assets, self.nodes, self.meshes = name, [], [], {}
+    """`settings` goes into scene.toml as it is: environment, shadows, post_process."""
 
-    def _node(self, name, position, rotation, visible, kind):
-        transform = {"translation": [float(x) for x in position], "rotation": [float(x) for x in rotation], "scale": [1.0, 1.0, 1.0]}
-        self.nodes.append(
-            f"[[nodes]]\nid = {value(make_id('node ' + name))}\nname = {value(name)}\n"
-            f"visible = {value(visible)}\ntransform = {value(transform)}\n\n{kind}\n")
+    def __init__(self, name, settings=None):
+        self.name, self.settings = name, settings or {}
+        self.meshes, self.files, self.textures, self.shaders = {}, {}, {}, []
+        self.nodes, self.groups = [], {}
 
-    def mesh(self, name, mesh, base=(1, 1, 1), metallic=0.0, roughness=0.8, emissive=(0, 0, 0), template=False):
-        """A node with a mesh. `template`: only copies of it are seen."""
-        asset, variant = make_id("mesh " + name), make_id("variant " + name)
-        self.meshes[asset] = mesh
-        self.assets.append(f"[assets.{asset}.source]\nmesh = \"glb\"\n")
-        material = {
-            "base_color": [*map(float, base), 1.0], "metallic": float(metallic), "roughness": float(roughness),
-            "emissive": [float(x) for x in emissive], "double_sided": False, "vertex_colors_enabled": True, "shading": "pbr",
+    # ── Files ──
+
+    def file(self, name, path):
+        """A file the environment refers to: a .ktx2 of the sky. Returns its id."""
+        asset = make_id("file " + name)
+        self.files[asset] = pathlib.Path(path)
+        return asset
+
+    def texture(self, path, kind):
+        """`kind`: albedo, normal, metallic_roughness, occlusion, emissive, ..."""
+        path = pathlib.Path(path)
+        asset = make_id("texture " + path.stem)
+        self.files[asset] = path
+        self.textures[asset] = {"display_name": path.name, "color_kind": kind}
+        return asset
+
+    def shader(self, name, source, uniforms=(), includes=(), inputs=(), alpha="opaque", double_sided=False, vertex=None):
+        """A material written in WGSL. `uniforms`: (name, type, default)."""
+        asset = make_id("shader " + name)
+        kinds = {"f32": "F32", "vec2": "Vec2", "vec3": "Vec3", "vec4": "Vec4", "color3": "Color3"}
+        self.shaders.append((asset, name, source, vertex, {
+            "name": name, "version": 1, "alpha_mode": alpha, "double_sided": double_sided,
+            "uniforms": [{"name": n, "ty": kinds[t], "default": {kinds[t]: v}} for n, t, v in uniforms],
+            "shader_includes": list(includes), "fragment_inputs": list(inputs), "has_vertex_wgsl": vertex is not None,
+        }))
+        return asset
+
+    # ── Nodes ──
+
+    def _node(self, name, kind, position=(0, 0, 0), rotation=quat(), visible=True, group=None):
+        node = {
+            "id": make_id("node " + (f"{group}/" if group else "") + name), "name": name, "visible": visible,
+            "transform": {"translation": floats(position), "rotation": floats(rotation), "scale": [1.0, 1.0, 1.0]},
+            "kind": kind,
         }
-        inline = "\n".join(f"{k} = {value(v)}" for k, v in material.items())
-        self._node(name, (0, 0, 0), quat(), not template,
-                   f"[nodes.kind.mesh]\nmesh = \"{asset}\"\nselected_variant = \"{variant}\"\n\n"
-                   f"[[nodes.kind.mesh.material_variants]]\nid = \"{variant}\"\nname = \"main\"\n\n"
-                   f"[nodes.kind.mesh.material_variants.instance]\nasset = \"{make_id('material ' + name)}\"\n\n"
-                   f"[nodes.kind.mesh.material_variants.instance.inline]\n{inline}\n")
+        if group is None:
+            self.nodes.append(node)
+        else:
+            self.groups[group].setdefault("children", []).append(node)
+        return node
 
-    def sun(self, yaw, down, color, intensity):
-        """Shines towards `yaw`, tilted `down` degrees."""
-        self._node("sun", (0, 0, 0), quat(yaw + 180, down), True,
-                   f"[nodes.kind.light.directional]\ncolor = {value([float(c) for c in color])}\n"
-                   f"intensity = {float(intensity)}\nshadow = {{ cast = true }}\n")
+    def group(self, name, template=False):
+        """A node to put others into; the game moves and copies them together."""
+        self.groups[name] = self._node(name, GROUP, visible=not template)
+
+    def mesh(self, name, mesh, base=(1, 1, 1), metallic=0.0, roughness=0.8, emissive=(0, 0, 0), template=False,
+             group=None, shader=None, uniforms=None, shadow=True, position=(0, 0, 0), rotation=quat(), **more):
+        """A node with a mesh. `template`: only copies of it are seen. `more`: whatever else
+        the renderer's material has, or for a `shader` the values of its `uniforms`."""
+        label = f"{group}/{name}" if group else name
+        asset, variant = make_id("mesh " + label), make_id("variant " + label)
+        self.meshes[asset] = mesh
+        if shader is None:
+            instance = {"asset": make_id("material " + label), "inline": {
+                "base_color": floats((*base, 1.0)), "metallic": float(metallic), "roughness": float(roughness),
+                "emissive": floats(emissive), "double_sided": False, "vertex_colors_enabled": True, "shading": "pbr", **more,
+            }}
+        else:
+            instance = {"asset": shader, "uniform_overrides": uniforms or {}}
+        self._node(name, {"mesh": {
+            "mesh": asset, "selected_variant": variant, "shadow": {"cast": shadow, "receive": True},
+            "material_variants": [{"id": variant, "name": "main", "instance": instance}],
+        }}, position, rotation, not template, group)
+
+    def sun(self, yaw, up, color, intensity, **shadow):
+        """Stands at `yaw`, `up` degrees above the horizon."""
+        self._node("sun", {"light": {"directional": {
+            "color": floats(color), "intensity": float(intensity), "shadow": {"cast": True, **shadow},
+        }}}, rotation=quat(yaw, up))
 
     def camera(self, position, yaw, pitch):
-        self._node("camera", position, quat(yaw + 180, -pitch), True,
-                   "[nodes.kind.camera]\nprojection = { perspective = { fov_y_rad = 1.0 } }\nnear = 0.15\nfar = 900.0\n")
+        self._node("camera", {"camera": {
+            "projection": {"perspective": {"fov_y_rad": 1.0}}, "near": 0.15, "far": 1500.0,
+        }}, position, quat(yaw + 180, -pitch))
 
     def write(self, folder):
         folder = pathlib.Path(folder)
@@ -259,10 +326,27 @@ class Scene:
         if assets.exists():
             shutil.rmtree(assets)
         assets.mkdir(parents=True)
+        table = {}
         for asset, mesh in self.meshes.items():
             write_glb(assets / f"{asset}.glb", mesh)
-        text = (f"name = {value(self.name)}\nactive_camera = \"{make_id('node camera')}\"\n\n"
-                "[environment]\nskybox = \"built_in_default\"\nspecular = \"built_in_default\"\nirradiance = \"built_in_default\"\n\n")
-        scene.write_text(MADE_BY + text + "\n".join(self.assets) + "\n" + "\n".join(self.nodes))
+            table[asset] = {"source": {"mesh": "glb"}}
+        for asset, path in self.files.items():
+            shutil.copyfile(path, assets / f"{asset}{path.suffix}")
+            if asset in self.textures:
+                table[asset] = {"source": {"texture": {"raster": self.textures[asset]}}, "texture_encoding": path.suffix[1:]}
+        custom = []
+        for asset, name, source, vertex, definition in self.shaders:
+            place = assets / "materials" / name
+            place.mkdir(parents=True)
+            (place / "material.json").write_text(json.dumps(definition, indent=1))
+            (place / "material.wgsl").write_text(source)
+            if vertex is not None:
+                (place / "material.vertex.wgsl").write_text(vertex)
+            custom.append({"id": asset, "name": name, "folder": f"assets/materials/{name}"})
+        text = toml({
+            "name": self.name, "active_camera": make_id("node camera"), **self.settings,
+            "assets": table, "custom_materials": custom, "nodes": self.nodes,
+        })
+        scene.write_text(MADE_BY + text + "\n")
         size = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
-        print(f"{self.name}: {len(self.meshes)} meshes, {size / 1e6:.2f} MB")
+        print(f"{self.name}: {len(self.meshes)} meshes, {len(self.textures)} textures, {size / 1e6:.2f} MB")
