@@ -203,6 +203,14 @@ target_link_libraries(sim PUBLIC box3d PRIVATE project_options)
 # Optimized in Debug too: the tests play whole matches.
 target_compile_options(sim PRIVATE $<$<CONFIG:Debug>:-O1>)
 
+# --- Match agreement -------------------------------------------------------------
+# Rollback and voting (src/agree/). It knows nothing of the game, the runtime or
+# the browser.
+file(GLOB AGREE_SOURCES CONFIGURE_DEPENDS src/agree/*.c)
+add_library(agree STATIC ${AGREE_SOURCES})
+target_include_directories(agree PUBLIC src)
+target_link_libraries(agree PUBLIC monocypher PRIVATE project_options)
+
 # --- Library: the app itself, shared by the entry points and the tests --------
 # Your game is every .c file in src/game/, picked up on the next build (no
 # edit here when you add one). The runtime's files are listed. One library,
@@ -220,7 +228,7 @@ add_library(core
     src/runtime/runtime.c
 )
 target_include_directories(core PUBLIC src)
-target_link_libraries(core PUBLIC sim box3d monocypher PRIVATE project_options)
+target_link_libraries(core PUBLIC agree sim box3d monocypher PRIVATE project_options)
 if(NOT EMSCRIPTEN)
     target_link_libraries(core PUBLIC m) # libm (part of libc under Emscripten)
 endif()
