@@ -101,3 +101,11 @@ test('a folder to publish is checked too', () => {
   write('out/deep/bad.bin', Buffer.from(`\0asm${homePath}/lib.rs`));
   assert.match(run().stderr, /out\/deep\/bad\.bin: contains a home folder path/);
 });
+
+test('tests are not part of what is published', () => {
+  write('tested/game.js', 'fine');
+  write('tested/test/game.test.mjs', 'fine');
+  const { stderr } = spawnSync('node', ['tools/check-public.mjs', '--folder', 'tested'], { cwd: repo, encoding: 'utf8', env });
+  assert.match(stderr, /tested\/test\/game\.test\.mjs: a test/);
+  assert.doesNotMatch(stderr, /tested\/game\.js/);
+});
