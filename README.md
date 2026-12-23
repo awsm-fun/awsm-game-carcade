@@ -1,12 +1,23 @@
 # carcade
 
-Four-player top-down car combat, straight between browsers. So far there is one
-box, loaded from a GLB, that you push around an arena.
+Four ridiculous cars, big weapons, and no game server: a car combat game for the
+browser, played straight between the players.
+
+**It is early.** So far there is one box that you push around an arena, on top of
+everything the game needs: C game code, WebGPU drawing in a thread of its own, and
+physics that every browser computes the same way.
+
+| Read | About |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The threads, the memory they share, and what happens in a frame |
+| [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) | How four browsers agree on one match without a server |
+| [docs/TEMPLATE.md](docs/TEMPLATE.md) | The runtime in depth, from the template this grew from. Its game and numbers aren't carcade's |
 
 ## Run it
 
 ```sh
 git submodule update --init   # Box3D (after a fresh clone)
+                              # media/ isn't in git: see below
 task setup                    # checks the toolchain, with install hints
 task dev                      # http://127.0.0.1:8000, rebuilds on every save
 ```
@@ -18,38 +29,41 @@ rest: `task test` (native tests), `task check` (everything CI runs),
 
 ## How it fits together
 
-Three threads share one block of memory, the bridge block
-(`app/src/runtime/bridge.h`):
-
-| Thread | Code | Does |
-| --- | --- | --- |
-| app worker | `app/`, C23 | the game, at 60 fixed steps a second |
-| render worker | `renderer/`, Rust | draws with [awsm-renderer](https://github.com/awsm-fun/awsm-renderer) (WebGPU), blending between steps |
-| page | `dom/`, plain JS | input, HUD, settings, stats |
-
-The structure is dreidel-derby's, which began as the template described in
-[docs/TEMPLATE.md](docs/TEMPLATE.md). That document covers the runtime in
-depth; its game, sound and numbers are the template's, not carcade's.
+```mermaid
+flowchart LR
+    page["Page<br/>JavaScript: input, HUD"] <--> bridge[("Shared memory")]
+    app["App worker<br/>C: the game"] <--> bridge
+    bridge <--> render["Render worker<br/>Rust: WebGPU"]
+    page -. "to meet other players" .-> lobby["Lobby<br/>Cloudflare Worker, C"]
+```
 
 ## Where things are
 
 - `app/src/game/`: the game. `game.h` has the tuning numbers, `game.c` the loop.
 - `app/tests/game/`: its tests, without a browser.
 - `dom/game.js`: which keys reach the game, and the HUD's words.
-- `media/bundle/scene.toml`: the scene. The box is `media/bundle/assets/…a1.glb`.
+- `media/live/bundle/`: the scene, as exported from the awsm-renderer editor
+  (`scene.toml` and `assets/`). What it is made from is in `media/original/`.
+  Media is too big for git, so all of `media/` is ignored. Without a scene the
+  tests run, but the game doesn't: copy `media/live/` from another checkout, or
+  export a scene of your own.
 - `app/src/lobby/`: the lobby that will introduce players, in C. A skeleton so far.
 - `cloudflare/lobby/`: the Cloudflare Worker that runs it, as `lobby.wasm`.
 - `taskfile/config.yml`: ports, names and addresses. Secrets are in `.env` (`.env.example`).
 - `e2e/`: browser tests.
+- `CLAUDE.md` and `.claude/`: how [Claude Code](https://claude.com/claude-code) works in this repo.
 - `app/src/runtime/`, `dom/runtime/`, `renderer/`: the runtime, not game-specific.
 
 ## Rules to keep
 
-- The renderer is Rust, in one worker; everything else is C, in the other. The
-  JavaScript in `dom/` and `cloudflare/` only passes on what a browser or
-  Cloudflare gives to nothing else.
-- The step uses only `+ - * /` and square root, so every browser computes the
-  same match.
+- The renderer is Rust, in one worker; the game is C, in the other. Sound will be
+  Rust audio worklets. The JavaScript in `dom/` and `cloudflare/` only passes on what
+  a browser or Cloudflare gives to nothing else.
+- The step must come out the same in every browser. It uses `+ - * /`, square root and
+  Box3D's own maths, and nothing else: no `sinf` from a C library, no clock, no
+  random numbers that aren't part of the game's state.
+- Speed comes first: release builds of the renderer and the app are optimized for
+  speed (`opt-level = 3`, `-O3`), not size. Measure on a release build (`task serve`).
 - `bridge.h` is mirrored in `renderer/src/bridge.rs` and `dom/runtime/bridge.js`;
   a test compares them.
 
@@ -67,7 +81,7 @@ has no build step and no npm dependencies.
 
 ## Deploying
 
-There are two parts, and neither has been deployed yet.
+There are two parts. Only the lobby has been deployed so far.
 
 - **The game:** `main-site` publishes it like its siblings. `task cdn:publish -- carcade`
   there builds this repo and uploads `dist/`, with the card in `meta.json`, to
@@ -76,6 +90,6 @@ There are two parts, and neither has been deployed yet.
   same `.env` as the other AWSM repos (`.env.example`).
 
 The GitHub Pages workflow (`.github/workflows/deploy.yml`) only runs when
-started by hand.
+started by hand, and can't build until it has somewhere to get `media/` from.
 
 Licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).

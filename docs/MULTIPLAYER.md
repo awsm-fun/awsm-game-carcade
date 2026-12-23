@@ -1,0 +1,187 @@
+# Multiplayer
+
+Four players, no game server. Every browser runs the whole match, and together they
+make sure they all run the same one.
+
+> **Status:** this is the design, and it is not in the game yet. A prototype of it has
+> run in four real browsers, and its simulated-network tests (`task lab:test`) are the
+> starting point for the real thing. What exists here so far: signature checks in C, tests
+> that four browsers can connect directly, and a deployed lobby that only answers pings.
+
+## The idea in three sentences
+
+If everyone starts from the same state and applies the same inputs in the same order,
+everyone gets the same game. So nobody ever sends positions, health or hits: only which
+buttons they pressed. All that is left to agree on is *which inputs arrived in time*, and
+the players vote on that.
+
+That is also why most cheats don't work. A speed hack changes only the cheater's own
+screen, because everyone else works out for themselves where that car is.
+
+## Who talks to whom
+
+```mermaid
+flowchart LR
+    lobby["<b>Lobby</b><br/>Cloudflare Worker"]
+    subgraph match["The match, straight between browsers (WebRTC)"]
+        direction LR
+        a(["Player 1"]) <--> all{{"everyone to<br/>everyone"}}
+        b(["Player 2"]) <--> all
+        all <--> c(["Player 3"])
+        all <--> d(["Player 4"])
+    end
+    lobby -. "introduces them, then steps aside" .-> match
+```
+
+The lobby never sees a move or a score, and a match carries on if it restarts. If two
+players can't reach each other directly, another player in the match passes their packets
+on.
+
+## What you feel: rollback
+
+Your own car can't wait for the others, so it doesn't.
+
+1. **Your input counts at once** on your screen.
+2. For the others, your browser **guesses**: they probably still hold the same keys.
+3. When their real input arrives, a moment old, it goes **back to that moment**, puts in
+   the truth and plays forward to now, all within one frame.
+
+```mermaid
+sequenceDiagram
+    participant Y as Your browser
+    participant T as Their browser
+    Note over Y: tick 100: you turn, at once
+    Note over Y: ticks 100 to 103: guess that they drive straight on
+    T->>Y: "I braked at tick 100"
+    Note over Y: back to tick 100, with their brake
+    Note over Y: play 100 to 103 again, then draw
+```
+
+If the guess was right, which it usually is, nothing changes. If it was wrong, their car
+is a little off, and the drawing smooths that out. In the prototype, with 60 ms of extra
+delay and 3% of packets lost, a usual rewind was 100 ms, and a usual correction too small
+to notice.
+
+How the physics can be rewound is in
+[ARCHITECTURE.md](ARCHITECTURE.md#the-game-step).
+
+## What makes it one game: agreement
+
+Guesses are fine for the screen. The result needs certainty, also when someone cheats or
+drops out. So the inputs are settled in **blocks** of a tenth of a second.
+
+```mermaid
+sequenceDiagram
+    participant K as Timekeeper
+    participant O as The other three
+    Note over K,O: a block of 6 ticks is over
+    Note over K,O: 300 ms for late inputs
+    K->>O: "these inputs arrived in time"
+    O->>K: first vote
+    K->>O: first vote
+    Note over K,O: three of four agree
+    O->>K: second vote
+    K->>O: second vote
+    Note over K,O: three of four again: settled for good
+```
+
+- **The timekeeper** only makes a proposal, and the role moves on every second. If they
+  are gone or unfair, the next one takes over.
+- **Three of four** must agree. So one cheater or one lost connection can neither change a
+  result nor stop the match.
+- **No favourites:** a player refuses a list that leaves out an input they received well
+  before the deadline, and shows it to the others.
+- **Several blocks at once** are being voted on, so this never holds the game up. With
+  60 ms between players, a block is settled a little over half a second after it was
+  played.
+
+The voting follows [Tendermint](https://arxiv.org/abs/1807.04938), a well-studied way for a
+group to agree although some of them may lie. There is no blockchain here.
+
+## Starting a match
+
+```mermaid
+sequenceDiagram
+    participant P as Each player
+    participant L as Lobby
+    participant Q as The other three
+    P->>L: here is my key, and proof that it is mine
+    L->>P: a suggestion: these four
+    P->>Q: connect directly, and measure the delay
+    P->>Q: signed line-up, and a sealed random number
+    P->>Q: open the seal
+    Note over P,Q: the four numbers together decide the starting places
+    Note over P,Q: everyone checks everything, then it starts
+```
+
+- The lobby can suggest a match but can't start one. Each browser checks all four
+  signatures itself.
+- Players are matched by who has waited longest, and at most 150 ms apart one way.
+- Everyone commits to their random number before seeing the others', so nobody can choose
+  a lucky one.
+- Friends play as a full four, through an invite link. A pair can't join strangers,
+  because two of four can block every vote.
+
+## Who you are
+
+A signing key, made by your browser and kept there. It can't be read out, not even by the
+page. There is no account and no password. Every message is signed with it, for this one
+match, and nothing unsigned reaches the game.
+
+## When things go wrong
+
+```mermaid
+stateDiagram-v2
+    state "Playing" as Playing
+    state "Playing with an open seat" as Open
+    state "Paused" as Paused
+    state "Over, with a signed result" as Done
+    state "Over, without a result" as Void
+    [*] --> Playing
+    Playing --> Open: someone is gone for 3 seconds
+    Open --> Playing: the others vote a newcomer in
+    Playing --> Paused: only two are left
+    Open --> Paused: another one leaves
+    Paused --> Playing: enough are back
+    Paused --> Void: still too few after 30 seconds
+    Playing --> Done: five minutes
+    Open --> Done: five minutes
+```
+
+| What happens | What we do |
+| --- | --- |
+| Someone's connection is bad | Their late inputs don't count. The others don't notice much |
+| Someone leaves | The match goes on, and the seat is offered to someone who is waiting |
+| Someone joins late | They get the settled inputs, check the votes, and replay the match so far |
+| One browser works out a different game | It notices from a checksum, goes back to the last moment all agreed on, and replays from there. It never loads a state from another player |
+| Someone signs two different stories | Both signatures together are the proof. They are thrown out, and the others' browsers remember them |
+| Too few are left to agree | The match pauses. It never splits into two versions |
+
+At the end, all four sign the result.
+
+## Rules that must never break
+
+1. Two honest browsers never settle different inputs for the same block. When unsure,
+   pause.
+2. Nothing unsigned reaches the game. Every signature includes the match it is for.
+3. Who may vote depends only on what is already settled, never on what one browser
+   happens to see.
+4. A browser that was reloaded doesn't vote on anything it may have voted on before.
+5. No browser starts a match without checking the signed line-up itself.
+
+## What it doesn't do
+
+- It can't stop a program from playing for someone: perfect aim looks like good aim.
+- Every browser knows the whole match, so there are no secrets to hide from a modified
+  one.
+- Two cheats who work together can block the voting in a match of four. That stops the
+  match, but doesn't win it.
+
+## In the code
+
+| | |
+| --- | --- |
+| `app/src/lobby/`, `cloudflare/lobby/` | The lobby's rules, and the Worker that runs them (a skeleton) |
+| `app/vendored/monocypher/`, `app/tests/net/` | Checking signatures |
+| `e2e/platform.spec.ts` | Four real browsers: keys that can't be read out, direct connections |
+| `app/tests/golden/` | Matches from the prototype, tick by tick, to test against |

@@ -1,0 +1,185 @@
+# Architecture
+
+How carcade is put together, and why. How players agree on one game without a
+server is in [MULTIPLAYER.md](MULTIPLAYER.md). The runtime's finer points are in
+[TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
+
+**What exists today:** everything on this page except what is marked *planned*. The
+game itself is still one box you can push around.
+
+## The idea
+
+The game must never wait for the drawing, and the drawing never for the page. So
+each has a thread of its own, written in the language that suits it, and they share
+one block of memory instead of sending each other messages.
+
+```mermaid
+flowchart LR
+    subgraph browser["One player's browser"]
+        page["<b>Page</b><br/>JavaScript, dom/<br/>input, HUD, menus, network sockets"]
+        app["<b>App worker</b><br/>C, app/<br/>the game, 60 steps a second"]
+        render["<b>Render worker</b><br/>Rust, renderer/<br/>awsm-renderer on WebGPU"]
+        audio["<b>Audio thread</b> (planned)<br/>Rust worklets, audio/"]
+        bridge[("<b>Bridge block</b><br/>shared memory")]
+    end
+    page -- "keys, pointer" --> bridge
+    bridge -- "score, events" --> page
+    bridge <--> app
+    bridge -- "poses, commands" --> render
+    render -- "frame tick, what the scene holds" --> bridge
+    page -. "what happened, where, how hard" .-> audio
+```
+
+| Part | Decides | Never does |
+| --- | --- | --- |
+| App worker (C) | Everything that happens in the game | Wait for a frame to be drawn, or for the network |
+| Render worker (Rust) | How it looks | Change the game |
+| Audio (Rust, planned) | How it sounds | Change the game |
+| Page (JavaScript) | Nothing. It passes on what only a page can reach | Hold rules or game state |
+
+## The bridge
+
+One block inside the C program's own memory, described in one file:
+[`app/src/runtime/bridge.h`](../app/src/runtime/bridge.h). The C code uses it
+through plain pointers. The other two threads read and write it through views on the
+same memory. Nothing is turned into JSON, and no messages are sent while playing.
+
+| In it | From → to | What for |
+| --- | --- | --- |
+| Input state | page → app | Keys held, pointer, canvas size |
+| Snapshots | app → renderer | The camera and up to 256 poses for each of the last 32 steps |
+| Four queues | between all three | Things that happen once: a key press, a new object, a sound |
+| Counters | all → page | The Stats panel |
+
+- A reader never sees a half-written snapshot: each has a version number that is odd
+  while it is being written, and readers check it before and after.
+- Each queue has one writer and one reader, so none needs a lock.
+- The layout is mirrored in `renderer/src/bridge.rs` and `dom/runtime/bridge.js`.
+  `task app:check` compares all three, so they can't drift apart unnoticed.
+
+## One frame
+
+The screen sets the pace. The game always moves in steps of 1/60 second, whatever the
+screen does, and the renderer blends between the two newest steps.
+
+```mermaid
+sequenceDiagram
+    participant P as Page
+    participant B as Bridge
+    participant A as App worker (C)
+    participant R as Render worker (Rust)
+    P->>B: this frame's input
+    R->>B: the frame's time, and a tick
+    B-->>A: wakes up
+    A->>A: as many 1/60 s steps as the time asks for
+    A->>B: one snapshot per step
+    R->>B: waits a moment for them, then reads two
+    R->>R: blends, draws
+    B-->>P: score, events
+```
+
+Because the renderer waits a moment for the app, a key press shows in the very frame
+it belongs to. If the app is late, the renderer draws the newest thing it has and
+counts it, so you can see it in the Stats panel.
+
+## The game step
+
+*Planned.* Today's step moves a box and only runs forwards.
+
+Everything that decides a match happens in one function: the old state and the players'
+inputs go in, the new state and a list of events come out.
+
+```mermaid
+flowchart LR
+    old["State at tick n"] --> step
+    inputs["Every player's input"] --> step
+    step["<b>step()</b><br/>cars, physics, weapons,<br/>damage, bots, score"] --> new["State at tick n + 1"]
+    step --> events["Events<br/>a hit, a shot, a wreck"]
+    new --> draw["Camera, effects, HUD"]
+    events --> draw
+    events --> sound["Sound"]
+```
+
+It must give **exactly** the same result in every browser, and it must be possible to
+go back and play it again. That is what makes a game without a server possible. So:
+
+- It uses `+ - * /`, square root and Box3D's own maths, and nothing else. No clock, no
+  `sinf` from a C library. Random numbers are part of the state.
+- Cameras, effects and sound are outside it. They look at the state, and never change
+  it.
+
+**Rewinding the physics.** [Box3D](https://github.com/erincatto/box3d) can't go back to
+an earlier moment by itself. But it lets us provide its memory, so all of it is kept
+in one block, and restoring a copy of that block restores the world.
+
+We tested this before building on it: a five-minute match with four cars, loose
+boxes, rockets and explosions, rewound 1,171 times by up to half a second. All 18,000
+replayed ticks were identical to the last bit, and the browser build gave the same
+result as the native one.
+
+| Measured in wasm, on one fast laptop | |
+| --- | --: |
+| One tick of physics | 0.08 ms |
+| Saving or restoring everything (0.7 MB) | 0.016 ms |
+| Going back half a second and playing it again | about 2.5 ms |
+
+## Drawing
+
+[awsm-renderer](https://github.com/awsm-fun/awsm-renderer) draws the scene from its own
+worker, on an `OffscreenCanvas`. The scene is made in its editor and exported to
+`media/live/bundle/`. The game finds things in it by name and moves them. It can also
+show, hide, copy, scale and light them, and set the values of a shader.
+
+Anti-aliasing, automatic resolution, the Settings window and the Stats panel come from
+[awsm-renderer-kit](https://github.com/awsm-fun/awsm-renderer-kit).
+
+## Sound
+
+*Planned.* Each sound is made sample by sample in Rust, in an audio worklet, from what the
+physics says: engine load, tyre slip, the speed of an impact. Web Audio's own nodes only
+place it in the world and set its level. The game reports what happened, and the
+sound code decides what that sounds like.
+
+## The lobby
+
+The only part that runs on a server: a
+[Cloudflare Worker](https://developers.cloudflare.com/workers/) that introduces players
+to each other. Its rules are C as well, compiled to `lobby.wasm`, so the same tests cover
+them. `worker.js` only moves bytes between that and the sockets.
+
+It is deployed, but so far it only answers pings.
+
+```mermaid
+flowchart LR
+    csrc["app/src/lobby/<br/>the rules, in C"] --> wasm["lobby.wasm"]
+    csrc --> tests["tests, native and wasm"]
+    wasm --> worker["cloudflare/lobby/<br/>Worker and Durable Object"]
+```
+
+## From source to browser
+
+```mermaid
+flowchart LR
+    c["app/ (C)"] -- Emscripten --> dist
+    rust["renderer/ (Rust)"] -- "cargo, wasm-bindgen, wasm-opt" --> dist
+    dom["dom/ (JavaScript)"] -- "copied as it is" --> dist
+    media["media/live/<br/>(not in git)"] -- copied --> dist
+    dist["<b>dist/</b><br/>any static host"]
+```
+
+`task dev` rebuilds only what changed. A changed C file is swapped into the running
+page, while the renderer keeps its scene.
+
+Release builds are optimized for speed, not size. Shared memory needs two HTTP headers
+(COOP and COEP). For hosts that can't send them, `task build` adds a small service worker
+that does.
+
+## Why it is this way
+
+| Choice | Because |
+| --- | --- |
+| Three threads and shared memory | A slow frame can't slow the game, and a busy page can't do either |
+| C for the game | Small, quick to build, close to Box3D, and exactly the same in every browser |
+| Rust for drawing and sound | awsm-renderer and awsm-audio are Rust |
+| No page framework, no build step | The page does little, and should load at once |
+| The same C code natively and as wasm | Tests run in seconds without a browser, with memory checks on |

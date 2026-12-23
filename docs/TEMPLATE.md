@@ -43,8 +43,8 @@ app/src/game/        YOURS    game.h, game.c: your game, in C. Start here.
 app/tests/game/      YOURS    test_game.c: tests for your game
 dom/game.js          YOURS    page side: name, storage prefix, keys, HUD, cues → sound
 dom/index.html       YOURS    page shell: title and About text
-media/bundle/        YOURS    the scene: scene.toml (+ assets/)
-media/audio/         YOURS    the sounds: an awsm-audio project
+media/live/bundle/   YOURS    the scene: scene.toml (+ assets/)
+media/live/audio/    YOURS    the sounds: an awsm-audio project
 
 app/src/runtime/     RUNTIME  step loop, Box3D world and pose slots, camera, bridge block, entry points
 app/tests/runtime/   RUNTIME  bridge, layout, fixed-step and camera tests, check.h
@@ -272,8 +272,8 @@ dom/                  the page
   runtime/            RUNTIME: main.js, bridge.js (mirror of bridge.h), style.css,
                       and the panels: about.js, loading.js, modal.js;
                       kit/: Settings and Stats, awsm-renderer-kit's JS twins
-media/bundle/         the scene: scene.toml + assets/ (KTX2 textures)
-media/audio/          the sounds: an awsm-audio export (project.toml + assets/)
+media/live/bundle/    the scene: scene.toml + assets/ (KTX2 textures)
+media/live/audio/     the sounds: an awsm-audio export (project.toml + assets/)
 tools/                dev-server.mjs (dev server), check-bridge.mjs (mirror check),
                       coi-serviceworker.js (header shim)
 Taskfile.yml          entry point for every workflow; the steps live in taskfile/*.yml
@@ -522,12 +522,12 @@ wasm-bindgen, wasm-opt) around
 [awsm-audio-player](https://crates.io/crates/awsm-audio-player). The runtime
 (`dom/runtime/main.js`) loads it and starts it on the first key or pointer
 press; your `dom/game.js` calls its voices. It plays the awsm-audio project in
-`media/audio/`, which `task media:build` copies to `dist/audio-project/`. If
+`media/live/audio/`, which `task media:build` copies to `dist/audio-project/`. If
 the module or the project fails to load, the HUD says `sound: off` and
 everything else carries on.
 
 To change how things sound, edit the project in the awsm-audio editor and
-export it over `media/audio/`. Keep the sample names and node labels
+export it over `media/live/audio/`. Keep the sample names and node labels
 (`roll_LEVEL`, `hit_FILTER`, `land_PANNER`, `clack_LEVEL`, …):
 `audio/src/sound.rs` finds the controls it drives by them.
 
@@ -832,7 +832,7 @@ the headers rather than failing silently.
 
 ## Using your own scene
 
-The scene is `media/bundle/`: a `scene.toml` and an `assets/` directory,
+The scene is `media/live/bundle/`: a `scene.toml` and an `assets/` directory,
 an awsm-scene player export. The renderer loads `bundle/scene.toml` from the
 site root, fetches the assets next to it, and draws the scene with
 awsm-renderer's scene loader. The app never sees the scene file itself: the
@@ -902,5 +902,5 @@ Third-party pieces included in the repository:
 The renderer is built on [awsm-renderer](https://github.com/awsm-fun/awsm-renderer)
 (MIT OR Apache-2.0) and its scene crates, and the sound on
 [awsm-audio](https://github.com/awsm-fun/awsm-audio)'s player, all fetched by
-cargo. The scene in `media/bundle/` and the sounds in `media/audio/` are the
+cargo. The scene in `media/live/bundle/` and the sounds in `media/live/audio/` are the
 ones from the awsm physics-multithreaded template.
