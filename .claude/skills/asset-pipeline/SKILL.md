@@ -25,9 +25,10 @@ exists (`command -v`) before planning around it.
 | --- | --- |
 | Scripts that make models and textures | `tools/art/`, in git |
 | Blender files, textures, sounds | `media/original/` |
-| The scene and audio projects | `media/original/scene/`, `media/original/audio/` |
+| Editor projects, to try things out | `media/original/scene/`, `media/original/audio/` |
+| Sounds written to files, to listen to | `media/original/audio/renders/` |
 | Backups | `media/original/backups/` |
-| What the game loads | `media/live/bundle/` (scene), `media/live/audio/` (audio) |
+| What the game loads | `media/live/bundle/`. Sound is code: `audio/` |
 
 **`media/` is not in git, and never goes in.** It exists only where you work, so
 nothing brings it back except your own backups. Never delete or empty it. A new
@@ -131,11 +132,9 @@ their size on disk is what players download. Check it against the budget in the
 
 ## Sound
 
-The `sound-design` skill says how sounds are made: as Rust worklets, in
-`audio/worklets/`. The awsm-audio project (`media/original/audio/`) puts them together:
-attach the built modules, route and level them, and arrange music. `save_project` writes
-what the `awsm-audio-player` crate plays; copy it to `media/live/audio/`. Check with
-`waveform` and `wav_stats` that a sound is neither silent nor clipped.
+All of it is code, in `audio/`, and none of it is media: see the `sound-design` skill.
+`task audio:render` and `task audio:mix` write files to listen to into
+`media/original/audio/renders/`. awsm-audio is there to try things out, and for music.
 
 ## Nothing private in the files
 
