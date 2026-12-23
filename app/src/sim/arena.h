@@ -47,9 +47,9 @@ typedef enum arena_prop_kind {
 } arena_prop_kind;
 
 typedef struct arena_prop_spec {
-    uint8_t shape;  // 0 box, 1 upright cylinder, 2 ball
-    float half[3];  // as for a piece; a ball's radius is half[0]
-    float density;  // kg/m³
+    uint8_t shape; // 0 box, 1 upright cylinder, 2 ball
+    float half[3]; // as for a piece; a ball's radius is half[0]
+    float density; // kg/m³
     float friction;
     float bounce;
 } arena_prop_spec;

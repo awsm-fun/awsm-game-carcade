@@ -31,8 +31,8 @@
 enum {
     SIM_HZ = 60,
     SIM_CARS = 4,
-    SIM_WHEELS = 4, // front left, front right, rear left, rear right
-    SIM_PROPS = 96, // loose things, at most
+    SIM_WHEELS = 4,  // front left, front right, rear left, rear right
+    SIM_PROPS = 96,  // loose things, at most
     SIM_EVENTS = 64, // in one tick, at most; more are dropped, the same in every browser
 };
 
@@ -101,7 +101,7 @@ typedef struct sim_events {
 typedef struct sim_wheel {
     b3JointId joint; // to what it stands on, or null in the air
     b3BodyId on;
-    b3Vec3 contact;  // where it touches, world
+    b3Vec3 contact; // where it touches, world
     b3Vec3 normal;
     float length;    // the suspension now: 0 pushed in .. the spec's travel
     float grip;      // sideways friction the joint was made with
@@ -122,9 +122,11 @@ typedef struct sim_car {
     float turbo; // 0 .. 1
     bool boosting;
     bool drifting;
-    float grip_back; // 1 = the rear holds, towards 0 = it slides freely
+    bool held_up;       // pushing against a wall, and steering away from it
+    uint8_t held_ticks; // how long it has pushed and not moved
+    float grip_back;    // 1 = the rear holds, towards 0 = it slides freely
 
-    uint16_t buttons; // last tick's, to see a press
+    uint16_t buttons;  // last tick's, to see a press
     uint16_t hop_wait; // ticks until it can hop again
     uint16_t air_ticks;
     uint16_t down_ticks; // how long it has been lying on its side or roof

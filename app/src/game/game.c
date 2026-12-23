@@ -69,8 +69,8 @@ static sim_input read_player(const runtime_state *runtime) {
     };
     runtime_sticks sticks = runtime_get_sticks(runtime);
     sim_input input = {
-        .steer = whole(sticks.steer + held(runtime, BRIDGE_KEY_RIGHT) -
-                       held(runtime, BRIDGE_KEY_LEFT)),
+        .steer =
+            whole(sticks.steer + held(runtime, BRIDGE_KEY_RIGHT) - held(runtime, BRIDGE_KEY_LEFT)),
         .drive = whole(sticks.drive + held(runtime, BRIDGE_KEY_FORWARD) -
                        held(runtime, BRIDGE_KEY_BACK)),
     };

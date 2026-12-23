@@ -30,8 +30,7 @@ static uint32_t wheel_slot(int car, int wheel) {
 }
 
 // Where a wheel is drawn: hanging from its spring, steered and turning.
-static void wheel_pose(const sim_car *car, int index, float angle, vec3 *position,
-                       quat *rotation) {
+static void wheel_pose(const sim_car *car, int index, float angle, vec3 *position, quat *rotation) {
     const car_spec *spec = car_get_spec(car->kind);
     const sim_wheel *wheel = &car->wheels[index];
     float side = index % 2 == 0 ? 1.0f : -1.0f;

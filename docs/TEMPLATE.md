@@ -2,6 +2,12 @@
 > description of the runtime. carcade has no sound (`audio/`) and none of the
 > template's demo game.
 
+**Changed in carcade since:** the runtime has no Box3D world of its own any more. The match
+keeps its physics to itself (`app/src/sim/`), on one thread, so that it can be rewound. The
+game sets the pose of each slot (`runtime_set_pose`) and the camera
+(`runtime_get_camera`), and the renderer blends both. Keys and gamepad buttons arrive as what
+they ask for (`BRIDGE_KEY_TURBO`), not as letters.
+
 # AWSM Template
 ## Spatial audio and multithreaded Box3D physics, with the app in C
 

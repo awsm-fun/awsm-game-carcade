@@ -128,12 +128,12 @@ def build():
         a.prop("BIN", x, 0.51, z)
 
     # ── Where cars start, and come back ──
-    a.start(-14, 0, -12, 40)
-    a.start(14, 0, 36 - 18, -140)
+    a.start(-14, 0, -12, 5)
+    a.start(14, 0, 18, -175)
     a.start(40, 0, -50, -90)
     a.start(-50, LOW_Y, 14, 90)
-    a.start(-46, 0, -52, 90)
-    a.start(30, 0, 34, -120)
+    a.start(-46, 0, -52, 100)
+    a.start(30, 0, 34, -145)
     a.start(-28, 0, 50, 140)
     a.start(0, 0, -47, 0)
     return a

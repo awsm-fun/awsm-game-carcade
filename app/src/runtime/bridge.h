@@ -228,9 +228,9 @@ enum {
     BRIDGE_KEY_PAUSE = 19,
     BRIDGE_KEY_CONFIRM = 20,
     // Pressed by the page itself.
-    BRIDGE_KEY_AWAY = 21, // the page lost focus
-    BRIDGE_KEY_CALM = 22, // held while the system asks for less motion
-    BRIDGE_KEY_SKIP = 23, // with ?dev: for testing
+    BRIDGE_KEY_AWAY = 21,  // the page lost focus
+    BRIDGE_KEY_CALM = 22,  // held while the system asks for less motion
+    BRIDGE_KEY_SKIP = 23,  // with ?dev: for testing
     BRIDGE_KEY_COUNT = 64, // room to append without changing the layout
 };
 

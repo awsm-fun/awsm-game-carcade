@@ -26,8 +26,8 @@ static void create_prop(sim_match *m, const arena_prop *from) {
 
     b3BodyDef def = b3DefaultBodyDef();
     def.type = b3_dynamicBody;
-    def.position = (b3Pos){from->place.position[0], from->place.position[1],
-                           from->place.position[2]};
+    def.position =
+        (b3Pos){from->place.position[0], from->place.position[1], from->place.position[2]};
     def.rotation = arena_yaw(from->place.yaw);
     def.angularDamping = 0.3f;
     def.sleepThreshold = 0.15f;
@@ -45,7 +45,8 @@ static void create_prop(sim_match *m, const arena_prop *from) {
         b3Sphere ball = {{0.0f, 0.0f, 0.0f}, spec->half[0]};
         b3CreateSphereShape(prop->body, &shape, &ball);
     } else if (spec->shape == 1) {
-        b3HullData *hull = b3CreateCylinder(2.0f * spec->half[1], spec->half[0], -spec->half[1], 10);
+        b3HullData *hull =
+            b3CreateCylinder(2.0f * spec->half[1], spec->half[0], -spec->half[1], 10);
         b3CreateHullShape(prop->body, &shape, hull);
         b3DestroyHull(hull);
     } else {
@@ -128,8 +129,8 @@ static void bring_back(int index, sim_events *events) {
         float room = 1e9f;
         for (int c = 0; c < SIM_CARS; ++c) {
             if (c != index) {
-                room = b3MinFloat(room, b3DistanceSquared(match->cars[c].position,
-                                                          (b3Vec3){p[0], p[1], p[2]}));
+                room = b3MinFloat(
+                    room, b3DistanceSquared(match->cars[c].position, (b3Vec3){p[0], p[1], p[2]}));
             }
         }
         if (room > best_room) {
@@ -208,8 +209,8 @@ static void mix_body(uint64_t *hash, b3BodyId body) {
         b3Pos p;
         b3Quat q;
         b3Vec3 v, w;
-    } state = {b3Body_GetPosition(body), b3Body_GetRotation(body),
-               b3Body_GetLinearVelocity(body), b3Body_GetAngularVelocity(body)};
+    } state = {b3Body_GetPosition(body), b3Body_GetRotation(body), b3Body_GetLinearVelocity(body),
+               b3Body_GetAngularVelocity(body)};
     mix(hash, &state, sizeof state);
 }
 

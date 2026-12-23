@@ -45,8 +45,7 @@ void car_create(sim_match *match, int index, int kind, const arena_place *place)
 
     b3BodyDef def = b3DefaultBodyDef();
     def.type = b3_dynamicBody;
-    def.position =
-        (b3Pos){place->position[0], place->position[1] + 0.05f, place->position[2]};
+    def.position = (b3Pos){place->position[0], place->position[1] + 0.05f, place->position[2]};
     def.rotation = arena_yaw(place->yaw);
     def.enableSleep = false; // cars are always in play
     def.userData = (void *)(uintptr_t)(SIM_TAG_CAR + index);
@@ -173,9 +172,8 @@ static void wheel_update(sim_match *match, int car_index, int index, float turne
     float reach = spec->travel + spec->wheel_radius;
     b3QueryFilter filter = b3DefaultQueryFilter();
     filter.maskBits = ~((SIM_CATEGORY_CAR << car_index) | SIM_CATEGORY_GHOST);
-    b3RayResult ray =
-        b3World_CastRayClosest(match->world, b3OffsetPos(mount, b3MulSV(ABOVE, a.up)),
-                               b3MulSV(-(ABOVE + reach), a.up), filter);
+    b3RayResult ray = b3World_CastRayClosest(match->world, b3OffsetPos(mount, b3MulSV(ABOVE, a.up)),
+                                             b3MulSV(-(ABOVE + reach), a.up), filter);
     // Too steep to stand on: that is a wall.
     bool down = ray.hit && b3Dot(ray.normal, a.up) > 0.5f;
     if (!down) {
@@ -196,6 +194,9 @@ static void wheel_update(sim_match *match, int car_index, int index, float turne
     float grip = spec->grip;
     if (index >= 2) {
         grip = b3LerpFloat(spec->slide_grip, spec->grip, car->grip_back);
+    }
+    if (car->held_up) {
+        grip = SCRAPE_GRIP;
     }
     grip *= surface_grip(wheel->surface);
     grip = (float)(int)(grip * STEPS + 0.5f) / STEPS;
@@ -292,6 +293,9 @@ static void drive_on_ground(sim_car *car, const car_spec *spec, const axes *a, f
     if (car->drifting && v > 0.0f) {
         way = b3Lerp(way, b3Normalize(car->velocity), SLIDE_CARRY * 0.5f);
     }
+    if (car->held_up) {
+        way = b3MulSub(way, car->steer * (car->drive > 0.0f ? 1.0f : -1.0f), a->left);
+    }
     way = b3Normalize(b3MulSub(way, b3Dot(way, normal), normal));
 
     float mass = spec->mass;
@@ -312,7 +316,8 @@ static void drive_on_ground(sim_car *car, const car_spec *spec, const axes *a, f
         right = path + b3ClampFloat((open - angle) * 4.5f, -spec->slide_turn, spec->slide_turn);
     } else {
         float radius = b3MaxFloat(spec->turn_radius, v * v / spec->turn_accel);
-        right = car->steer * v / radius;
+        float going = car->held_up ? (car->drive > 0.0f ? SCRAPE : -SCRAPE) : v;
+        right = car->steer * going / radius;
     }
     turn_nose(car, a, right, YAW_HELP_MOST * share);
 }
@@ -402,6 +407,14 @@ void car_drive(sim_match *match, int index, const sim_input *input, sim_events *
     car->grip_back = approach(car->grip_back, loose ? 0.0f : 1.0f,
                               (loose ? GRIP_LEAVES : GRIP_RETURNS) * SIM_DT);
 
+    // With its nose against a wall: the wheels spin and scrape it round, so that
+    // throttle and steering are enough to get away. Only after a moment, so that
+    // an ordinary start is not one.
+    bool pushing = was_down && b3AbsFloat(car->drive) > 0.5f;
+    car->held_ticks = pushing && speed < 1.0f ? (uint8_t)b3MinInt(car->held_ticks + 1, 200) : 0;
+    car->held_up = pushing && b3AbsFloat(car->steer) > 0.5f &&
+                   (car->held_up ? speed < 5.0f : car->held_ticks > HELD_AFTER);
+
     // ── Turbo ──
     car->boosting = (input->buttons & SIM_BUTTON_TURBO) != 0 && car->turbo > 0.0f;
     if (car->boosting) {
@@ -474,11 +487,10 @@ void car_drive(sim_match *match, int index, const sim_input *input, sim_events *
         float up_now = b3Dot(car->velocity, a.up);
         float add = b3MaxFloat(HOP_SPEED - b3MaxFloat(up_now, 0.0f), 0.4f * HOP_SPEED);
         b3Body_ApplyLinearImpulseToCenter(car->body, b3MulSV(spec->mass * add, a.up), true);
-        sim_emit(match, events,
-                 (sim_event){.type = SIM_EVENT_HOP,
-                             .car = (int8_t)index,
-                             .other = -1,
-                             .where = car->position});
+        sim_emit(
+            match, events,
+            (sim_event){
+                .type = SIM_EVENT_HOP, .car = (int8_t)index, .other = -1, .where = car->position});
     }
     get_up(match, index, &a, hop, events);
 

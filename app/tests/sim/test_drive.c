@@ -123,9 +123,9 @@ static void test_turning(const car_spec *spec, int kind) {
         }
         printf("%s at %4.1f m/s: %.0f degrees a second, radius %.1f m, nose off by %.0f, up %.2f\n",
                spec->name, speeds[i], turned * 57.3f, went / turned, most * 57.3f, tilt());
-        CHECK(turned > 0.5f);   // right is right, and it turns
-        CHECK(most < 0.40f);    // it grips
-        CHECK(tilt() > 0.85f);  // and stays on its wheels
+        CHECK(turned > 0.5f);  // right is right, and it turns
+        CHECK(most < 0.40f);   // it grips
+        CHECK(tilt() > 0.85f); // and stays on its wheels
         CHECK(ground_speed() > 0.6f * speeds[i]);
     }
 }
@@ -154,8 +154,8 @@ static void test_slide(const car_spec *spec, int kind) {
     float kept = ground_speed(), gained = me()->turbo - turbo, held = slide();
     printf("%s slide: a quarter turn in %.2f s, opens to %.0f degrees, %.0f after 2 s, "
            "%.0f%% of its speed left, turbo +%.0f%%\n",
-           spec->name, (float)quarter / (float)SIM_HZ, most * 57.3f, held * 57.3f, kept / 24.0f * 100.0f,
-           gained * 100.0f);
+           spec->name, (float)quarter / (float)SIM_HZ, most * 57.3f, held * 57.3f,
+           kept / 24.0f * 100.0f, gained * 100.0f);
     CHECK(quarter > 0 && quarter < 75);
     CHECK(most > 0.45f && most < 1.35f); // sideways, but it doesn't spin round
     CHECK(kept > 0.5f * 24.0f);
@@ -260,6 +260,49 @@ static void test_wall(const car_spec *spec, int kind) {
     CHECK(tilt() > 0.8f);
 }
 
+// Nose first into a wall: throttle and steering alone get it away again.
+static void test_stuck(const car_spec *spec, int kind) {
+    begin(kind);
+    put(-200.0f, -12.0f, 0.0f);
+    in[0].drive = 127;
+    run(180);
+    float held = ground_speed();
+    in[0].steer = 127;
+    int ticks = 0;
+    while (ground_speed() < 8.0f && ticks < 600) {
+        run(1);
+        ticks += 1;
+    }
+    printf("%s nose first in a wall: %.1f m/s, away after %.1f s of steering\n", spec->name, held,
+           (float)ticks / (float)SIM_HZ);
+    CHECK(held < 1.0f);
+    CHECK(ticks < 150);
+}
+
+// Nobody starts a match, or comes back into one, facing a wall.
+static void test_every_start_has_open_road(void) {
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 1});
+    const arena_spec *arena = arena_get_spec(ARENA_BOARDWALK);
+    for (int i = 0; i < arena->start_count; ++i) {
+        const arena_place *start = &arena->starts[i];
+        b3Quat turn = arena_yaw(start->yaw);
+        b3Vec3 at = {start->position[0], start->position[1], start->position[2]};
+        for (int side = -1; side <= 1; ++side) {
+            b3Vec3 from = b3Add(at, b3RotateVector(turn, (b3Vec3){(float)side * 1.3f, 0.8f, 0.0f}));
+            b3Vec3 along = b3RotateVector(turn, (b3Vec3){0.0f, 0.0f, 26.0f});
+            float fraction = 1.0f;
+            b3Vec3 normal;
+            if (sim_look(from, along, &fraction, &normal) && normal.y < 0.7f) {
+                fprintf(stderr, "start %d: something is %.1f m ahead\n", i,
+                        26.0 * (double)fraction);
+                CHECK(false);
+            }
+            b3Vec3 down = {0.0f, -2.0f, 0.0f};
+            CHECK(sim_look(from, down, &fraction, &normal)); // and stands on something
+        }
+    }
+}
+
 int main(void) {
     for (int kind = 0; kind < CAR_KINDS; ++kind) {
         const car_spec *spec = car_get_spec(kind);
@@ -270,6 +313,8 @@ int main(void) {
         test_jump(spec, kind);
         test_hop_and_roll(spec, kind);
         test_wall(spec, kind);
+        test_stuck(spec, kind);
     }
+    test_every_start_has_open_road();
     return check_report();
 }

@@ -16,11 +16,11 @@ typedef struct car_spec {
     // ── Shape, metres ──
     // The car's own origin is on the ground, in the middle, at rest.
     float half_width, half_length;
-    float floor, waist, roof;     // heights of the underside, the shoulder and the top
+    float floor, waist, roof;      // heights of the underside, the shoulder and the top
     float cabin_front, cabin_back; // where the cabin starts and ends along +Z
     float wheel_radius, wheel_width;
-    float track;                  // from the middle to a wheel's centre
-    float axle_front, axle_back;  // along +Z (the back one is negative)
+    float track;                 // from the middle to a wheel's centre
+    float axle_front, axle_back; // along +Z (the back one is negative)
 
     // ── Weight ──
     float mass;          // kg
@@ -33,12 +33,12 @@ typedef struct car_spec {
     float damping; // 1 stops without bouncing
 
     // ── Going ──
-    float speed;        // top speed, m/s
-    float turbo_speed;  // with the turbo
-    float accel;        // m/s² from standing
+    float speed;       // top speed, m/s
+    float turbo_speed; // with the turbo
+    float accel;       // m/s² from standing
     float turbo_accel;
-    float brake;        // m/s²
-    float reverse;      // m/s
+    float brake;   // m/s²
+    float reverse; // m/s
 
     // ── Turning ──
     float grip;        // tyre friction, sideways

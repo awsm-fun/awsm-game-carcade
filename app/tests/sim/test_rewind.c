@@ -17,7 +17,7 @@
 
 // Changes whenever the game step does. If you meant to change the game, put in
 // the new one that the test prints; native and wasm must agree on it.
-static constexpr uint64_t EXPECTED = 0xbb301ba61440cea1ull;
+static constexpr uint64_t EXPECTED = 0x2bdd72d64fb65b00ull;
 
 enum {
     TICKS = 60 * 90,
@@ -64,9 +64,11 @@ int main(void) {
     for (int t = 0; t < TICKS; ++t) {
         play(t, false);
         truth[t + 1] = sim_hash();
-        driven += (double)b3Length(sim_get()->cars[0].velocity) / (double)SIM_HZ;
+        for (int c = 0; c < SIM_CARS; ++c) {
+            driven += (double)b3Length(sim_get()->cars[c].velocity) / (double)SIM_HZ;
+        }
     }
-    CHECK(driven > 300.0); // it really was a match
+    CHECK(driven > 1000.0); // it really was a match
 
     size_t room = sim_save_size() * 2;
     void *saved = malloc(room);
@@ -93,7 +95,7 @@ int main(void) {
     CHECK(rewinds > 100);
     CHECK(wrong == 0);
 
-    printf("%d ticks, %d rewinds, %d different; car 0 drove %.0f m; a save is %.2f MB\n", TICKS,
+    printf("%d ticks, %d rewinds, %d different; the cars drove %.0f m; a save is %.2f MB\n", TICKS,
            rewinds, wrong, driven, (double)sim_save_size() / 1048576.0);
     if (sim_hash() != EXPECTED) {
         printf("the match now ends in 0x%016llxull\n", (unsigned long long)sim_hash());

@@ -5,7 +5,7 @@ server is in [MULTIPLAYER.md](MULTIPLAYER.md). The runtime's finer points are in
 [TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
 
 **What exists today:** everything on this page except what is marked *planned*. The
-game itself is still one box you can push around.
+game itself is one car to drive around, without anything to fight yet.
 
 ## The idea
 
@@ -22,7 +22,7 @@ flowchart LR
         audio["<b>Audio thread</b> (planned)<br/>Rust worklets, audio/"]
         bridge[("<b>Bridge block</b><br/>shared memory")]
     end
-    page -- "keys, pointer" --> bridge
+    page -- "keys, gamepad, pointer" --> bridge
     bridge -- "score, events" --> page
     bridge <--> app
     bridge -- "poses, commands" --> render
@@ -46,7 +46,7 @@ same memory. Nothing is turned into JSON, and no messages are sent while playing
 
 | In it | From → to | What for |
 | --- | --- | --- |
-| Input state | page → app | Keys held, pointer, canvas size |
+| Input state | page → app | What the player holds, pointer, canvas size |
 | Snapshots | app → renderer | The camera and up to 256 poses for each of the last 32 steps |
 | Four queues | between all three | Things that happen once: a key press, a new object, a sound |
 | Counters | all → page | The Stats panel |
@@ -84,7 +84,8 @@ counts it, so you can see it in the Stats panel.
 
 ## The game step
 
-*Planned.* Today's step moves a box and only runs forwards.
+The code is in [`app/src/sim/`](../app/src/sim/sim.h). Today it has the cars, the physics
+and the arena. Weapons, damage, bots and the score are *planned*.
 
 Everything that decides a match happens in one function: the old state and the players'
 inputs go in, the new state and a list of events come out.
@@ -110,7 +111,8 @@ go back and play it again. That is what makes a game without a server possible. 
 
 **Rewinding the physics.** [Box3D](https://github.com/erincatto/box3d) can't go back to
 an earlier moment by itself. But it lets us provide its memory, so all of it is kept
-in one block, and restoring a copy of that block restores the world.
+in one block, and restoring a copy of that block restores the world. That is also why
+the physics run on one thread, and why there is only ever one match in a program.
 
 We tested this before building on it: a five-minute match with four cars, loose
 boxes, rockets and explosions, rewound 1,171 times by up to half a second. All 18,000
@@ -122,6 +124,27 @@ result as the native one.
 | One tick of physics | 0.08 ms |
 | Saving or restoring everything (0.7 MB) | 0.016 ms |
 | Going back half a second and playing it again | about 2.5 ms |
+
+## Driving
+
+A car is one solid body on four wheels. Each wheel is a ray downwards, and where it
+meets the ground a Box3D tyre joint holds the car up and keeps it from slipping
+sideways. On top of that comes help, because a real car is hard to drive with four keys:
+the nose follows the steering, a slide opens to an angle and stays there, a car in the
+air can be turned, and one on its roof gets up again.
+
+What a car can do is a list of numbers in `cars.c`. The `drive` test measures the result
+(how fast, how tight, how high) and fails when a change makes it bad.
+
+The arena is written down once, in `tools/art/`. From that come the shapes the match
+collides with, as C data in the build, and the meshes that are drawn.
+
+## The camera
+
+It follows the car from behind, and it is part of the drawing, not of the match. It looks
+where the car is going rather than where it points, so you see your own slide. It opens up
+with speed, leans into a turn, and comes closer when something solid is in the way. The
+renderer blends it between two steps, like everything else.
 
 ## Drawing
 

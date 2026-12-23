@@ -40,6 +40,8 @@ import {
   GAME_NAME,
   HUD_CONTROLS,
   KEY_CODES,
+  PAD_BUTTONS,
+  PAD_HOLD,
   PLAYING_STATUS,
   STORAGE_PREFIX,
   gameStatsRows,
@@ -48,6 +50,8 @@ import {
 } from '../game.js';
 import { BUTTON_CANCELLED, Bridge, POINTER, RECORD, frameClockUs } from './bridge.js';
 import { installAbout } from './about.js';
+import { Gamepads } from './gamepad.js';
+import { Held } from './held.js';
 import { fatal, loadingDone, loadingLog, loadingStart } from './loading.js';
 import { Settings, resetSettingsIfAsked } from './kit/settings.js';
 import { Tuner } from './kit/tune.js';
@@ -349,7 +353,8 @@ function main() {
     app = null;
     // The new app starts with nothing held or pressed. A key that is still
     // physically down reaches it through the keyboard's auto-repeat.
-    heldKeys.clear();
+    held.clear();
+    gamepads.reset();
     drag = null;
     // The new app sends no cue until its scene is up: game.js stops
     // whatever would keep sounding.
@@ -388,8 +393,22 @@ function main() {
   // The page only reports which of game.js's KEY_CODES go down and up
   // (records on the dom → app ring); what they do is decided in the game.
 
-  // The keys the current app has been told are down.
-  const heldKeys = new Set();
+  // What the current app has been told is held. While no app is listening
+  // nothing is remembered, so a key held through loading is still reported (by
+  // its next repeat) once the app is up.
+  const held = new Held((action, down) => {
+    const bridge = app?.bridge;
+    if (!bridge) return false;
+    bridge.setKeyHeld(action, down);
+    bridge.sendKey(action, down);
+    return true;
+  });
+  const gamepads = new Gamepads({
+    held,
+    buttons: PAD_BUTTONS,
+    hold: PAD_HOLD,
+    send: ({ steer, drive, lookX, lookY }) => app?.bridge?.sendStick(steer, drive, lookX, lookY) ?? false,
+  });
 
   // Take the keyboard from the start, so W/A/S/D work without a click first.
   // In an iframe the browser ignores this without a user gesture: then the
@@ -407,35 +426,18 @@ function main() {
     // away from the game.)
     if (pressesFocusedControl(event)) return;
     event.preventDefault(); // no page scrolling on Space / arrows
-    // A held key repeats its keydown; only the first one is news. While no
-    // app is listening nothing is remembered, so a key held through loading
-    // is still reported (by its next repeat) once the app is up.
-    const bridge = app?.bridge;
-    if (!bridge || heldKeys.has(key)) return;
-    heldKeys.add(key);
-    bridge.setKeyHeld(key, true);
-    bridge.sendKey(key, true);
+    held.press(key, event.code);
   });
 
   window.addEventListener('keyup', (event) => {
     const key = KEY_CODES[event.code];
-    if (key === undefined || !heldKeys.has(key)) return;
-    heldKeys.delete(key);
-    app?.bridge?.setKeyHeld(key, false);
-    app?.bridge?.sendKey(key, false);
+    if (key !== undefined) held.release(key, event.code);
   });
 
   // Keys released while the page is not focused never send keyup.
-  function releaseAllKeys() {
-    for (const key of heldKeys) {
-      app?.bridge?.setKeyHeld(key, false);
-      app?.bridge?.sendKey(key, false);
-    }
-    heldKeys.clear();
-  }
-  window.addEventListener('blur', releaseAllKeys);
+  window.addEventListener('blur', () => held.releaseAll());
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) releaseAllKeys();
+    if (document.hidden) held.releaseAll();
   });
 
   // Leaving the page (a link, the back button) can keep it in the browser's
@@ -551,6 +553,7 @@ function main() {
     const start = performance.now();
     const bridge = app?.bridge;
     if (bridge) {
+      gamepads.poll(navigator.getGamepads?.() ?? [], start);
       // Close this frame's input (if it had any). The browser delivers a
       // frame's input events before its animation frame callbacks, so
       // everything sent so far belongs to this frame or an earlier one. The

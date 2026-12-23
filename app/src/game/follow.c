@@ -35,9 +35,8 @@ static vec3 keep_clear(vec3 from, vec3 eye) {
     float length = vec3_length(way);
     float fraction;
     b3Vec3 normal;
-    if (length < 0.01f ||
-        !sim_look((b3Vec3){from.x, from.y, from.z}, (b3Vec3){way.x, way.y, way.z}, &fraction,
-                  &normal)) {
+    if (length < 0.01f || !sim_look((b3Vec3){from.x, from.y, from.z}, (b3Vec3){way.x, way.y, way.z},
+                                    &fraction, &normal)) {
         return eye;
     }
     float room = fmaxf(fraction * length - MARGIN, 0.6f);
@@ -88,8 +87,8 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
     float top = car_get_spec(car->kind)->speed;
     float pace = clampf(speed / top, 0.0f, 1.5f);
     bool far = follow->mode == FOLLOW_FAR;
-    float distance = (far ? 9.0f : 6.1f) + pace * 1.1f + (car->boosting ? 1.0f : 0.0f);
-    float height = far ? 4.2f : 2.35f;
+    float distance = (far ? 9.4f : 6.6f) + pace * 1.1f + (car->boosting ? 1.0f : 0.0f);
+    float height = far ? 4.6f : 2.9f;
     float fov = 0.98f + 0.16f * pace + (car->boosting ? 0.13f : 0.0f);
     float lean = -car->steer * pace * 0.9f; // the way it turns comes into view
 
@@ -124,7 +123,7 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
     eye.y = follow->height + height;
     eye = keep_clear(head, eye);
     vec3 target = vec3_add(head, vec3_scale(ahead, 5.0f));
-    target.y += far ? -0.4f : 0.1f;
+    target.y += far ? -0.6f : -0.1f;
     target = vec3_add(target, vec3_scale(left, back ? 0.0f : follow->lean));
 
     float s = follow->shake * follow->shake;

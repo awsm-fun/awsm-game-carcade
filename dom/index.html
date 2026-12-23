@@ -13,6 +13,8 @@
     <link rel="modulepreload" href="game.js" />
     <link rel="modulepreload" href="runtime/about.js" />
     <link rel="modulepreload" href="runtime/bridge.js" />
+    <link rel="modulepreload" href="runtime/gamepad.js" />
+    <link rel="modulepreload" href="runtime/held.js" />
     <link rel="modulepreload" href="runtime/kit/fullscreen.js" />
     <link rel="modulepreload" href="runtime/kit/kit-web.js" />
     <link rel="modulepreload" href="runtime/kit/settings.js" />
@@ -103,16 +105,32 @@
             aria-labelledby="about-tab-about"
             tabindex="0"
           >
-            <p>A car combat game in the making. For now: a box to drive around.</p>
+            <p>A car combat game in the making. For now: one car and a pier to drive it on.</p>
             <h3>Controls</h3>
             <table class="about-keys">
               <tr>
                 <th>W A S D or arrows</th>
-                <td>move the box</td>
+                <td>drive</td>
               </tr>
               <tr>
-                <th>R</th>
-                <td>back to the middle</td>
+                <th>Space</th>
+                <td>handbrake: hold it in a turn to slide</td>
+              </tr>
+              <tr>
+                <th>E</th>
+                <td>hop</td>
+              </tr>
+              <tr>
+                <th>Shift</th>
+                <td>turbo; sliding fills it</td>
+              </tr>
+              <tr>
+                <th>C, V</th>
+                <td>another camera, look back</td>
+              </tr>
+              <tr>
+                <th>Gamepad</th>
+                <td>triggers and left stick; X handbrake, A hop, B turbo</td>
               </tr>
               <tr>
                 <th>F</th>
