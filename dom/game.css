@@ -399,6 +399,7 @@ body:not([data-screen='play']) .match {
 }
 
 .arm {
+  grid-row: 1;
   position: relative;
   height: 3em;
   display: grid;

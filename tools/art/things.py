@@ -9,7 +9,7 @@ from layout import quat
 from pier import CORAL, CREAM, CYAN_GLOW, DARK, GOLD_GLOW, MUSTARD, NAVY, PINK_GLOW, RED_GLOW, STEEL, TEAL, WHITE
 
 RED, GREEN, SILVER, ORANGE, BLUE = (1.0, 0.10, 0.04), (0.16, 1.0, 0.22), (0.72, 0.80, 0.95), (1.0, 0.36, 0.03), (0.10, 0.55, 1.0)
-PINK, YELLOW, PURPLE, AQUA = (1.0, 0.16, 0.42), (1.0, 0.86, 0.16), (0.80, 0.12, 1.0), (0.20, 1.0, 0.80)
+PINK, YELLOW, PURPLE, AQUA = (1.0, 0.16, 0.42), (1.0, 0.66, 0.20), (0.34, 0.14, 1.0), (0.20, 1.0, 0.80)
 GUM = (0.95, 0.20, 0.42)
 
 
@@ -103,7 +103,7 @@ def pinball(r=0.42):
     return art
 
 
-def gum_ball(r=0.30):
+def gum_ball(r=0.22):
     art = Art(11)
     art.put("bright", ball(r, GUM, sides=20))
     return art
@@ -129,8 +129,8 @@ def blob(radius, height, seed, color=GUM, sides=36, lobes=5):
 
 def gum_patch():
     art = Art(12)
-    art.put("bright", blob(2.1, 0.09, 3))
-    for x, z, r in ((0.7, 0.5, 0.42), (-0.8, 0.2, 0.55), (0.1, -0.9, 0.38)):
+    art.put("bright", blob(2.1, 0.17, 3))
+    for x, z, r in ((0.7, 0.5, 0.50), (-0.8, 0.2, 0.65), (0.1, -0.9, 0.46), (0.3, 1.2, 0.34), (-0.4, 1.0, 0.30)):
         art.put("bright", ball(r, GUM, sides=16), (x, 0.02 - r * 0.72, z))
     return art
 
@@ -348,7 +348,7 @@ EFFECTS = {
         (3, 0.10, {}, dict(size=0.35, size_end=0.55, burst=2.0, rise=0.1, alpha=0.25, spread=0.1, tint=color3(0.5, 0.6, 1.0))),
     ],
     # A skyrocket's stars, in three colours.
-    **{f"fx_stars_{i + 1}": [(46, 6.0, {"up": 0.35, "start": 0.75}, dict(size=0.07, size_end=0.03, burst=3.2, rise=0.6, fall=2.6, stretch=6.0, heat=30.0, alpha=1.0, spread=0.12, spark=color3(*color)))]
+    **{f"fx_stars_{i + 1}": [(60, 8.5, {"up": 0.8, "start": 0.75}, dict(size=0.13, size_end=0.05, burst=3.4, rise=2.2, fall=4.0, stretch=6.0, heat=44.0, alpha=1.0, spread=0.12, spark=color3(*color)))]
        for i, color in enumerate(((1.0, 0.25, 0.55), (0.25, 0.85, 1.0), (1.0, 0.80, 0.20)))},
     # These run by themselves, on a car.
     "fx_fire": [
