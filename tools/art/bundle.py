@@ -260,10 +260,9 @@ class Scene:
     def shader(self, name, source, uniforms=(), includes=(), inputs=(), alpha="opaque", double_sided=False, vertex=None):
         """A material written in WGSL. `uniforms`: (name, type, default)."""
         asset = make_id("shader " + name)
-        kinds = {"f32": "F32", "vec2": "Vec2", "vec3": "Vec3", "vec4": "Vec4", "color3": "Color3"}
         self.shaders.append((asset, name, source, vertex, {
             "name": name, "version": 1, "alpha_mode": alpha, "double_sided": double_sided,
-            "uniforms": [{"name": n, "ty": kinds[t], "default": {kinds[t]: v}} for n, t, v in uniforms],
+            "uniforms": [{"name": n, "ty": t, "default": {"kind": t, "value": v}} for n, t, v in uniforms],
             "shader_includes": list(includes), "fragment_inputs": list(inputs), "has_vertex_wgsl": vertex is not None,
         }))
         return asset
@@ -289,7 +288,7 @@ class Scene:
     def mesh(self, name, mesh, base=(1, 1, 1), metallic=0.0, roughness=0.8, emissive=(0, 0, 0), template=False,
              group=None, shader=None, uniforms=None, shadow=True, position=(0, 0, 0), rotation=quat(), **more):
         """A node with a mesh. `template`: only copies of it are seen. `more`: whatever else
-        the renderer's material has, or for a `shader` the values of its `uniforms`."""
+        the renderer's material has, or for a `shader` the (type, value) of its `uniforms`."""
         label = f"{group}/{name}" if group else name
         asset, variant = make_id("mesh " + label), make_id("variant " + label)
         self.meshes[asset] = mesh
@@ -299,7 +298,7 @@ class Scene:
                 "emissive": floats(emissive), "double_sided": False, "vertex_colors_enabled": True, "shading": "pbr", **more,
             }}
         else:
-            instance = {"asset": shader, "uniform_overrides": uniforms or {}}
+            instance = {"asset": shader, "uniform_overrides": {k: {"kind": t, "value": v} for k, (t, v) in (uniforms or {}).items()}}
         self._node(name, {"mesh": {
             "mesh": asset, "selected_variant": variant, "shadow": {"cast": shadow, "receive": True},
             "material_variants": [{"id": variant, "name": "main", "instance": instance}],

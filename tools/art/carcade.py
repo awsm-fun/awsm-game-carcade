@@ -1,0 +1,79 @@
+"""Everything the game shows, written as the bundle it loads.
+
+    blender -b --python-exit-code 1 --python tools/art/carcade.py -- media/live/bundle
+
+Needs the sky (bake_sky.sh) and the surfaces (textures.py) made first.
+"""
+
+import pathlib
+import sys
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+
+import golden_hour  # noqa: E402
+import greybox  # noqa: E402
+import kit  # noqa: E402
+import pier  # noqa: E402
+import shaders  # noqa: E402
+from bundle import Mesh, Scene  # noqa: E402
+
+TEXTURES = pathlib.Path(__file__).parent / "../../media/original/textures"
+MATTE = ("plain", "cloth", "leaves", "bark", "sand")
+
+
+def surface(scene, name, metres, normal=1.0, worn=True, wet=1.0):
+    """The renderer's material for one of textures.py's surfaces, `metres` wide."""
+
+    def use(file, kind, size=metres):
+        return {"asset": scene.texture(TEXTURES / f"{file}.ktx2", kind), "transform": {"scale": [1 / size, 1 / size]},
+                "sampler": {"anisotropy": 8}}
+
+    material = {
+        "metallic": 1.0, "roughness": 1.0, "normal_scale": normal,
+        "base_color_texture": use(f"{name}_color", "albedo"),
+        "normal_texture": use(f"{name}_normal", "normal"),
+        "metallic_roughness_texture": use(f"{name}_surface", "metallic_roughness"),
+        "occlusion_texture": use(f"{name}_surface", "metallic_roughness"),
+    }
+    if worn:
+        material["extensions"] = {"secondary_maps": {
+            "base_color_tex": use("weather_color", "metallic_roughness", 36.0), "base_color_strength": 0.9,
+            "metallic_roughness_tex": use("weather_surface", "metallic_roughness", 36.0), "metallic_roughness_strength": wet,
+        }}
+    return material
+
+
+def main(folder):
+    start = time.time()
+    scene = Scene("carcade", golden_hour.settings())
+    golden_hour.light(scene)
+    shader = shaders.add(scene)
+    art = pier.build()
+    solid = {name: mesh for name, mesh in art.surfaces.items() if name != "glow"}
+    print("shading", sum(len(m.positions) for m in solid.values()), "corners")
+    kit.occlude(solid.values())
+
+    scene.mesh("pier_planks", solid["planks"], **surface(scene, "planks", 4.0, 0.9))
+    scene.mesh("pier_concrete", solid["concrete"], **surface(scene, "concrete", 5.0, 0.8))
+    scene.mesh("pier_paint", solid["paint"], **surface(scene, "paint", 3.0, 0.6, worn=False))
+    matte = Mesh()
+    for name in MATTE:
+        if name in solid:
+            matte.add(solid[name])
+    scene.mesh("pier_matte", matte, roughness=0.92)
+    scene.mesh("pier_gloss", solid["gloss"].add(solid.get("glass", Mesh())), roughness=0.16)
+    scene.mesh("pier_glow", art["glow"], shader=shader["glow"], uniforms={"strength": ("f32", 4.0)}, shadow=False)
+    scene.mesh("sea", kit.grid((-1400, pier.SEA, 1400), (2800, 0, 0), (0, 0, -2800), 2, 2), shader=shader["sea"], shadow=False)
+
+    greybox.things(scene)
+    scene.camera((0, 6, -60), 0, -10)
+    scene.write(folder)
+    print(f"took {time.time() - start:.0f} s")
+
+
+if __name__ == "__main__":
+    after = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if len(after) != 1:
+        sys.exit(__doc__)
+    main(after[0])
