@@ -344,10 +344,9 @@ static void volley(sim_match *m, int index) {
     }
 }
 
-// The remote this car has out, or null.
-static sim_shot *remote_of(sim_match *m, int index) {
+const sim_shot *fight_remote(const sim_match *m, int index) {
     for (int i = 0; i < SIM_SHOTS; ++i) {
-        sim_shot *shot = &m->shots[i];
+        const sim_shot *shot = &m->shots[i];
         if (shot->live && shot->kind == SIM_WEAPON_REMOTE && shot->owner == index) {
             return shot;
         }
@@ -723,8 +722,9 @@ static void fire_gun(sim_match *m, int index, sim_events *events) {
 }
 
 // One can choose what one has rounds for, and a remote that is out.
-static bool can_use(sim_match *m, int index, int w) {
-    return m->cars[index].ammo[w] > 0 || (w == SIM_WEAPON_REMOTE && remote_of(m, index) != nullptr);
+static bool can_use(const sim_match *m, int index, int w) {
+    return m->cars[index].ammo[w] > 0 ||
+           (w == SIM_WEAPON_REMOTE && fight_remote(m, index) != nullptr);
 }
 
 static void choose(sim_match *m, int index, int by) {
@@ -813,10 +813,11 @@ void fight_act(sim_match *m, int index, const sim_input *input, sim_events *even
         }
     }
     if ((pressed & SIM_BUTTON_WEAPON) && car->weapon >= 0 && car->weapon_wait == 0) {
-        sim_shot *remote = car->weapon == SIM_WEAPON_REMOTE ? remote_of(m, index) : nullptr;
+        const sim_shot *remote =
+            car->weapon == SIM_WEAPON_REMOTE ? fight_remote(m, index) : nullptr;
         if (remote != nullptr) {
             car->weapon_wait = WEAPON_EVERY;
-            end_shot(m, remote, remote->position, -1, events);
+            end_shot(m, &m->shots[remote - m->shots], remote->position, -1, events);
         } else {
             launch(m, index, (sim_weapon)car->weapon, events);
         }

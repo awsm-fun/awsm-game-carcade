@@ -17,7 +17,7 @@
 
 // Changes whenever the game step does. If you meant to change the game, put in
 // the new one that the test prints; native and wasm must agree on it.
-static constexpr uint64_t EXPECTED = 0xfb9823d12f47c232ull;
+static constexpr uint64_t EXPECTED = 0x9ceef6e982fd868aull;
 
 enum {
     TICKS = 60 * 90,

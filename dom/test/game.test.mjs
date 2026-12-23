@@ -2,8 +2,8 @@
 // and the order in the table.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bestText, clockText, standings } from '../hud.js';
-import { CAR, CUE, EVENT, HUD, MENU, PHASE, SCREEN } from '../layout.js';
+import { bestText, carried, clockText, standings } from '../hud.js';
+import { CAR, CUE, EVENT, HUD, MENU, PHASE, PICKUP, SCREEN } from '../layout.js';
 import { Lessons } from '../lessons.js';
 import { addScore, readScores } from '../scores.js';
 import { GameSettings } from '../settings.js';
@@ -32,6 +32,16 @@ test('helping with a wreck is not called a wreck', () => {
   assert.equal(bestText(100, 1), 'One wreck worth 100');
   assert.equal(bestText(400, 3), '3 wrecks in a row, +400');
   assert.equal(bestText(40, 0), 'Helped with a wreck, +40');
+});
+
+test('what you carry has the order of the keys, and a remote that is out says so', () => {
+  const hud = new Float32Array(126);
+  assert.deepEqual(carried(hud), []);
+  hud[HUD.AMMO + PICKUP.ZAPPER] = 2;
+  hud[HUD.AMMO + PICKUP.SEEKER] = 1;
+  assert.deepEqual(carried(hud).map((held) => held.weapon), [PICKUP.SEEKER, PICKUP.ZAPPER]);
+  hud[HUD.AMMO + PICKUP.REMOTE] = -1;
+  assert.deepEqual(carried(hud).at(-1), { weapon: PICKUP.REMOTE, count: 0, out: true });
 });
 
 test('settings are remembered, told to the game, and survive nonsense', () => {

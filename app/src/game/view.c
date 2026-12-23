@@ -6,6 +6,7 @@
 
 #include "sim/arena.h"
 #include "sim/cars.h"
+#include "sim/tuning.h"
 
 // Scene nodes. Every slot is a copy. The four cars of a match differ in paint and
 // markings, so there is one node for each seat.
@@ -21,14 +22,16 @@ static const char *const PROP_NODES[ARENA_PROP_KINDS] = {
     [ARENA_PROP_BIN] = "prop_bin",
 };
 static const char *const SHOT_NODES[SIM_WEAPONS] = {
-    [SIM_WEAPON_ROCKET] = "shot_rocket",
-    [SIM_WEAPON_SEEKER] = "shot_seeker",
-    [SIM_WEAPON_PINBALL] = "shot_pinball",
+    [SIM_WEAPON_ROCKET] = "shot_rocket",   [SIM_WEAPON_SEEKER] = "shot_seeker",
+    [SIM_WEAPON_PINBALL] = "shot_pinball", [SIM_WEAPON_GUM] = "shot_gum",
+    [SIM_WEAPON_REMOTE] = "shot_remote",   [SIM_WEAPON_SKYROCKET] = "shot_skyrocket",
 };
 static const char *const PICKUP_NODES[SIM_PICKUP_KINDS] = {
-    [SIM_WEAPON_ROCKET] = "pickup_rocket",   [SIM_WEAPON_SEEKER] = "pickup_seeker",
-    [SIM_WEAPON_PINBALL] = "pickup_pinball", [SIM_PICKUP_REPAIR] = "pickup_repair",
-    [SIM_PICKUP_TURBO] = "pickup_turbo",     [SIM_PICKUP_SHIELD] = "pickup_shield",
+    [SIM_WEAPON_ROCKET] = "pickup_rocket",       [SIM_WEAPON_SEEKER] = "pickup_seeker",
+    [SIM_WEAPON_PINBALL] = "pickup_pinball",     [SIM_WEAPON_GUM] = "pickup_gum",
+    [SIM_WEAPON_ZAPPER] = "pickup_zapper",       [SIM_WEAPON_REMOTE] = "pickup_remote",
+    [SIM_WEAPON_SKYROCKET] = "pickup_skyrocket", [SIM_PICKUP_REPAIR] = "pickup_repair",
+    [SIM_PICKUP_TURBO] = "pickup_turbo",         [SIM_PICKUP_SHIELD] = "pickup_shield",
 };
 
 // The Ferris wheel's middle and size, as in tools/art/boardwalk.py.
@@ -143,6 +146,8 @@ void view_begin(runtime_state *runtime, game_state *game) {
     for (int c = 0; c < SIM_CARS; ++c) {
         game->shown_burns[c] = 0;
         game->shown_turbos[c] = false;
+        game->shown_gummed[c] = false;
+        runtime_release_slot(runtime, (uint32_t)(SLOT_GUMMED + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_BURNS + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_TURBOS + c));
         for (int w = 0; w < SIM_WHEELS; ++w) {
@@ -212,6 +217,24 @@ static void add_tracer(runtime_state *runtime, game_state *game, const sim_event
         vec3 end = vec3_add(from, vec3_scale(way, event->value));
         add_puff(runtime, game, "fx_spark", end, 1.0f, 22);
     }
+}
+
+// Lightning: crooked pieces in a row, a little different each time.
+static void add_zap(runtime_state *runtime, game_state *game, const sim_event *event) {
+    constexpr float PIECE = 3.0f; // m, as the mesh is long
+    static const char *const NODES[] = {"fx_zap_1", "fx_zap_2", "fx_zap_3"};
+    vec3 way = to_vec3(event->normal), from = to_vec3(event->where);
+    int pieces = (int)clampf(ceilf(event->value / PIECE), 1.0f, 12.0f);
+    float apart = event->value / (float)pieces;
+    for (int i = 0; i < pieces; ++i) {
+        quat roll = quat_from_axis_angle((vec3){0.0f, 0.0f, 1.0f},
+                                         2.4f * (float)(i + (int)(event->tick % 5)));
+        add_effect(runtime, game, NODES[(i + (int)event->tick) % 3],
+                   (game_effect){.life = (uint8_t)(12 + i % 3),
+                                 .position = vec3_add(from, vec3_scale(way, apart * (float)i)),
+                                 .rotation = quat_mul(facing(way), roll)});
+    }
+    add_puff(runtime, game, "fx_zapped", vec3_add(from, vec3_scale(way, event->value)), 1.3f, 26);
 }
 
 static void step_effects(runtime_state *runtime, game_state *game) {
@@ -329,7 +352,24 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
         case SIM_EVENT_SHOT:
             add_tracer(runtime, game, event);
             break;
+        case SIM_EVENT_ZAP:
+            add_zap(runtime, game, event);
+            break;
+        case SIM_EVENT_STICK:
+            if ((int)event->value == SIM_WEAPON_GUM) {
+                add_puff(runtime, game, "fx_gum", to_vec3(event->where),
+                         event->other >= 0 ? 1.6f : 0.8f, 32);
+            }
+            break;
+        case SIM_EVENT_SNAP:
+            add_puff(runtime, game, "fx_gum", to_vec3(match->cars[event->car].position), 2.0f, 40);
+            break;
         case SIM_EVENT_EXPLODE: {
+            if (event->other == SIM_BY_SKYROCKET) {
+                static const char *const STARS[] = {"fx_stars_1", "fx_stars_2", "fx_stars_3"};
+                add_puff(runtime, game, STARS[(event->tick / 7) % 3], to_vec3(event->where), 1.0f,
+                         75);
+            }
             add_puff(runtime, game, "fx_blast", to_vec3(event->where),
                      clampf(event->value / 5.0f, 0.55f, 1.4f), 90);
             float far = b3Distance(event->where, match->cars[game->me].position);
@@ -370,17 +410,38 @@ static void step_shots(runtime_state *runtime, game_state *game) {
     for (int i = 0; i < SIM_SHOTS; ++i) {
         const sim_shot *shot = &sim_get()->shots[i];
         uint32_t slot = (uint32_t)(SLOT_SHOTS + i);
-        uint8_t shows = shot->live ? (uint8_t)(shot->kind + 1) : 0;
+        bool patch = shot->stuck && shot->kind == SIM_WEAPON_GUM;
+        uint8_t shows = shot->live ? (uint8_t)(shot->kind + 1 + (patch ? SIM_WEAPONS : 0)) : 0;
         vec3 position = to_vec3(shot->position);
         quat rotation = facing(to_vec3(shot->velocity));
+        if (shot->stuck) {
+            // Its top points away from what it is stuck to.
+            b3Vec3 up = shot->normal;
+            if (shot->on >= 0) {
+                const sim_car *car = &sim_get()->cars[shot->on];
+                up = b3Normalize(b3Sub(shot->position, car->position));
+            }
+            rotation = to_quat(b3ComputeQuatBetweenUnitVectors(b3Vec3_axisY, up));
+        }
         // A place that is used again at once must not glide from the old shot.
-        if (shows != game->shown_shots[i] || (shows != 0 && shot->age <= 1)) {
+        if (shows != game->shown_shots[i] || (shows != 0 && shot->age <= 1 && !shot->stuck)) {
             game->shown_shots[i] = shows;
-            show(runtime, slot, shows != 0 ? SHOT_NODES[shot->kind] : nullptr, position, rotation);
+            const char *node = patch ? "gum_patch" : SHOT_NODES[shot->kind];
+            show(runtime, slot, shows != 0 ? node : nullptr, position, rotation);
         } else if (shows != 0) {
             runtime_set_pose(runtime, slot, position, rotation, false);
         }
-        if (shows != 0 && shot->kind != SIM_WEAPON_PINBALL && shot->age % 3 == 1) {
+        if (shows != 0 && shot->kind == SIM_WEAPON_REMOTE && shot->stuck) {
+            // Blinks, and faster towards the end.
+            int beat = shot->age > REMOTE_LASTS - 180 ? 10 : 30;
+            if (shot->age % (beat / 2) == 0) {
+                bool lit = shot->age % beat == 0;
+                runtime_set_slot_uniform(runtime, slot, "strength", lit ? 14.0f : 0.6f);
+            }
+        }
+        bool burns = shot->kind == SIM_WEAPON_ROCKET || shot->kind == SIM_WEAPON_SEEKER ||
+                     shot->kind == SIM_WEAPON_SKYROCKET;
+        if (shows != 0 && burns && shot->age % (shot->kind == SIM_WEAPON_SKYROCKET ? 6 : 3) == 1) {
             vec3 back = vec3_scale(vec3_normalize(to_vec3(shot->velocity)), -0.6f);
             add_puff(runtime, game, "fx_trail", vec3_add(position, back), 1.0f, 42);
         }
@@ -430,6 +491,16 @@ static void step_marks(runtime_state *runtime, game_state *game) {
         uint32_t slot = (uint32_t)(SLOT_SHIELDS + c);
         vec3 middle = to_vec3(car->position);
         middle.y += 0.7f;
+        bool gummed = car->wrecked == 0 && car->gummed > 0;
+        vec3 under = to_vec3(car->position);
+        if (gummed != game->shown_gummed[c]) {
+            game->shown_gummed[c] = gummed;
+            show(runtime, (uint32_t)(SLOT_GUMMED + c), gummed ? "gum_on_wheels" : nullptr, under,
+                 to_quat(car->rotation));
+        } else if (gummed) {
+            runtime_set_pose(runtime, (uint32_t)(SLOT_GUMMED + c), under, to_quat(car->rotation),
+                             false);
+        }
         // Blinks when it is about to end.
         bool on =
             car->wrecked == 0 && car->shield > 0 && (car->shield > 45 || car->shield % 10 < 6);

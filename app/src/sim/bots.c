@@ -149,7 +149,7 @@ static bool in_danger(const sim_match *m, int index) {
     const sim_car *car = &m->cars[index];
     for (int i = 0; i < SIM_SHOTS; ++i) {
         const sim_shot *shot = &m->shots[i];
-        if (!shot->live || (shot->owner == index && shot->bounces == 0)) {
+        if (!shot->live || shot->stuck || (shot->owner == index && shot->bounces == 0)) {
             continue;
         }
         b3Vec3 to = b3Sub(car->position, shot->position);
@@ -160,6 +160,58 @@ static bool in_danger(const sim_match *m, int index) {
         }
     }
     return false;
+}
+
+// Whether a rival is `near` to `far` metres away, and ahead (or behind, if `way` is -1).
+static bool rival_there(const sim_match *m, int index, float near, float far, float way) {
+    const sim_car *car = &m->cars[index];
+    b3Vec3 ahead = b3RotateVector(car->rotation, b3Vec3_axisZ);
+    for (int i = 0; i < SIM_CARS; ++i) {
+        b3Vec3 to = b3Sub(m->cars[i].position, car->position);
+        float length = b3Length(to);
+        if (i != index && m->cars[i].wrecked == 0 && length > near && length < far &&
+            way * b3Dot(to, ahead) > 0.8f * length) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Whether now is the moment for the weapon it has chosen. `seen`: whom it has had in
+// its sights for a while, or -1.
+static bool good_moment(const sim_match *m, int index, int seen) {
+    const sim_car *car = &m->cars[index];
+    b3Vec3 way;
+    float range = seen >= 0 ? b3Distance(car->position, m->cars[seen].position) : 0.0f;
+    switch ((sim_weapon)car->weapon) {
+    case SIM_WEAPON_SEEKER:
+        return range > 7.0f || fight_aim(m, index, 60.0f, 0.8f, &way) >= 0;
+    case SIM_WEAPON_GUM:
+        return car->speed > 8.0f && rival_there(m, index, 4.0f, 22.0f, -1.0f);
+    case SIM_WEAPON_ZAPPER:
+        return fight_aim(m, index, 0.85f * ZAPPER_RANGE, 0.86f, &way) >= 0;
+    case SIM_WEAPON_SKYROCKET:
+        return rival_there(m, index, 18.0f, 75.0f, 1.0f);
+    case SIM_WEAPON_REMOTE: {
+        const sim_shot *remote = fight_remote(m, index);
+        if (remote == nullptr) {
+            return range > 7.0f && range < 40.0f;
+        }
+        if (!remote->stuck || b3Distance(remote->position, car->position) < REMOTE_WIDE) {
+            return false;
+        }
+        // Someone it isn't stuck to is near as well, or it has waited long enough.
+        for (int i = 0; i < SIM_CARS; ++i) {
+            if (i != index && i != remote->on && m->cars[i].wrecked == 0 &&
+                b3Distance(m->cars[i].position, remote->position) < 0.6f * REMOTE_WIDE) {
+                return true;
+            }
+        }
+        return remote->on >= 0 && remote->age > 240;
+    }
+    default:
+        return range > 7.0f;
+    }
 }
 
 sim_input bots_drive(sim_match *m, int index) {
@@ -253,14 +305,11 @@ sim_input bots_drive(sim_match *m, int index) {
         input.buttons |= SIM_BUTTON_FIRE;
     }
     if (bot->wait == 0 && car->weapon >= 0) {
-        float range = b3Distance(car->position, seen >= 0 ? m->cars[seen].position : bot->aim);
-        bool good = seen >= 0 && bot->fire > SKILLS[bot->skill].react && range > 7.0f;
-        if (car->weapon == SIM_WEAPON_SEEKER && !good) {
-            good = fight_aim(m, index, 60.0f, 0.8f, &way) >= 0;
-        }
-        if (good) {
+        if (good_moment(m, index, bot->fire > SKILLS[bot->skill].react ? seen : -1)) {
             input.buttons |= SIM_BUTTON_WEAPON;
             bot->wait = (uint16_t)(SKILLS[bot->skill].again + (int)(sim_random(m) * 90.0f));
+        } else if (bot->think == 1 && sim_random(m) < 0.25f) {
+            input.buttons |= SIM_BUTTON_NEXT; // something else, then
         }
     }
     if (car->parry_wait == 0 && SKILLS[bot->skill].parry > 0.0f && in_danger(m, index) &&

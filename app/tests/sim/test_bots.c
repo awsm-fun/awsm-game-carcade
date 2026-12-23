@@ -58,8 +58,8 @@ static void play(tally *t, uint32_t seed, int skill) {
 }
 
 static void print(const tally *t, int skill) {
-    static const char *const HOW[] = {"gun",   "rocket", "seeker", "pinball",
-                                      "blast", "ram",    "wall",   "fall"};
+    static const char *const HOW[] = {"gun",    "rocket",    "seeker", "pinball", "gum",  "zapper",
+                                      "remote", "skyrocket", "blast",  "ram",     "wall", "fall"};
     double n = t->matches;
     printf("skill %d, %d matches: %.1f wrecks a match (%.1f without a rival's help):", skill,
            t->matches, t->wrecks / n, t->alone / n);

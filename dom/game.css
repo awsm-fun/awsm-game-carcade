@@ -388,12 +388,14 @@ body:not([data-screen='play']) .match {
   right: 1.6em;
   bottom: 1.5em;
   display: grid;
-  grid-template-columns: repeat(3, 3.4em);
+  grid-auto-columns: 3.4em;
+  grid-auto-flow: column;
   gap: 0.35em;
 }
 
 .match-arms .heat {
-  grid-column: 1 / 4;
+  grid-row: 2;
+  grid-column: 1 / -1;
 }
 
 .arm {
@@ -415,6 +417,19 @@ body:not([data-screen='play']) .match {
   background: var(--cream);
   color: var(--plum);
   text-shadow: none;
+}
+
+/* The remote is out there: press again. */
+.arm.out {
+  opacity: 1;
+  animation: arm-out 0.5s steps(2, jump-none) infinite;
+}
+
+@keyframes arm-out {
+  to {
+    background: #ff3d2e;
+    color: var(--cream);
+  }
 }
 
 .arm svg {
