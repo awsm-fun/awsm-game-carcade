@@ -1,0 +1,8 @@
+{
+  "slug": "carcade",
+  "collection": "games",
+  "title": "carcade",
+  "blurb": "Four-player top-down car combat, straight between browsers",
+  "added": "2026-12-23",
+  "tags": ["game", "c", "multiplayer"]
+}

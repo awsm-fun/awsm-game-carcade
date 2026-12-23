@@ -1,0 +1,14 @@
+{
+  "name": "carcade",
+  "private": true,
+  "description": "Dev tools only: the lobby Worker and the browser tests. The game itself needs none of this.",
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

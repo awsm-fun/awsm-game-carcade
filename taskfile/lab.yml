@@ -1,0 +1,20 @@
+# The prototype the match is ported from. It isn't in git (docs/reference/), so
+# without a copy, as in CI, these say so and do nothing. The data it generates,
+# app/tests/golden/, is in git.
+version: '3'
+
+vars:
+  WITH_PROTOTYPE: test -d docs/reference/car-combat || { echo "no prototype here, skipped"; exit 0; };
+
+tasks:
+  test:
+    desc: Run the reference prototype's 63 tests, and check that switching off a protection breaks the right ones
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - '{{.WITH_PROTOTYPE}} node tools/lab-test.mjs'
+
+  golden:
+    desc: Write app/tests/golden/ from the reference prototype (CHECK=1 only compares)
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - '{{.WITH_PROTOTYPE}} node tools/lab-golden.mjs {{if .CHECK}}--check{{end}}'

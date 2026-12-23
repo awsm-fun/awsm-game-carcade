@@ -1,0 +1,14 @@
+# The one place for settings that aren't secret: ports, names, addresses.
+# Only vars, no tasks; the root Taskfile includes it with `flatten: true`, and
+# so does every taskfile that needs it. Secrets are in .env (.env.example).
+version: '3'
+
+vars:
+  PATH_CLOUDFLARE_LOBBY: '{{joinPath .ROOT_DIR "cloudflare" "lobby"}}'
+
+  # The lobby Worker on this computer. The page is on PORT (Taskfile.yml).
+  PORT_LOBBY_DEV: '8787'
+
+  # The deployed one. The domain is also in cloudflare/lobby/wrangler.jsonc,
+  # which attaches it.
+  URL_LOBBY_PROD: https://carcade-lobby.awsm.fun

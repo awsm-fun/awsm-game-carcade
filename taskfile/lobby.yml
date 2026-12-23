@@ -1,0 +1,80 @@
+# The lobby: a Cloudflare Worker with one Durable Object (cloudflare/lobby/)
+# around rules written in C (app/src/lobby/), which it runs as lobby.wasm.
+#
+# Everything but `deploy` and `tail` runs on this computer, with no Cloudflare
+# account. Those two use the token in .env, never a `wrangler login`.
+version: '3'
+
+includes:
+  config:
+    taskfile: ./config.yml
+    flatten: true
+
+vars:
+  WRANGLER: '"{{.ROOT_DIR}}/node_modules/.bin/wrangler"'
+  WRANGLER_CONFIG: '"{{.PATH_CLOUDFLARE_LOBBY}}/wrangler.jsonc"'
+
+tasks:
+  build:
+    desc: Build the C lobby as app/build/wasm/lobby.wasm, which the Worker loads
+    dir: '{{.ROOT_DIR}}/app'
+    cmds:
+      - task: :app:configure
+        vars: { PRESET: wasm }
+      - cmake --build --preset wasm --target lobby
+
+  dev:
+    desc: 'Run the lobby at http://127.0.0.1:{{.PORT_LOBBY_DEV}}, restarting on every save (`task dev` includes it)'
+    deps: [':npm', build]
+    cmds:
+      - task: run
+
+  run:
+    internal: true
+    failfast: true
+    deps: [wrangler-dev, watch]
+
+  wrangler-dev:
+    internal: true
+    cmds:
+      - '{{.WRANGLER}} dev -c {{.WRANGLER_CONFIG}} --local --ip 127.0.0.1 --port {{.PORT_LOBBY_DEV}} --show-interactive-dev-session=false'
+
+  # wrangler reloads the Worker itself when lobby.wasm changes.
+  watch:
+    internal: true
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - watchexec --postpone --on-busy-update=queue --watch app/src/lobby -- task lobby:build
+
+  check:
+    desc: The Worker's tests, against wrangler's local runtime (the rules' own are `task test`)
+    deps: [':npm', build]
+    cmds:
+      - node --test "{{.PATH_CLOUDFLARE_LOBBY}}/worker.test.mjs"
+
+  deploy:
+    desc: 'Build and deploy the lobby to {{.URL_LOBBY_PROD}} (cloudflare/lobby/wrangler.jsonc). Refuses uncommitted changes'
+    requires: &credentials
+      vars: [CLOUDFLARE_DEPLOY_WORKERS_TOKEN, CLOUDFLARE_ACCOUNT_ID]
+    preconditions:
+      - &token
+        sh: test -n "$CLOUDFLARE_DEPLOY_WORKERS_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+        msg: 'Fill in CLOUDFLARE_DEPLOY_WORKERS_TOKEN and CLOUDFLARE_ACCOUNT_ID in .env (see .env.example).'
+      - sh: test -z "$(git -C "{{.ROOT_DIR}}" status --porcelain)"
+        msg: 'There are uncommitted changes; commit or stash them before deploying.'
+    env: &auth
+      CLOUDFLARE_API_TOKEN: '{{.CLOUDFLARE_DEPLOY_WORKERS_TOKEN}}'
+    cmds:
+      - task: check
+      - '{{.WRANGLER}} deploy -c {{.WRANGLER_CONFIG}}'
+      # A new domain can take a minute to answer.
+      - curl -fsS --retry 12 --retry-delay 5 --retry-all-errors "{{.URL_LOBBY_PROD}}/health"
+
+  tail:
+    desc: Follow the deployed lobby's log
+    requires: *credentials
+    preconditions: [*token]
+    deps: [':npm']
+    env: *auth
+    cmds:
+      - '{{.WRANGLER}} tail -c {{.WRANGLER_CONFIG}}'

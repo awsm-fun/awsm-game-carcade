@@ -1,0 +1,20 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // carcade-lobby.awsm.fun, which introduces players to each other. Only the
+  // lobby: the game's page is published to cdn.awsm.fun, like the other games
+  // (README.md, "Deploying"). `task lobby:deploy` runs `wrangler deploy -c`
+  // with this file.
+  "name": "awsm-carcade-lobby",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-17",
+  // Every player connects to one object, which holds the lobby.
+  // Migrations are append-only.
+  "durable_objects": { "bindings": [{ "name": "LOBBY", "class_name": "LobbyRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LobbyRoom"] }],
+  // Our own log lines only: the invocation logs keep each player's address.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  // Attached on every deploy (and created in a fresh account): no dashboard step.
+  "routes": [{ "pattern": "carcade-lobby.awsm.fun", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

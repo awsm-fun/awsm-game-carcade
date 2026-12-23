@@ -1,0 +1,27 @@
+# Static assets: the scene bundle and the vendored Basis
+# Universal transcoder (used by the renderer to decode the scene's KTX2
+# textures).
+#
+#   media/bundle/          → dist/bundle/          scene.toml + assets/
+#   renderer/vendored/basis/    → dist/vendor/basis/   basis_transcoder.{js,wasm}
+#   renderer/vendored/workers/  → dist/workers/        basis-worker.js
+version: '3'
+
+tasks:
+  build:
+    desc: Copy the scene bundle and the Basis transcoder + worker into dist/, then dist/media.stamp
+    dir: '{{.ROOT_DIR}}'
+    # Skipped when nothing changed since the last copy.
+    sources:
+      - media/bundle/**/*
+      - renderer/vendored/basis/*
+      - renderer/vendored/workers/*
+    generates:
+      - dist/media.stamp
+    cmds:
+      - rm -rf dist/bundle dist/vendor/basis dist/workers
+      - mkdir -p dist/vendor/basis dist/workers
+      - cp -R media/bundle dist/bundle
+      - cp renderer/vendored/basis/basis_transcoder.js renderer/vendored/basis/basis_transcoder.wasm renderer/vendored/basis/LICENSE-basis_universal dist/vendor/basis/
+      - cp renderer/vendored/workers/basis-worker.js dist/workers/
+      - touch dist/media.stamp
