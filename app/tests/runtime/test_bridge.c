@@ -245,10 +245,10 @@ static void test_input_readers(void) {
     atomic_store(&input->canvas_height, 800u);
     CHECK(bridge_canvas_aspect(input) == 2.0f);
 
-    atomic_store(&input->keys[0], 1u << BRIDGE_KEY_W);
+    atomic_store(&input->keys[0], 1u << BRIDGE_KEY_FORWARD);
     atomic_store(&input->keys[1], 1u << (40 - 32));
-    CHECK(bridge_key_held(input, BRIDGE_KEY_W));
-    CHECK(!bridge_key_held(input, BRIDGE_KEY_A));
+    CHECK(bridge_key_held(input, BRIDGE_KEY_FORWARD));
+    CHECK(!bridge_key_held(input, BRIDGE_KEY_BACK));
     CHECK(bridge_key_held(input, 40));
     CHECK(!bridge_key_held(input, 1000)); // out of range is simply "not held"
 

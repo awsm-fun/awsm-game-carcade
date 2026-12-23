@@ -1,5 +1,3 @@
-// YOUR GAME: start here
-//
 // headless.c — the game without a browser: the scene as the renderer would
 // describe it, the native run's script of input, and what that run reports
 // (see "Your game provides" in app/src/runtime/headless.h). Used by
@@ -14,21 +12,24 @@
 #include "runtime/runtime.h"
 
 void game_headless_scene(bridge_header *bridge, bool used) {
-    headless_scene_begin(bridge, used); // no collider nodes in scene.toml
+    headless_scene_begin(bridge, used);
     headless_scene_ready(bridge, 0);
 }
 
-// Hold D from half a second in.
+// Full throttle from half a second in.
 void game_headless_input(bridge_header *bridge, double now_ms) {
     static bool pressed = false;
     if (!pressed && now_ms >= 500.0) {
-        headless_key(bridge, BRIDGE_KEY_D, true);
+        headless_key(bridge, BRIDGE_KEY_FORWARD, true);
         pressed = true;
     }
 }
 
 void game_headless_report(const runtime_state *runtime) {
-    vec3 p = runtime->game.position;
-    printf("  scene ready: %s, box at (%.2f, %.2f, %.2f)\n",
-           runtime_scene_ready(runtime) ? "yes" : "no", (double)p.x, (double)p.y, (double)p.z);
+    if (!runtime_scene_ready(runtime)) {
+        printf("  the scene never came\n");
+        return;
+    }
+    b3Vec3 p = sim_get()->cars[runtime->game.me].position;
+    printf("  my car is at (%.1f, %.1f, %.1f)\n", (double)p.x, (double)p.y, (double)p.z);
 }

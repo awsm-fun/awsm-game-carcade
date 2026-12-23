@@ -31,7 +31,7 @@ static void test_snapshot_times_follow_the_accumulator(void) {
     // times by even one microsecond per frame.
     bridge_header *bridge = bridge_create((float)APP_STEP_HZ);
     runtime_state *runtime = calloc(1, sizeof *runtime); // large: not on the stack
-    runtime_init(runtime, bridge, 1);
+    runtime_init(runtime, bridge);
     fixed_step clock_state = {0};
     const double start_ms = 4'294'000.0; // the clock wraps (at 2^32 µs) during the run
     const double frame_ms = 1000.0 / 60.0;
@@ -56,7 +56,6 @@ static void test_snapshot_times_follow_the_accumulator(void) {
         CHECK_NEAR((double)(int32_t)(newest - previous), step_us, 1.0);
     }
     CHECK_NEAR(runtime->step, 10.0 * (double)APP_STEP_HZ, 1.0); // 10 s
-    runtime_destroy(runtime);
     free(runtime);
     bridge_destroy(bridge);
 }

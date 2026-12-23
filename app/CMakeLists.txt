@@ -183,6 +183,18 @@ target_include_directories(monocypher SYSTEM PUBLIC vendored/monocypher)
 # Always optimized, like Box3D: checking is far too slow otherwise.
 target_compile_options(monocypher PRIVATE $<$<CONFIG:Debug>:-O2>)
 
+# --- The match --------------------------------------------------------------------
+# src/sim/: everything that decides what happens in a match (sim/sim.h). A library
+# of its own that links only Box3D, so that it can't reach the runtime, the clock or
+# the page. block.c needs one of Box3D's private headers.
+file(GLOB SIM_SOURCES CONFIGURE_DEPENDS src/sim/*.c)
+add_library(sim ${SIM_SOURCES})
+target_include_directories(sim PUBLIC src)
+target_include_directories(sim SYSTEM PRIVATE vendored/box3d/src)
+target_link_libraries(sim PUBLIC box3d PRIVATE project_options)
+# Optimized in Debug too: the tests play whole matches.
+target_compile_options(sim PRIVATE $<$<CONFIG:Debug>:-O1>)
+
 # --- Library: the app itself, shared by the entry points and the tests --------
 # Your game is every .c file in src/game/, picked up on the next build (no
 # edit here when you add one). The runtime's files are listed. One library,
@@ -194,14 +206,12 @@ add_library(core
     ${GAME_SOURCES}
     src/lobby/lobby.c # for the tests; the Worker's copy is lobby.wasm, above
     src/runtime/bridge.c
-    src/runtime/camera.c
     src/runtime/fixed_step.c
     src/runtime/headless.c
-    src/runtime/physics.c
     src/runtime/runtime.c
 )
 target_include_directories(core PUBLIC src)
-target_link_libraries(core PUBLIC box3d monocypher PRIVATE project_options)
+target_link_libraries(core PUBLIC sim box3d monocypher PRIVATE project_options)
 if(NOT EMSCRIPTEN)
     target_link_libraries(core PUBLIC m) # libm (part of libc under Emscripten)
 endif()
@@ -220,28 +230,16 @@ if(EMSCRIPTEN)
         -sEXPORT_ES6=1
         # Only ever loaded by app/web/worker.js, a module worker.
         -sENVIRONMENT=worker
-        # Box3D's solver threads. Emscripten starts a thread by handing it to a
-        # web worker, and creating a worker needs this thread's event loop,
-        # which never runs again once app_run() starts. So the workers are
-        # created up front, while the module loads: `await createApp()` only
-        # resolves when all of them are ready. The count is a JavaScript
-        # expression evaluated at load time: one per core beyond the three
-        # threads that already exist (page, renderer, app), at most four, so a
-        # small machine starts none. It must agree with solver_thread_count()
-        # in runtime/web_main.c. STRICT=2 turns "needed a thread that was not
-        # pre-created" into an error instead of a hang.
-        "-sPTHREAD_POOL_SIZE=0"
+        # Box3D steps the match on this thread alone, so that every browser does
+        # it in the same order: no threads of its own to make.
+        -sPTHREAD_POOL_SIZE=0
         -sPTHREAD_POOL_SIZE_STRICT=2
-        # Box3D's step uses more stack than Emscripten's 64 KB default, on
-        # this thread and on the solver threads.
+        # Box3D's step uses more stack than Emscripten's 64 KB default.
         -sSTACK_SIZE=1MB
-        -sDEFAULT_PTHREAD_STACK_SIZE=1MB
         # FIXED-size memory. The page and the renderer hold views of this
         # memory's buffer for the whole session; growing it would replace the
-        # buffer under them. So it is sized once, here. 64 MB is far more than
-        # this demo needs; raise it if your app allocates more (malloc
-        # aborts with an out-of-memory error when it runs out). Must be a
-        # multiple of 64 KB.
+        # buffer under them. So it is sized once, here (malloc aborts with an
+        # out-of-memory error when it runs out). Must be a multiple of 64 KB.
         -sINITIAL_MEMORY=64MB
         -sALLOW_MEMORY_GROWTH=0
         # The worker posts `mod.wasmMemory.buffer` (the SharedArrayBuffer) to

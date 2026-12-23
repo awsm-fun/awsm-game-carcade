@@ -1,0 +1,84 @@
+// arena.h — the arenas as the match knows them: solid shapes, loose things and
+// places to start. Each is data that is part of the build (arena_<name>.inc,
+// written by tools/art/arena.py), so every browser has exactly the same ones in
+// the same order before the first tick. What the renderer draws is made from the
+// same layout.
+
+#ifndef SIM_ARENA_H
+#define SIM_ARENA_H
+
+#include <box3d/box3d.h>
+#include <stdint.h>
+
+enum {
+    ARENA_BOARDWALK,
+    ARENA_PROVING, // flat, empty and endless: for the tests
+    ARENA_COUNT,
+};
+
+typedef enum arena_shape {
+    ARENA_BOX,      // half sizes
+    ARENA_WEDGE,    // a ramp in that box: from the floor at -Z up to the top at +Z
+    ARENA_CYLINDER, // upright: half[0] is the radius, half[1] half the height
+} arena_shape;
+
+typedef enum arena_surface {
+    ARENA_SURFACE_WOOD,
+    ARENA_SURFACE_CONCRETE,
+    ARENA_SURFACE_METAL,
+    ARENA_SURFACE_SAND,
+    ARENA_SURFACE_COUNT,
+} arena_surface;
+
+typedef struct arena_piece {
+    uint8_t shape;   // arena_shape
+    uint8_t surface; // arena_surface
+    float position[3];
+    float rotation[4]; // x y z w
+    float half[3];
+} arena_piece;
+
+typedef enum arena_prop_kind {
+    ARENA_PROP_CRATE,
+    ARENA_PROP_BARREL,
+    ARENA_PROP_BALL,
+    ARENA_PROP_BIN,
+    ARENA_PROP_KINDS,
+} arena_prop_kind;
+
+typedef struct arena_prop_spec {
+    uint8_t shape;  // 0 box, 1 upright cylinder, 2 ball
+    float half[3];  // as for a piece; a ball's radius is half[0]
+    float density;  // kg/m³
+    float friction;
+    float bounce;
+} arena_prop_spec;
+
+typedef struct arena_place {
+    float position[3];
+    float yaw; // radians, 0 faces +Z
+} arena_place;
+
+typedef struct arena_prop {
+    uint8_t kind;
+    arena_place place;
+} arena_prop;
+
+typedef struct arena_spec {
+    const char *name;
+    float fall; // below this height a car is lost
+    int piece_count, prop_count, start_count;
+    const arena_piece *pieces;
+    const arena_prop *props;
+    const arena_place *starts;
+} arena_spec;
+
+const arena_spec *arena_get_spec(int arena);
+const arena_prop_spec *arena_get_prop_spec(int kind);
+
+// Makes the arena's solid shapes in `world`.
+void arena_build(b3WorldId world, const arena_spec *arena);
+
+b3Quat arena_yaw(float radians);
+
+#endif // SIM_ARENA_H

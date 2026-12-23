@@ -14,8 +14,7 @@
 //
 // printf still works on this thread while the loop runs: Emscripten turns
 // each finished line into a synchronous console.log() call. Output is
-// line-buffered, so end messages with '\n'. (Code running on Box3D's solver
-// threads should not use stdio; see report() in physics.c.)
+// line-buffered, so end messages with '\n'.
 //
 // EMSCRIPTEN_KEEPALIVE exports a function to JS as `module._name`.
 
@@ -36,33 +35,6 @@
 EMSCRIPTEN_KEEPALIVE uintptr_t app_start(void);
 EMSCRIPTEN_KEEPALIVE void app_run(void);
 
-// Box3D steps the world on several threads: this one plus up to this many
-// more. Emscripten runs each extra thread in a web worker that shares this
-// module's memory. Those workers are created while the module loads
-// (-sPTHREAD_POOL_SIZE in CMakeLists.txt, which repeats the arithmetic of
-// solver_thread_count() below; keep the two in step), because once
-// app_run() starts this thread never returns to its event loop and could
-// not create one.
-// 0: a few bodies step in microseconds, and waking solver threads for them
-// costs more than the step and makes its length uneven. Raise it (and the pool
-// size with it) if the game ever simulates hundreds.
-constexpr int APP_MAX_SOLVER_THREADS = 0;
-// Cores left alone for the threads that already exist: page, renderer, app.
-constexpr int APP_OTHER_THREADS = 3;
-
-// How many threads to step on, counting this one. On a machine with few
-// cores this is 1, and Box3D simply runs everything here.
-static uint32_t solver_thread_count(void) {
-    int spare = emscripten_num_logical_cores() - APP_OTHER_THREADS;
-    if (spare < 0) {
-        spare = 0;
-    }
-    if (spare > APP_MAX_SOLVER_THREADS) {
-        spare = APP_MAX_SOLVER_THREADS;
-    }
-    return (uint32_t)spare + 1u;
-}
-
 static bridge_header *bridge;
 static runtime_state runtime;
 static fixed_step stepper;
@@ -74,13 +46,12 @@ uintptr_t app_start(void) {
             fprintf(stderr, "app: could not allocate the bridge block\n");
             return 0;
         }
-        uint32_t threads = solver_thread_count();
-        runtime_init(&runtime, bridge, threads);
-        // For the page's stats panel, which shows what the physics runs on.
-        atomic_store_explicit(&bridge_get_stats(bridge)->solver_threads, threads,
-                              memory_order_relaxed);
-        printf("app: bridge block ready (%u bytes), stepping at %d Hz, Box3D on %u thread%s\n",
-               bridge->total_size, APP_STEP_HZ, threads, threads == 1 ? "" : "s");
+        runtime_init(&runtime, bridge);
+        // For the page's stats panel. One, always: every browser has to step the
+        // match in the same order.
+        atomic_store_explicit(&bridge_get_stats(bridge)->solver_threads, 1u, memory_order_relaxed);
+        printf("app: bridge block ready (%u bytes), stepping at %d Hz\n", bridge->total_size,
+               APP_STEP_HZ);
     }
     return (uintptr_t)bridge;
 }

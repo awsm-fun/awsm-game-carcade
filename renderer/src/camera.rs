@@ -21,20 +21,39 @@ pub const STARTUP: bridge::Camera = bridge::Camera {
     far: 400.0,
 };
 
-/// The camera to draw with, from the two snapshots a frame shows: the newer
-/// one's, whole, not interpolated (see the comment where it is called), or
-/// the older one's if the newer carries no usable camera.
+/// A camera that moved further than this between two steps did not fly there: it
+/// is a cut, and what is in between must not be seen.
+const CUT: f32 = 5.0;
+
+/// The camera to draw with, from the two snapshots a frame shows: blended like
+/// everything else in the picture, so that a car and the camera behind it move
+/// together whatever the screen's refresh rate.
 ///
 /// Returns `None` when neither snapshot carries a usable camera (the app has
 /// not published one yet); the caller then keeps the camera it already has.
-pub fn newest_usable(
+pub fn between(
     older: Option<&bridge::Camera>,
     newer: Option<&bridge::Camera>,
+    alpha: f32,
 ) -> Option<bridge::Camera> {
-    newer
-        .filter(|camera| is_usable(camera))
-        .or(older.filter(|camera| is_usable(camera)))
-        .copied()
+    let older = older.filter(|camera| is_usable(camera));
+    let newer = newer.filter(|camera| is_usable(camera));
+    let (from, to) = match (older, newer) {
+        (Some(from), Some(to)) => (from, to),
+        (one, other) => return other.or(one).copied(),
+    };
+    let blend = |a: [f32; 3], b: [f32; 3]| Vec3::from_array(a).lerp(Vec3::from_array(b), alpha);
+    if Vec3::from_array(from.eye).distance(Vec3::from_array(to.eye)) > CUT {
+        return Some(*to);
+    }
+    Some(bridge::Camera {
+        eye: blend(from.eye, to.eye).to_array(),
+        target: blend(from.target, to.target).to_array(),
+        up: blend(from.up, to.up).to_array(),
+        fov_y: from.fov_y + (to.fov_y - from.fov_y) * alpha,
+        near: to.near,
+        far: to.far,
+    })
 }
 
 /// The two halves `AwsmRenderer::set_camera` takes: a view matrix and the

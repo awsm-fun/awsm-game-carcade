@@ -1,9 +1,8 @@
 // RUNTIME: shared by every game; your game goes in app/src/game/ and dom/game.js
 //
 // runtime.c — the step loop around your game's hooks: reads the bridge rings,
-// keeps the keys, the camera and the pose slots, steps the Box3D world and
-// hands the game what it reported, publishes snapshots. See runtime.h for the
-// contract.
+// keeps the keys, the camera and the pose slots, publishes snapshots. See
+// runtime.h for the contract.
 
 #include "runtime/runtime.h"
 
@@ -18,11 +17,6 @@
 #include "runtime/bridge.h"
 #include "runtime/camera.h"
 #include "runtime/math3d.h"
-#include "runtime/physics.h"
-
-static b3Vec3 to_b3(vec3 v) {
-    return (b3Vec3){v.x, v.y, v.z};
-}
 
 // ── Talking to the other threads ───────────────────────────────────────────
 
@@ -119,64 +113,7 @@ bool runtime_send_cue_throttled(runtime_state *runtime, uint32_t cue, float valu
     return true;
 }
 
-// ── Bodies ─────────────────────────────────────────────────────────────────
-
-b3WorldId runtime_world(const runtime_state *runtime) {
-    return runtime->world;
-}
-
-b3BodyId runtime_create_collider_body(runtime_state *runtime, const runtime_collider *collider,
-                                      const b3ShapeDef *shape_def) {
-    if (runtime->static_count == RUNTIME_MAX_COLLIDERS) {
-        fprintf(stderr, "app: more than %d collider bodies; one was skipped\n",
-                RUNTIME_MAX_COLLIDERS);
-        return b3_nullBodyId;
-    }
-    b3BodyDef body_def = b3DefaultBodyDef(); // static is the default type
-    body_def.position = to_b3(collider->position);
-    body_def.rotation = (b3Quat){
-        .v = {collider->rotation.x, collider->rotation.y, collider->rotation.z},
-        .s = collider->rotation.w,
-    };
-    b3BodyId body = b3CreateBody(runtime->world, &body_def);
-    if (!physics_add_collider_shape(body, shape_def, collider->shape, collider->dims, nullptr)) {
-        fprintf(stderr, "app: collider shape %u is not supported; skipped\n", collider->shape);
-        b3DestroyBody(body);
-        return b3_nullBodyId;
-    }
-    runtime->statics[runtime->static_count++] = body;
-    return body;
-}
-
-// Gives slot `slot` its body, and the renderer the command that draws it.
-static void take_body(runtime_state *runtime, uint32_t command, uint32_t slot, b3BodyId body,
-                      const char *node, const char *variant) {
-    if (slot >= GAME_SLOT_COUNT) {
-        fprintf(stderr, "app: slot %u is beyond GAME_SLOT_COUNT; the body is not drawn\n", slot);
-        return;
-    }
-    b3Vec3 p = b3Body_GetPosition(body);
-    b3Quat q = b3Body_GetRotation(body);
-    runtime->bodies[slot] = (runtime_body){
-        .active = true,
-        .teleported = true,
-        .body = body,
-        .position = vec3_make(p.x, p.y, p.z),
-        .rotation = (quat){q.v.x, q.v.y, q.v.z, q.s},
-    };
-    send_command(runtime, command, slot, bridge_hash(node),
-                 variant != nullptr ? bridge_hash(variant) : 0u);
-}
-
-void runtime_bind_body(runtime_state *runtime, uint32_t slot, b3BodyId body, const char *node,
-                       const char *variant) {
-    take_body(runtime, BRIDGE_CMD_BIND, slot, body, node, variant);
-}
-
-void runtime_spawn_body(runtime_state *runtime, uint32_t slot, b3BodyId body, const char *node,
-                        const char *variant) {
-    take_body(runtime, BRIDGE_CMD_SPAWN, slot, body, node, variant);
-}
+// ── Slots ──────────────────────────────────────────────────────────────────
 
 static void take_node(runtime_state *runtime, uint32_t command, uint32_t slot, const char *node,
                       vec3 position, quat rotation) {
@@ -184,10 +121,9 @@ static void take_node(runtime_state *runtime, uint32_t command, uint32_t slot, c
         fprintf(stderr, "app: slot %u is beyond GAME_SLOT_COUNT; the node is not driven\n", slot);
         return;
     }
-    runtime->bodies[slot] = (runtime_body){
+    runtime->slots[slot] = (runtime_slot){
         .active = true,
         .teleported = true,
-        .body = b3_nullBodyId,
         .position = position,
         .rotation = rotation,
     };
@@ -206,87 +142,41 @@ void runtime_spawn_node(runtime_state *runtime, uint32_t slot, const char *node,
 
 void runtime_set_pose(runtime_state *runtime, uint32_t slot, vec3 position, quat rotation,
                       bool teleport) {
-    if (slot >= GAME_SLOT_COUNT || !runtime->bodies[slot].active) {
+    if (slot >= GAME_SLOT_COUNT || !runtime->slots[slot].active) {
         return;
     }
-    runtime_body *entry = &runtime->bodies[slot];
+    runtime_slot *entry = &runtime->slots[slot];
     entry->position = position;
     entry->rotation = rotation;
     entry->teleported = entry->teleported || teleport;
 }
 
-void runtime_destroy_body(runtime_state *runtime, uint32_t slot) {
-    if (slot >= GAME_SLOT_COUNT || !runtime->bodies[slot].active) {
+void runtime_release_slot(runtime_state *runtime, uint32_t slot) {
+    if (slot >= GAME_SLOT_COUNT || !runtime->slots[slot].active) {
         return;
     }
-    if (B3_IS_NON_NULL(runtime->bodies[slot].body)) {
-        b3DestroyBody(runtime->bodies[slot].body);
-    }
-    runtime->bodies[slot].active = false;
+    runtime->slots[slot].active = false;
     send_command(runtime, BRIDGE_CMD_DESPAWN, slot, 0, 0);
 }
 
-const runtime_body *runtime_get_body(const runtime_state *runtime, uint32_t slot) {
-    static const runtime_body none = {0};
-    return slot < GAME_SLOT_COUNT ? &runtime->bodies[slot] : &none;
+const runtime_slot *runtime_get_slot(const runtime_state *runtime, uint32_t slot) {
+    static const runtime_slot none = {0};
+    return slot < GAME_SLOT_COUNT ? &runtime->slots[slot] : &none;
 }
 
-void runtime_teleport_body(runtime_state *runtime, uint32_t slot, vec3 position, quat rotation) {
-    if (slot >= GAME_SLOT_COUNT || !runtime->bodies[slot].active) {
-        return;
-    }
-    runtime_body *slot_body = &runtime->bodies[slot];
-    if (B3_IS_NON_NULL(slot_body->body)) {
-        b3Body_SetTransform(slot_body->body, to_b3(position),
-                            (b3Quat){.v = {rotation.x, rotation.y, rotation.z}, .s = rotation.w});
-        b3Body_SetLinearVelocity(slot_body->body, b3Vec3_zero);
-        b3Body_SetAngularVelocity(slot_body->body, b3Vec3_zero);
-    }
-    slot_body->position = position;
-    slot_body->rotation = rotation;
-    slot_body->teleported = true;
-}
-
-int runtime_active_bodies(const runtime_state *runtime) {
-    int count = 0;
+// No DESPAWN goes out: this happens when the renderer has dropped (or is about
+// to drop) everything on its side too.
+static void empty_slots(runtime_state *runtime) {
     for (int i = 0; i < GAME_SLOT_COUNT; ++i) {
-        count += runtime->bodies[i].active ? 1 : 0;
-    }
-    return count;
-}
-
-// Empties the world: every collider body and every slot. The world itself is
-// kept. No DESPAWN goes out: this happens when the renderer has dropped (or is
-// about to drop) everything on its side too.
-static void destroy_bodies(runtime_state *runtime) {
-    for (int i = 0; i < runtime->static_count; ++i) {
-        b3DestroyBody(runtime->statics[i]);
-    }
-    runtime->static_count = 0;
-    for (int i = 0; i < GAME_SLOT_COUNT; ++i) {
-        if (runtime->bodies[i].active) {
-            if (B3_IS_NON_NULL(runtime->bodies[i].body)) {
-                b3DestroyBody(runtime->bodies[i].body);
-            }
-            runtime->bodies[i].active = false;
-        }
+        runtime->slots[i].active = false;
     }
     runtime->scene_ready = false;
 }
 
 // ── 1. The scene (renderer → app) ──────────────────────────────────────────
 //
-// The renderer sends SCENE_BEGIN, one SCENE_COLLIDER per collider node, then
-// SCENE_READY. Colliders are collected first and handed to the game on READY,
-// since they can arrive in any order.
-
-int runtime_collider_count(const runtime_state *runtime) {
-    return runtime->collider_count;
-}
-
-const runtime_collider *runtime_get_collider(const runtime_state *runtime, int index) {
-    return &runtime->colliders[index];
-}
+// The renderer sends SCENE_BEGIN, one SCENE_COLLIDER per collider node (which
+// this game has no use for: its arenas are part of the build), then SCENE_READY.
 
 bool runtime_scene_ready(const runtime_state *runtime) {
     return runtime->scene_ready;
@@ -301,10 +191,7 @@ void runtime_reload_scene(runtime_state *runtime) {
         fprintf(stderr, "app: command ring full, the scene was not reloaded\n");
         return;
     }
-    // The scene is going away: stop simulating it now, rather than play on
-    // in a world the renderer is about to replace.
-    destroy_bodies(runtime);
-    runtime->collider_count = 0;
+    empty_slots(runtime);
     runtime->reload_pending = true;
 }
 
@@ -313,8 +200,7 @@ void runtime_reload_scene(runtime_state *runtime) {
 static void scene_begin(runtime_state *runtime, bool used_by_a_previous_app) {
     // The renderer describes its scene from a clean baseline: anything bound
     // or spawned before is gone on its side, so forget it here too.
-    destroy_bodies(runtime);
-    runtime->collider_count = 0;
+    empty_slots(runtime);
     memset(runtime->last_cue_step, 0, sizeof runtime->last_cue_step);
     game_scene_begin(runtime, &runtime->game);
 
@@ -327,27 +213,7 @@ static void scene_begin(runtime_state *runtime, bool used_by_a_previous_app) {
     }
 }
 
-static void scene_collider(runtime_state *runtime, const bridge_record *rec) {
-    if (runtime->collider_count == RUNTIME_MAX_COLLIDERS) {
-        fprintf(stderr, "app: more than %d colliders in the scene; one was ignored\n",
-                RUNTIME_MAX_COLLIDERS);
-        return;
-    }
-    runtime->colliders[runtime->collider_count++] = (runtime_collider){
-        .name = rec->u[0],
-        .top_level = rec->u[1],
-        .shape = rec->u[2],
-        .dims = {rec->f[3], rec->f[4], rec->f[5]},
-        .position = vec3_make(rec->f[6], rec->f[7], rec->f[8]),
-        .rotation = {rec->f[9], rec->f[10], rec->f[11], rec->f[12]},
-    };
-}
-
 static void scene_ready(runtime_state *runtime) {
-    // Normally a no-op, since SCENE_BEGIN already emptied the world. It makes
-    // a READY that arrives without its BEGIN rebuild the world instead of
-    // adding a second copy of everything to it.
-    destroy_bodies(runtime);
     runtime->scene_ready = true;
     game_scene_ready(runtime, &runtime->game);
 }
@@ -360,18 +226,13 @@ static void read_scene(runtime_state *runtime) {
         case BRIDGE_SCENE_BEGIN:
             scene_begin(runtime, rec.u[0] != 0);
             break;
-        case BRIDGE_SCENE_COLLIDER:
-            if (!runtime->reload_pending) {
-                scene_collider(runtime, &rec);
-            }
-            break;
         case BRIDGE_SCENE_READY:
             if (!runtime->reload_pending) {
                 scene_ready(runtime);
             }
             break;
         default:
-            break; // a record type this app does not know: skip it
+            break; // a collider, or a record type this app does not know: skip it
         }
     }
 }
@@ -405,6 +266,10 @@ static void key_event(runtime_state *runtime, uint32_t key, bool down) {
     if (runtime->scene_ready) {
         game_key(runtime, &runtime->game, key, down);
     }
+}
+
+static float stick_value(float value) {
+    return isfinite(value) ? clampf(value, -1.0f, 1.0f) : 0.0f;
 }
 
 static void apply_input(runtime_state *runtime, const bridge_record *rec) {
@@ -442,18 +307,14 @@ static void apply_input(runtime_state *runtime, const bridge_record *rec) {
     case BRIDGE_EV_DEV_START:
         game_dev_start(runtime, &runtime->game, rec->u[0]);
         return;
-    case BRIDGE_EV_STICK: {
-        float x = isfinite(rec->f[0]) ? rec->f[0] : 0.0f;
-        float y = isfinite(rec->f[1]) ? rec->f[1] : 0.0f;
-        float length = sqrtf(x * x + y * y);
-        if (length > 1.0f) {
-            x /= length;
-            y /= length;
-        }
-        runtime->stick_x = x;
-        runtime->stick_y = y;
+    case BRIDGE_EV_STICK:
+        runtime->sticks = (runtime_sticks){
+            .steer = stick_value(rec->f[0]),
+            .drive = stick_value(rec->f[1]),
+            .look_x = stick_value(rec->f[2]),
+            .look_y = stick_value(rec->f[3]),
+        };
         return;
-    }
     default:
         return; // a FRAME_MARK, or a record type this app does not know: skip it
     }
@@ -539,14 +400,8 @@ bool runtime_key_held(const runtime_state *runtime, uint32_t key) {
     return ((word >> (key % 32u)) & 1u) != 0;
 }
 
-void runtime_stick(const runtime_state *runtime, float *x, float *y) {
-    *x = runtime->stick_x;
-    *y = runtime->stick_y;
-}
-
-ray runtime_pointer_ray(const runtime_state *runtime, float ndc_x, float ndc_y) {
-    float aspect = bridge_canvas_aspect(bridge_get_input(runtime->bridge));
-    return camera_ray(&runtime->camera, aspect, ndc_x, ndc_y);
+runtime_sticks runtime_get_sticks(const runtime_state *runtime) {
+    return runtime->sticks;
 }
 
 void runtime_pointer_now(const runtime_state *runtime, float *ndc_x, float *ndc_y) {
@@ -555,7 +410,7 @@ void runtime_pointer_now(const runtime_state *runtime, float *ndc_x, float *ndc_
     *ndc_y = bridge_pointer_ndc_y(input);
 }
 
-orbit_camera *runtime_get_camera(runtime_state *runtime) {
+view_camera *runtime_get_camera(runtime_state *runtime) {
     return &runtime->camera;
 }
 
@@ -566,7 +421,7 @@ uint32_t runtime_current_step(const runtime_state *runtime) {
 // ── Timing (for the stats panel) ───────────────────────────────────────────
 //
 // The panel shows the step in two parts: the app's own code (the runtime and
-// your game), and Box3D's step, which runs on all the solver threads. Each has
+// your game), and Box3D's step, which the game reports. Each has
 // a breakdown, measured only while the panel has it open (runtime->profile,
 // runtime->profile_physics). These are their entries in the bridge's timing
 // table.
@@ -575,7 +430,6 @@ enum {
     PHASE_SCENE,
     PHASE_INPUT,
     PHASE_LOGIC,
-    PHASE_RESULTS,
     PHASE_PUBLISH,
     // The stages of b3World_Step, and the parts of its solve stage, as
     // Box3D reports them (b3Profile).
@@ -597,7 +451,6 @@ static void name_timings(bridge_header *bridge) {
     bridge_timing_name(bridge, PHASE_SCENE, BRIDGE_TIMING_APP_PHASE, "read scene");
     bridge_timing_name(bridge, PHASE_INPUT, BRIDGE_TIMING_APP_PHASE, "read input");
     bridge_timing_name(bridge, PHASE_LOGIC, BRIDGE_TIMING_APP_PHASE, "game logic");
-    bridge_timing_name(bridge, PHASE_RESULTS, BRIDGE_TIMING_APP_PHASE, "poses + contact events");
     bridge_timing_name(bridge, PHASE_PUBLISH, BRIDGE_TIMING_APP_PHASE, "publish");
     bridge_timing_name(bridge, STAGE_PAIRS, BRIDGE_TIMING_PHYSICS_STAGE, "find pairs");
     bridge_timing_name(bridge, STAGE_COLLIDE, BRIDGE_TIMING_PHYSICS_STAGE, "collide");
@@ -620,82 +473,25 @@ static void lap(runtime_state *runtime, uint32_t phase) {
     }
 }
 
-// ── 3. The world: the game moves it, Box3D steps it ────────────────────────
-
-// Steps the world, timing it for the panel's physics headline, and passes on
-// Box3D's own account of the step when the panel asks for it.
-static void step_world(runtime_state *runtime, float dt) {
-    uint64_t start = b3GetTicks();
-    b3World_Step(runtime->world, dt, GAME_SOLVER_SUB_STEPS);
-    runtime->physics_ms += (double)b3GetMilliseconds(start);
-
-    if (runtime->profile_physics) {
-        b3Profile profile = b3World_GetProfile(runtime->world);
-        bridge_header *bridge = runtime->bridge;
-        bridge_timing_add(bridge, STAGE_PAIRS, (double)profile.pairs);
-        bridge_timing_add(bridge, STAGE_COLLIDE, (double)profile.collide);
-        bridge_timing_add(bridge, STAGE_SOLVE, (double)profile.solve);
-        bridge_timing_add(bridge, STAGE_SENSORS, (double)profile.sensors);
-        bridge_timing_add(bridge, SOLVE_SETUP, (double)profile.solverSetup);
-        bridge_timing_add(bridge, SOLVE_CONSTRAINTS, (double)profile.constraints);
-        bridge_timing_add(bridge, SOLVE_TRANSFORMS, (double)profile.transforms);
-        bridge_timing_add(bridge, SOLVE_REFIT, (double)profile.refit);
-        bridge_timing_add(bridge, SOLVE_BULLETS, (double)profile.bullets);
-        bridge_timing_add(bridge, SOLVE_SLEEP, (double)profile.sleepIslands);
+void runtime_report_physics(runtime_state *runtime, const b3Profile *profile) {
+    runtime->physics_ms += (double)profile->step;
+    if (!runtime->profile_physics) {
+        return;
     }
+    bridge_header *bridge = runtime->bridge;
+    bridge_timing_add(bridge, STAGE_PAIRS, (double)profile->pairs);
+    bridge_timing_add(bridge, STAGE_COLLIDE, (double)profile->collide);
+    bridge_timing_add(bridge, STAGE_SOLVE, (double)profile->solve);
+    bridge_timing_add(bridge, STAGE_SENSORS, (double)profile->sensors);
+    bridge_timing_add(bridge, SOLVE_SETUP, (double)profile->solverSetup);
+    bridge_timing_add(bridge, SOLVE_CONSTRAINTS, (double)profile->constraints);
+    bridge_timing_add(bridge, SOLVE_TRANSFORMS, (double)profile->transforms);
+    bridge_timing_add(bridge, SOLVE_REFIT, (double)profile->refit);
+    bridge_timing_add(bridge, SOLVE_BULLETS, (double)profile->bullets);
+    bridge_timing_add(bridge, SOLVE_SLEEP, (double)profile->sleepIslands);
 }
 
-// Copies every slot's pose out of Box3D, for the game and for publishing.
-static void read_poses(runtime_state *runtime) {
-    for (int i = 0; i < GAME_SLOT_COUNT; ++i) {
-        runtime_body *slot = &runtime->bodies[i];
-        if (!slot->active || B3_IS_NULL(slot->body)) {
-            continue; // not a body, or a node slot the game poses itself
-        }
-        b3Vec3 p = b3Body_GetPosition(slot->body);
-        b3Quat q = b3Body_GetRotation(slot->body);
-        slot->position = vec3_make(p.x, p.y, p.z);
-        slot->rotation = (quat){q.v.x, q.v.y, q.v.z, q.s};
-    }
-}
-
-// Hands the game what Box3D reported about the step: touches beginning, then
-// touches ending, then hits.
-static void read_contact_events(runtime_state *runtime) {
-    b3ContactEvents events = b3World_GetContactEvents(runtime->world);
-    game_state *game = &runtime->game;
-    for (int i = 0; i < events.beginCount; ++i) {
-        const b3ContactBeginTouchEvent *ev = &events.beginEvents[i];
-        game_contact(runtime, game, ev->shapeIdA, ev->shapeIdB, true);
-    }
-    for (int i = 0; i < events.endCount; ++i) {
-        const b3ContactEndTouchEvent *ev = &events.endEvents[i];
-        game_contact(runtime, game, ev->shapeIdA, ev->shapeIdB, false);
-    }
-    for (int i = 0; i < events.hitCount; ++i) {
-        const b3ContactHitEvent *ev = &events.hitEvents[i];
-        game_hit(runtime, game, ev->shapeIdA, ev->shapeIdB, ev->approachSpeed,
-                 vec3_make(ev->point.x, ev->point.y, ev->point.z));
-    }
-}
-
-static void simulate(runtime_state *runtime, float real_dt) {
-    float dt = real_dt * runtime->time_scale;
-    game_update(runtime, &runtime->game, dt);
-    lap(runtime, PHASE_LOGIC);
-    if (!runtime->scene_ready) {
-        return; // the game asked for the scene to be reloaded
-    }
-
-    step_world(runtime, dt);
-    runtime->lap_ticks = b3GetTicks(); // the step is the physics' time, not a phase
-
-    read_poses(runtime);
-    read_contact_events(runtime);
-    game_after_physics(runtime, &runtime->game);
-}
-
-// ── 4. Publishing ──────────────────────────────────────────────────────────
+// ── 3. Publishing ──────────────────────────────────────────────────────────
 
 static void publish_snapshot(runtime_state *runtime) {
     bridge_snapshot_header *snapshot = bridge_snapshot_begin(runtime->bridge, runtime->step);
@@ -708,7 +504,7 @@ static void publish_snapshot(runtime_state *runtime) {
     uint32_t pose_count = 0;
     uint32_t active = 0;
     for (int i = 0; i < GAME_SLOT_COUNT; ++i) {
-        runtime_body *slot = &runtime->bodies[i];
+        runtime_slot *slot = &runtime->slots[i];
         uint32_t flags = 0;
         if (slot->active) {
             flags = (uint32_t)BRIDGE_POSE_ACTIVE;
@@ -734,31 +530,14 @@ static void publish_snapshot(runtime_state *runtime) {
 
 // ── The step ───────────────────────────────────────────────────────────────
 
-void runtime_init(runtime_state *runtime, bridge_header *bridge, uint32_t solver_threads) {
+void runtime_init(runtime_state *runtime, bridge_header *bridge) {
     // memset rather than assigning a compound literal: runtime_state is large
     // (the input queue alone is 32 KB) and a literal would be built on the
     // stack.
     memset(runtime, 0, sizeof *runtime);
     runtime->bridge = bridge;
-    runtime->time_scale = 1.0f;
     name_timings(bridge);
-    runtime->world = physics_create_world(GAME_GRAVITY, GAME_HIT_MIN_SPEED, solver_threads);
-    if (!b3World_IsValid(runtime->world)) {
-        fprintf(stderr, "app: Box3D could not create the world; nothing will move\n");
-    }
     game_init(runtime, &runtime->game);
-}
-
-void runtime_set_time_scale(runtime_state *runtime, float scale) {
-    runtime->time_scale = scale < 0.05f ? 0.05f : (scale > 1.0f ? 1.0f : scale);
-}
-
-void runtime_destroy(runtime_state *runtime) {
-    if (b3World_IsValid(runtime->world)) {
-        b3DestroyWorld(runtime->world);
-    }
-    runtime->world = b3_nullWorldId;
-    runtime->scene_ready = false;
 }
 
 void runtime_step(runtime_state *runtime, float dt) {
@@ -774,9 +553,10 @@ void runtime_step(runtime_state *runtime, float dt) {
     // Before the scene is known there is nothing to simulate, but the
     // snapshot still goes out: it carries the camera the renderer draws with.
     if (runtime->scene_ready) {
-        simulate(runtime, dt);
+        game_update(runtime, &runtime->game, dt);
     }
-    lap(runtime, PHASE_RESULTS);
+    // The game's physics are part of this.
+    lap(runtime, PHASE_LOGIC);
     publish_snapshot(runtime);
     // A tap counts for one step only.
     runtime->keys_tapped[0] = 0;
