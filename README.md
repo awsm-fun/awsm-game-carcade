@@ -4,10 +4,11 @@ Four ridiculous cars, big weapons, and no game server: a car combat game for the
 browser, played straight between the players.
 
 **It is early.** So far it is you against three bots, all in the same car, for five
-minutes on a pier at golden hour. There is a machine gun, seven weapons to pick up,
-and the sea to push each other into. No sound yet, and no other players. Under it is what
-the rest needs: C game code, WebGPU drawing in a thread of its own, and physics that
-every browser computes the same way and can rewind.
+minutes on a pier at golden hour. There is a machine gun, seven weapons to pick up, and
+the sea to push each other into. You hear all of it, and there is no music and no other
+player yet. Under it is what the rest needs: C game code, WebGPU drawing in a thread of
+its own, sound made while you play, and physics that every browser computes the same way
+and can rewind.
 
 | Read | About |
 | --- | --- |
@@ -36,6 +37,7 @@ flowchart LR
     page["Page<br/>JavaScript: input, HUD"] <--> bridge[("Shared memory")]
     app["App worker<br/>C: the game"] <--> bridge
     bridge <--> render["Render worker<br/>Rust: WebGPU"]
+    page -- "what happens" --> audio["Audio thread<br/>Rust: every sound"]
     page -. "to meet other players" .-> lobby["Lobby<br/>Cloudflare Worker, C"]
 ```
 
@@ -49,9 +51,13 @@ flowchart LR
   `python3 tools/art/boardwalk.py` writes the shapes the match uses. `task media:scene`
   builds everything one sees, with Blender: `pier.py` the Boardwalk, `marlin.py` the car,
   `things.py` props and effects, `shaders.py` what glows, burns and shimmers.
+- `audio/`: the sound. `sounds/` has a crate for each kind (engine, tyres, blows, weapons),
+  `mixer/` decides what is heard and from where: how loud everything is stands at the top
+  of `director.rs`. `task audio:render` writes every sound to a file, `task audio:mix` a
+  whole match, with levels and costs.
 - `dom/`: the page. `keys.js` says which key and button does what, `touch.js` is for two
   thumbs, `hud.js` draws what lies over the match, `screens.js` the title, pause, settings
-  and results, `game.css` their look.
+  and results, `game.css` their look, `audio.js` starts the sound.
 - `media/live/bundle/`: the scene the renderer loads (`scene.toml` and `assets/`). What
   it is made from is in `media/original/`. Media is too big for git, so all of `media/`
   is ignored. Without a scene the tests run, but the game doesn't: copy `media/live/`
@@ -70,8 +76,8 @@ flowchart LR
 
 ## Rules to keep
 
-- The renderer is Rust, in one worker; the game is C, in the other. Sound will be
-  Rust audio worklets. The JavaScript in `dom/` and `cloudflare/` only passes on what
+- The renderer is Rust, in one worker; the game is C, in the other. The
+  sound is Rust, in an audio worklet. The JavaScript in `dom/` and `cloudflare/` only passes on what
   a browser or Cloudflare gives to nothing else.
 - The step must come out the same in every browser. It uses `+ - * /`, square root and
   Box3D's own maths, and nothing else: no `sinf` from a C library, no clock, no
