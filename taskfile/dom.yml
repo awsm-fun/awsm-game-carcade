@@ -12,6 +12,7 @@ tasks:
     cmds:
       - mkdir -p dist
       - cp -R dom/. dist/
+      - rm -rf dist/test
       # Shim for static hosts that cannot send the COOP/COEP headers
       # (e.g. GitHub Pages): copy it next to the page and swap the marker
       # comment in index.html for its <script> tag. It must run before

@@ -127,20 +127,23 @@ function checkTree(rules) {
   return problems;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  function checkFolder(folder, rules) {
+function checkFolder(folder, rules) {
   return readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => path.join(entry.parentPath, entry.name))
-    .flatMap((file) => check(file, readFileSync(file), rules));
+    .flatMap((file) => [
+      ...(/\.test\.\w+$/.test(file) ? [`${file}: a test, which players don't need`] : []),
+      ...check(file, readFileSync(file), rules),
+    ]);
 }
 
-const [mode, file] = process.argv.slice(2);
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [mode, file] = process.argv.slice(2);
   const rules = patterns();
   let problems;
   if (mode === '--pre-push') problems = checkCommits(pushedCommits(), rules);
   else if (mode === '--folder') problems = checkFolder(file, rules);
-else if (mode === '--text') problems = check(path.basename(file), readFileSync(file), rules);
+  else if (mode === '--text') problems = check(path.basename(file), readFileSync(file), rules);
   else {
     process.chdir(git('rev-parse', '--show-toplevel').toString().trim());
     problems = checkTree(rules);
