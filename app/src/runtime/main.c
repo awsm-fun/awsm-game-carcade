@@ -39,8 +39,8 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "error: could not allocate the bridge block\n");
         return EXIT_FAILURE;
     }
-    static runtime_state runtime;      // static: it is large, no need to put it on the stack
-    runtime_init(&runtime, bridge, 1); // 1: step Box3D on this thread only
+    static runtime_state runtime; // static: it is large, no need to put it on the stack
+    runtime_init(&runtime, bridge);
     fixed_step clock_state = {0};
     headless_outbox outbox = {0};
 
@@ -72,7 +72,6 @@ int main(int argc, char *argv[]) {
            outbox.despawns, outbox.cues);
 
     bool ok = runtime_scene_ready(&runtime);
-    runtime_destroy(&runtime);
     bridge_destroy(bridge);
     return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }

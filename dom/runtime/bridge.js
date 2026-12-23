@@ -17,7 +17,7 @@
 // (tools/check-bridge.mjs) imports this module in Node and compares every
 // number here with what the C compiler says (app/tests/runtime/bridge_layout.c
 // prints it), so this file cannot drift from bridge.h unnoticed. Names compare
-// case-insensitively, so `KEY.W` is BRIDGE_KEY_W. Byte offsets unless the
+// case-insensitively, so `KEY.HOP` is BRIDGE_KEY_HOP. Byte offsets unless the
 // group says otherwise. The rest of this file only uses numbers from here,
 // and nothing in it touches `window` or `document` at the top level, so Node
 // can import it.
@@ -109,24 +109,29 @@ export const LAYOUT = {
   // BRIDGE_KEY_*: what the page reports. What a key does is up to the game.
   // COUNT is the number of key bits in bridge_input.keys, not a key.
   key: {
-    W: 1,
-    A: 2,
-    S: 3,
-    D: 4,
-    UP: 5,
-    DOWN: 6,
-    LEFT: 7,
-    RIGHT: 8,
-    SPACE: 9,
-    SHIFT: 10,
-    ENTER: 11,
-    ESCAPE: 12,
-    R: 13,
-    AWAY: 14,
-    QUIT: 15,
-    CALM: 16,
-    CAMERA: 17,
-    SKIP: 18,
+    FORWARD: 1,
+    BACK: 2,
+    LEFT: 3,
+    RIGHT: 4,
+    HANDBRAKE: 5,
+    HOP: 6,
+    TURBO: 7,
+    FIRE: 8,
+    SPECIAL: 9,
+    PARRY: 10,
+    WEAPON_NEXT: 11,
+    WEAPON_PREVIOUS: 12,
+    WEAPON_1: 13,
+    WEAPON_2: 14,
+    WEAPON_3: 15,
+    CAMERA: 16,
+    LOOK_BACK: 17,
+    HORN: 18,
+    PAUSE: 19,
+    CONFIRM: 20,
+    AWAY: 21,
+    CALM: 22,
+    SKIP: 23,
     COUNT: 64,
   },
 };
@@ -388,10 +393,12 @@ export class Bridge {
   }
 
   // An on-screen stick: x right, y up, length at most 1; 0, 0 to let go.
-  sendStick(x, y) {
+  sendStick(steer, drive, lookX = 0, lookY = 0) {
     return this.#push(RECORD.EV_STICK, (_u, f) => {
-      f[0] = x;
-      f[1] = y;
+      f[0] = steer;
+      f[1] = drive;
+      f[2] = lookX;
+      f[3] = lookY;
     });
   }
 

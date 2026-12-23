@@ -29,7 +29,7 @@ void headless_scene_ready(bridge_header *bridge, uint32_t collider_count);
 // Plays the page's part of user input.
 void headless_set_canvas(bridge_header *bridge, uint32_t width, uint32_t height);
 void headless_key(bridge_header *bridge, uint32_t key, bool down);    // event + held state
-void headless_stick(bridge_header *bridge, float x, float y);         // the on-screen stick
+void headless_stick(bridge_header *bridge, float steer, float drive); // a gamepad's stick
 void headless_dev_start(bridge_header *bridge, uint32_t level);       // a `?dev` page's start
 void headless_click(bridge_header *bridge, float ndc_x, float ndc_y); // left mouse button
 void headless_hover(bridge_header *bridge, float ndc_x, float ndc_y); // the pointer, no event

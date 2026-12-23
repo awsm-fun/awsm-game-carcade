@@ -202,31 +202,36 @@ typedef struct bridge_header {
 
 // ── Input state (dom → app) ────────────────────────────────────────────────
 
-// Keys the page reports (KEY_CODES in dom/game.js maps `KeyboardEvent.code` to
-// these); what a key DOES is decided in the game. Values index bits in
-// bridge_input.keys.
+// What the player asks for. The page turns keys, a gamepad's buttons and touches
+// into these (the player can change which is which); what each one DOES is
+// decided in the game. Values index bits in bridge_input.keys.
 enum {
     BRIDGE_KEY_NONE = 0,
-    BRIDGE_KEY_W = 1,
-    BRIDGE_KEY_A = 2,
-    BRIDGE_KEY_S = 3,
-    BRIDGE_KEY_D = 4,
-    BRIDGE_KEY_UP = 5,
-    BRIDGE_KEY_DOWN = 6,
-    BRIDGE_KEY_LEFT = 7,
-    BRIDGE_KEY_RIGHT = 8,
-    BRIDGE_KEY_SPACE = 9,
-    BRIDGE_KEY_SHIFT = 10,
-    BRIDGE_KEY_ENTER = 11,
-    BRIDGE_KEY_ESCAPE = 12,
-    BRIDGE_KEY_R = 13,
-    // Not keys on the keyboard: the page presses these for the player.
-    BRIDGE_KEY_AWAY = 14,   // the page lost focus
-    BRIDGE_KEY_QUIT = 15,   // leave the round
-    BRIDGE_KEY_CALM = 16,   // held while the system asks for reduced motion
-    BRIDGE_KEY_CAMERA = 17, // C: the game's camera toggle
-    BRIDGE_KEY_SKIP = 18,   // N with ?dev: for testing
-    BRIDGE_KEY_COUNT = 64,  // room to append without changing the layout
+    BRIDGE_KEY_FORWARD = 1,
+    BRIDGE_KEY_BACK = 2,
+    BRIDGE_KEY_LEFT = 3,
+    BRIDGE_KEY_RIGHT = 4,
+    BRIDGE_KEY_HANDBRAKE = 5,
+    BRIDGE_KEY_HOP = 6,
+    BRIDGE_KEY_TURBO = 7,
+    BRIDGE_KEY_FIRE = 8,
+    BRIDGE_KEY_SPECIAL = 9,
+    BRIDGE_KEY_PARRY = 10,
+    BRIDGE_KEY_WEAPON_NEXT = 11,
+    BRIDGE_KEY_WEAPON_PREVIOUS = 12,
+    BRIDGE_KEY_WEAPON_1 = 13,
+    BRIDGE_KEY_WEAPON_2 = 14,
+    BRIDGE_KEY_WEAPON_3 = 15,
+    BRIDGE_KEY_CAMERA = 16,
+    BRIDGE_KEY_LOOK_BACK = 17,
+    BRIDGE_KEY_HORN = 18,
+    BRIDGE_KEY_PAUSE = 19,
+    BRIDGE_KEY_CONFIRM = 20,
+    // Pressed by the page itself.
+    BRIDGE_KEY_AWAY = 21,  // the page lost focus
+    BRIDGE_KEY_CALM = 22,  // held while the system asks for less motion
+    BRIDGE_KEY_SKIP = 23,  // with ?dev: for testing
+    BRIDGE_KEY_COUNT = 64, // room to append without changing the layout
 };
 
 typedef struct bridge_input {
@@ -481,11 +486,12 @@ enum {
     // mark too long (RUNTIME_MARK_TIMEOUT_US in runtime.h) is applied without
     // it.
     BRIDGE_EV_FRAME_MARK = 6,
-    // An on-screen stick moved (a touch screen's move control).
-    //                             f[0] = x, right positive
-    //                             f[1] = y, up positive
-    // Each is -1 .. 1 and their length is at most 1; 0, 0 means let go. It
-    // holds until the next STICK record, like a held key.
+    // A stick or a trigger moved, on a gamepad or a touch screen.
+    //                             f[0] = steering, right positive
+    //                             f[1] = driving: 1 full throttle, -1 full brake
+    //                             f[2], f[3] = looking around: right, up
+    // Each is -1 .. 1. It holds until the next STICK record, like a held key,
+    // and the keys come on top.
     BRIDGE_EV_STICK = 7,
     // A development shortcut, sent only by a page opened with `?dev`: start
     // the game somewhere other than its beginning. What it means is the

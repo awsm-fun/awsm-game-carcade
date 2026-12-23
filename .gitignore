@@ -40,3 +40,6 @@ docs/reference/
 # media/original what it is made from. Too big for git. (No slash at the end, so
 # that a link to the folder is ignored too.)
 /media
+
+# Python leaves these beside the art scripts, with folder paths inside.
+__pycache__/

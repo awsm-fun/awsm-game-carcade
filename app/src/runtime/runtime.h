@@ -1,13 +1,13 @@
 // RUNTIME: shared by every game; your game goes in app/src/game/ and dom/game.js
 //
-// runtime.h — runs your game, one fixed step at a time. It owns the Box3D
-// world, the camera and the pose slots, and is the only code that talks to the
-// other two threads for your game.
+// runtime.h — runs your game, one fixed step at a time. It owns the camera and
+// the pose slots, and is the only code that talks to the other two threads for
+// your game. It knows nothing of the game's rules or its physics.
 //
-// Nothing here knows about the browser, or about what your game is. The
-// runtime talks to the outside world only through the bridge block, so the
-// same code runs in the page's worker (web_main.c), natively with no browser
-// at all (main.c), and in the tests (app/tests/).
+// Nothing here knows about the browser. The runtime talks to the outside world
+// only through the bridge block, so the same code runs in the page's worker
+// (web_main.c), natively with no browser at all (main.c), and in the tests
+// (app/tests/).
 //
 // Every fixed step (runtime_step) does four things, in order:
 //
@@ -15,30 +15,25 @@
 //        → game_scene_begin, game_scene_ready
 //   2. read what the user did                          (dom → app ring)
 //        → game_key, game_pointer
-//   3. let the game move the world, step Box3D, copy the poses out
-//        → game_update, then the world step, then game_contact, game_hit,
-//          game_after_physics
+//   3. let the game move the world                     → game_update
 //   4. publish the result                              (a snapshot: camera + poses)
 //
 // ── The contract with your game (app/src/game/) ────────────────────────────
 //
-// game.h provides game_state, APP_STEP_HZ, GAME_SLOT_COUNT, the world settings
-// GAME_GRAVITY, GAME_HIT_MIN_SPEED and GAME_SOLVER_SUB_STEPS, and
+// game.h provides game_state, APP_STEP_HZ, GAME_SLOT_COUNT and
 // GAME_RELOAD_SCENE_ON_HOT_SWAP; game.c provides the game_* hooks declared
 // below. The game calls back only the runtime_* functions in "The API your
-// game calls", plus Box3D's own b3* API on the bodies it creates.
+// game calls".
 //
-// Bodies and pose slots: the game creates Box3D bodies in runtime_world()
-// and hands each one that should be drawn to the runtime with
-// runtime_bind_body() or runtime_spawn_body(), naming the scene node that
-// shows it. After every world step the runtime copies each such body's pose
-// into its slot, and publishes every slot. So the game never sees a ring or a
-// snapshot, and the runtime never needs to know what a body means.
+// Pose slots: the game hands each thing that moves to a slot, naming the scene
+// node that shows it (runtime_bind_node, runtime_spawn_node), and then sets the
+// slot's pose (runtime_set_pose). The runtime publishes every slot with every
+// step. So the game never sees a ring or a snapshot.
 
 #ifndef RUNTIME_H
 #define RUNTIME_H
 
-#include <box3d/box3d.h>
+#include <box3d/types.h>
 #include <stdint.h>
 
 #include "game/game.h"
@@ -49,8 +44,6 @@
 static_assert((unsigned)GAME_SLOT_COUNT <= BRIDGE_POSE_CAPACITY, "more slots than pose slots");
 
 enum {
-    // Collider nodes a scene may have; more are logged and ignored.
-    RUNTIME_MAX_COLLIDERS = 64,
     // Cue ids runtime_send_cue_throttled() keeps a cooldown for (0 .. this-1).
     RUNTIME_CUE_IDS = 64,
     // Input records taken off the dom → app ring but not applied yet (see
@@ -65,28 +58,15 @@ constexpr uint32_t RUNTIME_MARK_TIMEOUT_US = 100'000;
 
 // ── What the game is handed ────────────────────────────────────────────────
 
-// One collider node of the scene, as the renderer reported it, in world space
-// (node scale already folded into `dims`).
-typedef struct runtime_collider {
-    uint32_t name;      // bridge_hash() of the collider node's own name
-    uint32_t top_level; // bridge_hash() of its top-level ancestor's name
-    uint32_t shape;     // BRIDGE_SHAPE_*
-    float dims[3];      // the shape's dimensions (see BRIDGE_SHAPE_* in bridge.h)
-    vec3 position;
-    quat rotation;
-} runtime_collider;
-
-// A pose slot: one body the renderer draws.
-typedef struct runtime_body {
-    bool active; // the slot has a body
+// A pose slot: one thing the renderer draws where the game says.
+typedef struct runtime_slot {
+    bool active; // the slot drives something
     // Moved discontinuously since the last snapshot (just created, or
     // teleported), so the renderer must not glide into the new pose.
     bool teleported;
-    b3BodyId body;
-    // Copied out of Box3D after every world step (and by a teleport).
     vec3 position;
     quat rotation;
-} runtime_body;
+} runtime_slot;
 
 // What a game_pointer() call is about.
 typedef enum runtime_pointer_kind {
@@ -131,6 +111,12 @@ typedef struct runtime_input {
     bridge_record queue[RUNTIME_INPUT_QUEUE];
 } runtime_input;
 
+// Sticks and triggers, each -1 .. 1; all 0 when nothing is touched.
+typedef struct runtime_sticks {
+    float steer, drive;   // right, forward
+    float look_x, look_y; // right, up
+} runtime_sticks;
+
 typedef struct runtime_state {
     bridge_header *bridge;
     uint32_t step; // the last step run; the first is 1
@@ -146,21 +132,11 @@ typedef struct runtime_state {
     // runtime_reload_scene() was called: what the renderer still says about
     // the old scene is ignored until the description of the fresh one begins.
     bool reload_pending;
-    // Collected between SCENE_BEGIN and SCENE_READY.
-    runtime_collider colliders[RUNTIME_MAX_COLLIDERS];
-    int collider_count;
 
     // The view the renderer draws, published with every step.
-    orbit_camera camera;
+    view_camera camera;
 
-    // ── Physics ──
-    // One world for the app's whole life. A new scene replaces its bodies,
-    // not the world, which also keeps the solver threads (owned by the world)
-    // running throughout.
-    b3WorldId world;
-    b3BodyId statics[RUNTIME_MAX_COLLIDERS]; // runtime_create_collider_body()
-    int static_count;
-    runtime_body bodies[GAME_SLOT_COUNT]; // by pose slot
+    runtime_slot slots[GAME_SLOT_COUNT];
     // The step each cue id was last sent at by runtime_send_cue_throttled().
     uint32_t last_cue_step[RUNTIME_CUE_IDS];
 
@@ -172,8 +148,8 @@ typedef struct runtime_state {
     // frame still counts as held for one step.
     uint32_t keys_down[2];
     uint32_t keys_tapped[2];
-    // The on-screen stick (BRIDGE_EV_STICK): x right, y up, length <= 1.
-    float stick_x, stick_y;
+    // The gamepad's or the touch screen's sticks (BRIDGE_EV_STICK).
+    runtime_sticks sticks;
 
     // ── Timing, for the page's stats panel ──
     // The run loop sets the two flags while the panel has that breakdown open,
@@ -182,13 +158,9 @@ typedef struct runtime_state {
     bool profile;
     bool profile_physics;
     uint64_t lap_ticks; // where the phase being timed began
-    // Time inside Box3D's step since the run loop last took it (always
-    // measured: the panel's physics headline).
+    // Time inside the physics since the run loop last took it
+    // (runtime_report_physics).
     double physics_ms;
-
-    // Game time per real time (runtime_set_time_scale): below 1 is slow
-    // motion. The game and the world both step by dt × this.
-    float time_scale;
 
     // Your game's own state. The runtime only hands it to the hooks.
     game_state game;
@@ -196,14 +168,9 @@ typedef struct runtime_state {
 
 // ── Running the runtime (web_main.c, main.c, fixed_step.c and the tests) ────
 
-// Sets `runtime` up to talk through `bridge` (which must outlive it), creates
-// the Box3D world, then calls game_init(). `solver_threads` is how many
-// threads Box3D steps the world on, counting the caller: 1 keeps everything
-// on the calling thread.
-void runtime_init(runtime_state *runtime, bridge_header *bridge, uint32_t solver_threads);
-
-// Destroys the Box3D world (and with it, any solver threads).
-void runtime_destroy(runtime_state *runtime);
+// Sets `runtime` up to talk through `bridge` (which must outlive it), then
+// calls game_init().
+void runtime_init(runtime_state *runtime, bridge_header *bridge);
 
 // Runs one fixed step of `dt` seconds and publishes the result as a snapshot.
 // The first step after runtime_frame_input() applies the input it released.
@@ -220,17 +187,15 @@ void runtime_frame_input(runtime_state *runtime, uint32_t frame_time_us, double 
 // ═══ Your game provides (app/src/game/game.c) ══════════════════════════════
 
 // Once, when the app starts (and so after every hot swap): set up `game` and
-// the camera. The world exists but is empty; no scene yet.
+// the camera. No scene yet.
 void game_init(runtime_state *runtime, game_state *game);
 
 // A scene description is starting (after the first load, after every reload,
-// and when a hot-swapped app attaches): the world begins again from nothing.
-// The runtime has already destroyed every body; reset your game state here.
+// and when a hot-swapped app attaches): everything begins again from nothing.
+// The runtime has already emptied every slot; reset your game state here.
 void game_scene_begin(runtime_state *runtime, game_state *game);
 
-// The scene is described: its colliders are in runtime_get_collider(). Build
-// your world from them (runtime_create_collider_body, runtime_bind_body, …).
-// The game starts running.
+// The scene is there: hand out the slots. The game starts running.
 void game_scene_ready(runtime_state *runtime, game_state *game);
 
 // Key `key` (BRIDGE_KEY_*) went down or up. Only called while the scene is
@@ -248,46 +213,21 @@ void game_dev_start(runtime_state *runtime, game_state *game, uint32_t level);
 // touching the world.
 void game_pointer(runtime_state *runtime, game_state *game, const runtime_pointer *pointer);
 
-// One fixed step of `dt` seconds, before the world steps, while the scene is
-// ready: your game loop. Push bodies around here.
+// One fixed step of `dt` seconds, while the scene is ready: your game loop.
 void game_update(runtime_state *runtime, game_state *game, float dt);
-
-// After the world step: shapes `a` and `b` started (`touching`) or stopped
-// touching. Box3D reports this only for shapes created with
-// `enableContactEvents`, and an ending touch may name a shape that has since
-// been destroyed.
-void game_contact(runtime_state *runtime, game_state *game, b3ShapeId a, b3ShapeId b,
-                  bool touching);
-
-// After the world step: shapes `a` and `b` hit each other at `speed` m/s
-// (faster than GAME_HIT_MIN_SPEED), at `where`. Only for shapes created with
-// `enableHitEvents`.
-void game_hit(runtime_state *runtime, game_state *game, b3ShapeId a, b3ShapeId b, float speed,
-              vec3 where);
-
-// The end of the step, after the contacts and hits: every body's pose is up
-// to date (runtime_get_body). Read the results and send cues here.
-void game_after_physics(runtime_state *runtime, game_state *game);
 
 // ═══ The API your game calls ═══════════════════════════════════════════════
 
 // ── The scene ──
-
-// The scene's colliders, valid from game_scene_ready() on: `index` from 0 to
-// runtime_collider_count() - 1.
-int runtime_collider_count(const runtime_state *runtime);
-const runtime_collider *runtime_get_collider(const runtime_state *runtime, int index);
 
 // Whether the scene is described and the game is running.
 bool runtime_scene_ready(const runtime_state *runtime);
 
 // Asks the renderer to destroy everything in the scene and load it again from
 // the bundle, without touching the GPU device or reloading the page
-// (BRIDGE_CMD_RELOAD_SCENE). Every body is destroyed at once, and the game is
+// (BRIDGE_CMD_RELOAD_SCENE). Every slot is emptied at once, and the game is
 // not stepped until the renderer has described the fresh scene; it then
-// starts over, from game_scene_begin(), exactly as after the first load. Call
-// it from anywhere in the game: a "restart" key (R in the demo), a game-over
-// screen, the next level.
+// starts over, from game_scene_begin(), exactly as after the first load.
 void runtime_reload_scene(runtime_state *runtime);
 
 // The step being run, counting from 1. Steps are 1 / APP_STEP_HZ apart.
@@ -298,14 +238,8 @@ uint32_t runtime_current_step(const runtime_state *runtime);
 // Whether key `key` (BRIDGE_KEY_*) counts as held in the current step.
 bool runtime_key_held(const runtime_state *runtime, uint32_t key);
 
-// The on-screen stick of a touch screen: x right, y up, length at most 1;
-// 0, 0 when no thumb is on it.
-void runtime_stick(const runtime_state *runtime, float *x, float *y);
-
-// The ray from the camera through a point on the canvas, given in normalized
-// device coordinates (a runtime_pointer's ndc_x, ndc_y): what is under the
-// pointer, as the picture shows it.
-ray runtime_pointer_ray(const runtime_state *runtime, float ndc_x, float ndc_y);
+// A gamepad's or a touch screen's sticks and triggers.
+runtime_sticks runtime_get_sticks(const runtime_state *runtime);
 
 // Where the pointer is now, in normalized device coordinates: the latest
 // position the page has seen, hovering included (game_pointer hears only of
@@ -316,45 +250,20 @@ void runtime_pointer_now(const runtime_state *runtime, float *ndc_x, float *ndc_
 
 // The camera the renderer draws from. Change it at any time; every step
 // publishes it as it is then.
-orbit_camera *runtime_get_camera(runtime_state *runtime);
+view_camera *runtime_get_camera(runtime_state *runtime);
 
-// ── Bodies ──
+// ── Slots ──
 
-// The Box3D world. Create bodies in it with the b3* API, then hand those to
-// be drawn to runtime_bind_body() or runtime_spawn_body().
-b3WorldId runtime_world(const runtime_state *runtime);
-
-// A static body where `collider` is in the scene, with the collider's shape
-// made from `shape_def` (material, user data, events). The runtime destroys
-// it with the scene. Returns b3_nullBodyId for a shape it cannot make.
-b3BodyId runtime_create_collider_body(runtime_state *runtime, const runtime_collider *collider,
-                                      const b3ShapeDef *shape_def);
-
-// Hands `body` to pose slot `slot`: from now on it is drawn as scene node
-// `node` itself (bind), with material variant `variant` (nullptr: keep its
-// material).
-void runtime_bind_body(runtime_state *runtime, uint32_t slot, b3BodyId body, const char *node,
-                       const char *variant);
-
-// The same, drawn as a new copy of scene node `node` (spawn). With `variant`
-// nullptr the copy has the node's original material.
-void runtime_spawn_body(runtime_state *runtime, uint32_t slot, b3BodyId body, const char *node,
-                        const char *variant);
-
-// A slot with no body: scene node `node` (a name or a path from the top level)
-// is drawn at the pose the game gives it, starting at `position`, `rotation`.
-// Move it with runtime_set_pose(); runtime_destroy_body() releases it.
+// Scene node `node` (a name, or a path from the top level) is drawn at slot
+// `slot`'s pose, starting at `position`, `rotation`.
 void runtime_bind_node(runtime_state *runtime, uint32_t slot, const char *node, vec3 position,
                        quat rotation);
 
-// The same for a new copy of scene node `node`, as runtime_spawn_body() is to
-// runtime_bind_body().
+// The same for a new copy of scene node `node`.
 void runtime_spawn_node(runtime_state *runtime, uint32_t slot, const char *node, vec3 position,
                         quat rotation);
 
-// Sets slot `slot`'s published pose. For a node slot this is how it moves.
-// For a body slot it overrides, for this step, the pose copied out of Box3D:
-// call it from game_after_physics(). `teleport`: do not glide into it.
+// Moves slot `slot`. `teleport`: do not glide into the new pose.
 void runtime_set_pose(runtime_state *runtime, uint32_t slot, vec3 position, quat rotation,
                       bool teleport);
 
@@ -366,18 +275,10 @@ void runtime_set_scale(runtime_state *runtime, uint32_t slot, float factor);
 // particles and material animation. 1 is real time, 0 stands it still.
 void runtime_set_clock(runtime_state *runtime, float rate);
 
-// Destroys slot `slot`'s body and takes it off the screen.
-void runtime_destroy_body(runtime_state *runtime, uint32_t slot);
+// Lets go of slot `slot`: a copy is gone, a bound node is back in its place.
+void runtime_release_slot(runtime_state *runtime, uint32_t slot);
 
-// Slot `slot`: whether it has a body, the body, and its pose.
-const runtime_body *runtime_get_body(const runtime_state *runtime, uint32_t slot);
-
-// Moves slot `slot`'s body to `position` and `rotation` at once, at rest, and
-// tells the renderer it jumped rather than moved.
-void runtime_teleport_body(runtime_state *runtime, uint32_t slot, vec3 position, quat rotation);
-
-// How many slots have a body.
-int runtime_active_bodies(const runtime_state *runtime);
+const runtime_slot *runtime_get_slot(const runtime_state *runtime, uint32_t slot);
 
 // ── Scene nodes (by name, or by path from the top level) ──
 
@@ -396,11 +297,6 @@ void runtime_set_slot_uniform(runtime_state *runtime, uint32_t slot, const char 
 
 // Sets the intensity of the lights under node `node`.
 void runtime_set_light(runtime_state *runtime, const char *node, float intensity);
-
-// Slow motion: from the next step the game and the world advance by
-// dt × `scale` (clamped to 0.05..1). game_after_physics() still runs once per
-// real step.
-void runtime_set_time_scale(runtime_state *runtime, float scale);
 
 // Sets the camera's f-stop (BRIDGE_CMD_SET_LENS): a high one keeps everything
 // sharp, a low one blurs what is away from the camera's target.
@@ -424,5 +320,11 @@ void runtime_send_cue_more(runtime_state *runtime, uint32_t cue, float value, ve
 // whether it was sent. Cue ids from RUNTIME_CUE_IDS up are always sent.
 bool runtime_send_cue_throttled(runtime_state *runtime, uint32_t cue, float value, vec3 where,
                                 float min_gap_s);
+
+// ── Stats panel ──
+
+// What the physics cost in this step, in Box3D's own figures. Call it once per
+// physics step; the panel adds them up.
+void runtime_report_physics(runtime_state *runtime, const b3Profile *profile);
 
 #endif // RUNTIME_H

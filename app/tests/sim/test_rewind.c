@@ -1,0 +1,106 @@
+// test_rewind.c — the promise the whole game rests on: the match can go back to
+// an earlier moment and be played again, and comes out the same to the last bit,
+// in every browser.
+//
+// It plays a match with random inputs straight through. Then it plays it again,
+// but keeps running ahead on wrong guesses of what the rivals do, going back, and
+// playing the truth, as a game over the network does all the time. Every tick must
+// match the straight run. And both must end in the hash below, which native and
+// wasm builds share.
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "runtime/check.h"
+#include "sim/sim.h"
+
+// Changes whenever the game step does. If you meant to change the game, put in
+// the new one that the test prints; native and wasm must agree on it.
+static constexpr uint64_t EXPECTED = 0xdb63dec5e8907edeull;
+
+enum {
+    TICKS = 60 * 90,
+    DEEPEST = 30, // half a second
+};
+
+static uint32_t next(uint32_t *s) {
+    *s ^= *s << 13;
+    *s ^= *s >> 17;
+    *s ^= *s << 5;
+    return *s;
+}
+
+// Presses keys the way a wild player does: something new every few ticks.
+static sim_input input_at(int tick, int car, uint32_t salt) {
+    uint32_t s = (uint32_t)(tick / 11 * 7919 + car * 104729) + salt * 31337u + 1u;
+    for (int i = 0; i < 4; ++i) {
+        next(&s);
+    }
+    sim_input in = {.buttons = (uint16_t)(next(&s) & next(&s))};
+    in.steer = (int8_t)((int)(next(&s) % 255) - 127);
+    in.drive = (next(&s) & 7) != 0 ? 127 : -127;
+    if ((s >> 5 & 3) == 0) {
+        in.steer = 0;
+    }
+    return in;
+}
+
+static void play(int tick, bool guess) {
+    sim_input in[SIM_CARS];
+    for (int c = 0; c < SIM_CARS; ++c) {
+        in[c] = input_at(tick, c, guess && c > 0 ? 99 : 1);
+    }
+    sim_events events;
+    sim_step(in, &events);
+}
+
+int main(void) {
+    static uint64_t truth[TICKS + 1];
+    const sim_setup setup = {.arena = ARENA_BOARDWALK, .seed = 7};
+
+    sim_start(&setup);
+    double driven = 0.0;
+    for (int t = 0; t < TICKS; ++t) {
+        play(t, false);
+        truth[t + 1] = sim_hash();
+        for (int c = 0; c < SIM_CARS; ++c) {
+            driven += (double)b3Length(sim_get()->cars[c].velocity) / (double)SIM_HZ;
+        }
+    }
+    CHECK(driven > 1000.0); // it really was a match
+
+    size_t room = sim_save_size() * 2;
+    void *saved = malloc(room);
+    sim_start(&setup);
+    uint32_t s = 12345;
+    int rewinds = 0, wrong = 0;
+    for (int t = 0; t < TICKS;) {
+        int depth = 1 + (int)(next(&s) % DEEPEST);
+        if (t + depth > TICKS) {
+            depth = TICKS - t;
+        }
+        CHECK(sim_save(saved, room) > 0);
+        for (int k = 0; k < depth; ++k) {
+            play(t + k, true);
+        }
+        sim_restore(saved);
+        rewinds += 1;
+        for (int k = 0; k < depth; ++k) {
+            play(t + k, false);
+            wrong += sim_hash() != truth[t + k + 1];
+        }
+        t += depth;
+    }
+    CHECK(rewinds > 100);
+    CHECK(wrong == 0);
+
+    printf("%d ticks, %d rewinds, %d different; the cars drove %.0f m; a save is %.2f MB\n", TICKS,
+           rewinds, wrong, driven, (double)sim_save_size() / 1048576.0);
+    if (sim_hash() != EXPECTED) {
+        printf("the match now ends in 0x%016llxull\n", (unsigned long long)sim_hash());
+        CHECK(sim_hash() == EXPECTED);
+    }
+    free(saved);
+    return check_report();
+}

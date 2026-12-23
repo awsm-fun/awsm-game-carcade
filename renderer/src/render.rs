@@ -845,17 +845,15 @@ impl App {
                 }
             }
 
-            // Move everything to that moment: poses interpolated between the
-            // two steps around it. The camera is taken whole from the newer
-            // one: the app applies a page frame's input in the first step of
-            // a burst, and the newer step always includes it, so every frame
-            // shows exactly one page frame's turn of the camera.
+            // Move everything to that moment, the camera included: blended
+            // between the two steps around it.
             let (sample, held) = bridge.sample_at(display_us);
             late = held;
             self.slots.apply(&mut self.renderer, &self.scene, &sample);
-            let published_camera = camera::newest_usable(
+            let published_camera = camera::between(
                 sample.older.map(|snapshot| snapshot.camera()),
                 sample.newer.map(|snapshot| snapshot.camera()),
+                sample.alpha,
             );
             if let Some(published_camera) = published_camera {
                 self.camera = published_camera;

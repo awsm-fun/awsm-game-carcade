@@ -3,9 +3,10 @@
 Four ridiculous cars, big weapons, and no game server: a car combat game for the
 browser, played straight between the players.
 
-**It is early.** So far there is one box that you push around an arena, on top of
-everything the game needs: C game code, WebGPU drawing in a thread of its own, and
-physics that every browser computes the same way.
+**It is early.** So far you can drive one car around a pier made of plain grey shapes:
+slide, jump, knock things over. Under it is what the rest needs: C game code, WebGPU
+drawing in a thread of its own, and physics that every browser computes the same way
+and can rewind.
 
 | Read | About |
 | --- | --- |
@@ -39,14 +40,19 @@ flowchart LR
 
 ## Where things are
 
-- `app/src/game/`: the game. `game.h` has the tuning numbers, `game.c` the loop.
-- `app/tests/game/`: its tests, without a browser.
+- `app/src/sim/`: the match. Everything that decides who wins, and nothing else:
+  `sim.h` is how to use it, `cars.c` and `tuning.h` are the numbers to play with.
+- `app/src/game/`: the game around the match: input, camera, what is drawn where.
+- `app/tests/`: tests without a browser. `test_drive` prints how each car handles.
+- `tools/art/`: scripts that make the arena, for the match and for the drawing alike.
+  `python3 tools/art/boardwalk.py` writes the shapes the match uses, and
+  `python3 tools/art/greybox.py media/live/bundle` a plain scene to drive around in.
+  It replaces only a scene it made itself.
 - `dom/game.js`: which keys reach the game, and the HUD's words.
-- `media/live/bundle/`: the scene, as exported from the awsm-renderer editor
-  (`scene.toml` and `assets/`). What it is made from is in `media/original/`.
-  Media is too big for git, so all of `media/` is ignored. Without a scene the
-  tests run, but the game doesn't: copy `media/live/` from another checkout, or
-  export a scene of your own.
+- `media/live/bundle/`: the scene the renderer loads (`scene.toml` and `assets/`). What
+  it is made from is in `media/original/`. Media is too big for git, so all of `media/`
+  is ignored. Without a scene the tests run, but the game doesn't: copy `media/live/`
+  from another checkout, or make the plain one with `greybox.py` above.
 - `app/src/lobby/`: the lobby that introduces players, in C. `lobby.c` has the rules,
   `lobby_wire.h` every message between browser and lobby.
 - `cloudflare/lobby/`: the Cloudflare Worker that runs it, as `lobby.wasm`.
@@ -62,7 +68,8 @@ flowchart LR
   a browser or Cloudflare gives to nothing else.
 - The step must come out the same in every browser. It uses `+ - * /`, square root and
   Box3D's own maths, and nothing else: no `sinf` from a C library, no clock, no
-  random numbers that aren't part of the game's state.
+  random numbers that aren't part of the game's state. `test_rewind` fails when a
+  replay, or another compiler, gives anything else.
 - Speed comes first: release builds of the renderer and the app are optimized for
   speed (`opt-level = 3`, `-O3`), not size. Measure on a release build (`task serve`).
 - `bridge.h` is mirrored in `renderer/src/bridge.rs` and `dom/runtime/bridge.js`;
