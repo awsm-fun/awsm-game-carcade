@@ -26,5 +26,17 @@ node_modules/
 # Private planning notes and the prototype: kept on this computer only
 docs/reference/
 
-# Local tooling
-.claude/
+# Working notes of whoever (or whatever) is working here
+/notes/
+
+# Claude Code: the shared setup is tracked, everything else in there is local
+.claude/*
+!.claude/settings.json
+!.claude/agents/
+!.claude/hooks/
+!.claude/skills/
+
+# Models, textures, sounds and scenes: media/live is what the game loads,
+# media/original what it is made from. Too big for git. (No slash at the end, so
+# that a link to the folder is ignored too.)
+/media

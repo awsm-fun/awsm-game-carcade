@@ -88,15 +88,18 @@ features = [
 [profile.dev.package."*"]
 opt-level = 3
 
+# `task renderer:dev`: this crate at full speed too. Only LTO is missing, which
+# would make every save slow, and the debug checks stay on.
 [profile.dev]
+opt-level = 3
 # wasm-bindgen drops DWARF sections, and browser stack traces come from the
 # wasm name section instead, so generating debug info would only slow linking.
 debug = false
 
-# `task renderer:release`. Size-optimized with whole-program LTO: the module is
-# several MB and is downloaded on every cold visit.
+# `task renderer:release`: as fast as it gets, with whole-program LTO. This is a
+# game, so speed comes before download size.
 [profile.release]
-opt-level = "s"
+opt-level = 3
 lto = true
 codegen-units = 1
 

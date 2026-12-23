@@ -17,7 +17,7 @@
 #include "runtime/math3d.h"
 #include "runtime/runtime.h"
 
-static const char *const BOX_NODE = "Box"; // in media/bundle/scene.toml
+static const char *const BOX_NODE = "Box"; // in media/live/bundle/scene.toml
 
 static constexpr quat UPRIGHT = {0.0f, 0.0f, 0.0f, 1.0f};
 static constexpr vec3 BOX_START = {0.0f, BOX_HALF, 0.0f};

@@ -2,7 +2,7 @@
 # Universal transcoder (used by the renderer to decode the scene's KTX2
 # textures).
 #
-#   media/bundle/          → dist/bundle/          scene.toml + assets/
+#   media/live/bundle/     → dist/bundle/          scene.toml + assets/
 #   renderer/vendored/basis/    → dist/vendor/basis/   basis_transcoder.{js,wasm}
 #   renderer/vendored/workers/  → dist/workers/        basis-worker.js
 version: '3'
@@ -11,9 +11,12 @@ tasks:
   build:
     desc: Copy the scene bundle and the Basis transcoder + worker into dist/, then dist/media.stamp
     dir: '{{.ROOT_DIR}}'
+    preconditions:
+      - sh: test -f media/live/bundle/scene.toml
+        msg: 'There is no scene in media/live/bundle/. Media is not kept in git: copy the media/ folder from another checkout, or export a scene into it (see README.md).'
     # Skipped when nothing changed since the last copy.
     sources:
-      - media/bundle/**/*
+      - media/live/bundle/**/*
       - renderer/vendored/basis/*
       - renderer/vendored/workers/*
     generates:
@@ -21,7 +24,7 @@ tasks:
     cmds:
       - rm -rf dist/bundle dist/vendor/basis dist/workers
       - mkdir -p dist/vendor/basis dist/workers
-      - cp -R media/bundle dist/bundle
+      - cp -R media/live/bundle dist/bundle
       - cp renderer/vendored/basis/basis_transcoder.js renderer/vendored/basis/basis_transcoder.wasm renderer/vendored/basis/LICENSE-basis_universal dist/vendor/basis/
       - cp renderer/vendored/workers/basis-worker.js dist/workers/
       - touch dist/media.stamp
