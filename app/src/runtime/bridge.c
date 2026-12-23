@@ -391,23 +391,28 @@ bool bridge_frame_time(bridge_header *bridge, uint32_t *time_us) {
     return true;
 }
 
-uint32_t bridge_wait_frame(bridge_header *bridge, uint32_t last) {
+uint32_t bridge_wake_count(bridge_header *bridge) {
+    return atomic_load_explicit(&bridge->wake, memory_order_acquire);
+}
+
+void bridge_wait(bridge_header *bridge, uint32_t seen, double timeout_ms) {
 #ifdef __EMSCRIPTEN__
-    for (;;) {
-        uint32_t now = atomic_load_explicit(&bridge->frame_tick, memory_order_acquire);
-        if (now != last) {
-            return now;
-        }
-        // `memory.atomic.wait32`: sleeps only while the word still equals
-        // `last`, so a tick that lands between the load above and this call is
-        // not missed (the wait returns "not-equal" at once). Wake-ups can also
-        // be spurious; the loop re-checks either way.
-        emscripten_atomic_wait_u32((void *)&bridge->frame_tick, last,
-                                   ATOMICS_WAIT_DURATION_INFINITE);
-    }
+    // `memory.atomic.wait32`: sleeps only while the word still equals `seen`, so
+    // whatever came after it was read ends the wait at once.
+    int64_t nanoseconds =
+        timeout_ms < 0.0 ? ATOMICS_WAIT_DURATION_INFINITE : (int64_t)(timeout_ms * 1e6);
+    emscripten_atomic_wait_u32((void *)&bridge->wake, seen, nanoseconds);
 #else
-    (void)last;
-    return atomic_load_explicit(&bridge->frame_tick, memory_order_acquire);
+    (void)bridge;
+    (void)seen;
+    (void)timeout_ms;
+#endif
+}
+
+void bridge_wake(bridge_header *bridge) {
+    atomic_fetch_add_explicit(&bridge->wake, 1u, memory_order_release);
+#ifdef __EMSCRIPTEN__
+    emscripten_atomic_notify((void *)&bridge->wake, EMSCRIPTEN_NOTIFY_ALL_WAITERS);
 #endif
 }
 
@@ -419,7 +424,5 @@ void bridge_signal_frame_at(bridge_header *bridge, uint32_t time_us) {
 
 void bridge_signal_frame(bridge_header *bridge) {
     atomic_fetch_add_explicit(&bridge->frame_tick, 1u, memory_order_release);
-#ifdef __EMSCRIPTEN__
-    emscripten_atomic_notify((void *)&bridge->frame_tick, EMSCRIPTEN_NOTIFY_ALL_WAITERS);
-#endif
+    bridge_wake(bridge);
 }

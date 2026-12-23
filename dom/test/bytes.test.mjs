@@ -2,7 +2,7 @@
 // has the same tests in app/tests/runtime/test_bridge.c.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ByteRing, LAYOUT } from '../runtime/bridge.js';
+import { Bridge, ByteRing, LAYOUT } from '../runtime/bridge.js';
 
 const { bytes: BYTES, message: MESSAGE, size: SIZE } = LAYOUT;
 const CAPACITY = 256 * 1024;
@@ -92,4 +92,44 @@ test('a ring that reaches out of the block is refused', () => {
   assert.throws(() => new ByteRing(memory, BEFORE, SIZE.bytes, CAPACITY));
   words[BYTES.capacity / 4] = 3 * 1024;
   assert.throws(() => new ByteRing(memory, BEFORE, SIZE.bytes, SIZE.bytes + CAPACITY));
+});
+
+// A block with little in it but the header and the rings.
+function bridge() {
+  const { header: HEADER, handshake, ring: RING } = LAYOUT;
+  const at = 1024;
+  const memory = new SharedArrayBuffer(1024 * 1024);
+  const u32 = new Uint32Array(memory, at);
+  const set = (offset, value) => (u32[offset / 4] = value);
+  set(HEADER.magic, handshake.magic);
+  set(HEADER.version, handshake.version);
+  set(HEADER.total_size, memory.byteLength - at);
+  set(HEADER.header_size, 4096);
+  set(HEADER.ring_header_size, SIZE.ring);
+  set(HEADER.record_size, SIZE.record);
+  set(HEADER.bytes_header_size, SIZE.bytes);
+  for (let which = 0; which < 4; which++) {
+    const offset = 8192 + which * 1024;
+    set(HEADER.ring_offset + 4 * which, offset);
+    set(offset + RING.capacity, 4);
+  }
+  for (let which = 0; which < 2; which++) {
+    const offset = 65536 + which * (SIZE.bytes + CAPACITY);
+    set(HEADER.bytes_offset + 4 * which, offset);
+    set(offset + BYTES.capacity, CAPACITY);
+  }
+  return { bridge: new Bridge(memory, at), wake: new Int32Array(memory, at + HEADER.wake, 1) };
+}
+
+test('a message wakes the sleeping app', async () => {
+  const { bridge: b, wake } = bridge();
+  const asleep = Atomics.waitAsync(wake, 0, 0, 5000);
+  assert.ok(asleep.async);
+  assert.equal(b.sendMessage(2, 1, 0, filled(100, 1), true), true);
+  assert.equal(await asleep.value, 'ok');
+  assert.equal(Atomics.load(wake, 0), 1);
+  // One that doesn't fit wakes nobody.
+  assert.equal(b.sendMessage(2, 1, 0, new Uint8Array(MESSAGE.max + 1)), false);
+  assert.equal(Atomics.load(wake, 0), 1);
+  assert.deepEqual(b.lostMessages, { dropped: 1, broken: 0 });
 });

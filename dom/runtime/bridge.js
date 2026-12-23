@@ -23,7 +23,7 @@
 // can import it.
 export const LAYOUT = {
   // BRIDGE_MAGIC ('AWSB' as little-endian bytes) and BRIDGE_VERSION.
-  handshake: { magic: 0x42535741, version: 1 },
+  handshake: { magic: 0x42535741, version: 2 },
   // bridge_header
   header: {
     magic: 0,
@@ -31,6 +31,7 @@ export const LAYOUT = {
     total_size: 8,
     header_size: 12,
     latest_step: 24,
+    wake: 28,
     input_offset: 32,
     stats_offset: 40,
     ring_offset: 72, // [4], indexed by ring_index
@@ -344,12 +345,15 @@ export class ByteRing {
 
 export class Bridge {
   #u32;
+  #wake;
   #f32;
   #base; // block start, in bytes
   #input;
   #stats;
   #toApp; // the dom → app ring
   #fromApp; // the app → dom ring
+  #bytesToApp;
+  #bytesFromApp;
   #recordSize;
   #ringHeaderSize;
   #record;
@@ -397,6 +401,7 @@ export class Bridge {
       throw new Error('bridge: the block header is inconsistent');
     }
 
+    this.#wake = new Int32Array(memory, ptr + HEADER.wake, 1); // notify takes no unsigned one
     this.#input = ptr + this.#header(HEADER.input_offset);
     this.#stats = ptr + this.#header(HEADER.stats_offset);
     const ring = (which) => ptr + this.#header(HEADER.ring_offset + 4 * which);
@@ -408,6 +413,12 @@ export class Bridge {
       throw new Error('bridge: the ring layout is smaller than this page expects');
     }
     this.#record = new RecordView(this.#u32, this.#f32);
+    const bytes = (which) => {
+      const offset = this.#header(HEADER.bytes_offset + 4 * which);
+      return new ByteRing(memory, ptr + offset, this.#header(HEADER.bytes_header_size), totalSize - offset);
+    };
+    this.#bytesToApp = bytes(LAYOUT.bytes_index.DOM_TO_APP);
+    this.#bytesFromApp = bytes(LAYOUT.bytes_index.APP_TO_DOM);
 
     const timings = this.#header(HEADER.timing_offset);
     this.#timings = ptr + timings;
@@ -626,6 +637,31 @@ export class Bridge {
       // app see a full ring.
       Atomics.store(this.#u32, tailIndex, tail);
     }
+  }
+
+  // ── Messages of any length (the byte rings) ─────────────────────────────
+
+  // Sends one and wakes the app, also when no frames are drawn. See
+  // ByteRing.write.
+  sendMessage(type, a, b, bytes, mayBeLost) {
+    if (!this.#bytesToApp.write(type, a, b, bytes, mayBeLost)) return false;
+    Atomics.add(this.#wake, 0, 1);
+    Atomics.notify(this.#wake, 0);
+    return true;
+  }
+
+  // Calls `onMessage(type, a, b, bytes)` for every waiting one (ByteRing.read).
+  readMessages(onMessage) {
+    this.#bytesFromApp.read(onMessage);
+  }
+
+  // How many didn't fit, and how often a ring's contents made no sense.
+  get lostMessages() {
+    const rings = [this.#bytesToApp, this.#bytesFromApp];
+    return {
+      dropped: rings.reduce((sum, ring) => sum + ring.dropped, 0),
+      broken: rings.reduce((sum, ring) => sum + ring.broken, 0),
+    };
   }
 
   // ── Reading ─────────────────────────────────────────────────────────────

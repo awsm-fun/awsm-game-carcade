@@ -12,6 +12,7 @@
 #include <stdio.h>
 
 #include "game/hud.h"
+#include "game/online.h"
 #include "runtime/bridge.h"
 
 static bool first_group = true;
@@ -45,6 +46,7 @@ int main(void) {
     OFFSET(bridge_header, step_hz);
     OFFSET(bridge_header, frame_tick);
     OFFSET(bridge_header, latest_step);
+    OFFSET(bridge_header, wake);
     OFFSET(bridge_header, input_offset);
     OFFSET(bridge_header, input_size);
     OFFSET(bridge_header, stats_offset);
@@ -318,6 +320,26 @@ int main(void) {
     entry("car", GAME_CUE_CAR);
     entry("other", GAME_CUE_OTHER);
     entry("normal", GAME_CUE_NORMAL);
+
+    group("online");
+    entry("start", ONLINE_START);
+    entry("packet", ONLINE_PACKET);
+    entry("signed", ONLINE_SIGNED);
+    entry("connected", ONLINE_CONNECTED);
+    entry("send", ONLINE_SEND);
+    entry("sign", ONLINE_SIGN);
+
+    group("online_setup");
+    OFFSET(online_setup, match);
+    OFFSET(online_setup, keys);
+    OFFSET(online_setup, my_key);
+    OFFSET(online_setup, me);
+    OFFSET(online_setup, late);
+    OFFSET(online_setup, signed_before);
+    OFFSET(online_setup, seed);
+    OFFSET(online_setup, arena);
+    OFFSET(online_setup, cars);
+    entry("size", sizeof(online_setup));
 
     group("sim_phase");
     entry("free", SIM_PHASE_FREE);

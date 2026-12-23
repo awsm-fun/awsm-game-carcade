@@ -6,6 +6,7 @@
 //
 // Messages to the page:
 //   {type: 'ready', memory: SharedArrayBuffer, bridgePtr: number}
+//   {type: 'messages'}   the app has written to its byte ring (web_main.c)
 //   {type: 'error', message: string}
 // Messages from the page: none. Once app_run() starts, this worker never
 // returns to its event loop, so it could not receive them anyway; all input
@@ -40,7 +41,7 @@ try {
 
   self.postMessage({ type: 'ready', memory, bridgePtr });
 
-  // Blocks forever: wakes once per rendered frame, steps, sleeps again.
+  // Blocks forever: wakes for every rendered frame, steps, sleeps again.
   // Returning (or throwing) means the app stopped.
   app._app_run();
   throw new Error('app_run() returned');

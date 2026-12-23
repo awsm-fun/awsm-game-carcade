@@ -22,7 +22,7 @@
 //
 // ── What is in the block ───────────────────────────────────────────────────
 //
-//   bridge_header      magic/version handshake, the frame-tick futex word, and
+//   bridge_header      magic/version handshake, the word the app sleeps on, and
 //                      a SECTION TABLE (offset/stride/capacity of everything
 //                      below). Readers take offsets from the table, never from
 //                      constants, so sections can grow or move without the
@@ -81,7 +81,10 @@
 //
 //   1. At the START of each frame the renderer stores the frame's time in
 //      `frame_time_us` (and sets `frame_time_valid`), then bumps `frame_tick`.
-//   2. The app wakes on the tick and runs as many fixed steps as the time
+//      It bumps `wake` too, which is the word the app sleeps on: the page bumps
+//      that one as well, when it has written to the byte ring. So the app can
+//      also be woken without a frame, and tells the two apart by `frame_tick`.
+//   2. The app wakes, sees the tick and runs as many fixed steps as the time
 //      since the previous frame time pays for (Fix Your Timestep). Each
 //      snapshot carries the frame-clock time its step stands for (`time_us`):
 //      after a burst, the newest step stands for `frame_time - leftover`.
@@ -116,7 +119,7 @@
 #define BRIDGE_MAGIC 0x42535741u
 
 // Bump ONLY for a change that alters the meaning of existing data (rule 2).
-#define BRIDGE_VERSION 1u
+#define BRIDGE_VERSION 2u
 
 // ── Sizes (the app is free to change these; readers use the section table) ─
 
@@ -171,16 +174,19 @@ typedef struct bridge_header {
     float step_hz; //  16
 
     // Bumped (and notified) by the renderer at the start of every frame,
-    // after it has stored `frame_time_us`. The app blocks on this word
-    // between frames, which keeps the simulation in phase with the display
-    // instead of beating against it.
+    // after it has stored `frame_time_us` and before it bumps `wake`. Stepping
+    // by it keeps the simulation in phase with the display instead of beating
+    // against it.
     _Atomic uint32_t frame_tick; //  20
 
     // Step index of the newest fully published snapshot. Written by the app
     // AFTER the snapshot is complete.
     _Atomic uint32_t latest_step; //  24
 
-    uint32_t reserved0; //  28
+    // Bumped (and notified) by whoever has something for the app: the renderer
+    // with every frame, the page after writing to its byte ring. The only word
+    // the app sleeps on.
+    _Atomic uint32_t wake; //  28
 
     // Section table.
     uint32_t input_offset; //  32
@@ -705,6 +711,7 @@ static_assert(sizeof(bridge_header) == 192, "bridge_header size");
 static_assert(offsetof(bridge_header, step_hz) == 16, "bridge_header.step_hz");
 static_assert(offsetof(bridge_header, frame_tick) == 20, "bridge_header.frame_tick");
 static_assert(offsetof(bridge_header, latest_step) == 24, "bridge_header.latest_step");
+static_assert(offsetof(bridge_header, wake) == 28, "bridge_header.wake");
 static_assert(offsetof(bridge_header, input_offset) == 32, "bridge_header.input_offset");
 static_assert(offsetof(bridge_header, stats_offset) == 40, "bridge_header.stats_offset");
 static_assert(offsetof(bridge_header, snapshot_offset) == 48, "bridge_header.snapshot_offset");
@@ -898,11 +905,18 @@ uint32_t bridge_frame_tick(bridge_header *bridge);
 // never stored one (a renderer from before frame times).
 bool bridge_frame_time(bridge_header *bridge, uint32_t *time_us);
 
-// Sleeps until `frame_tick` differs from `last` (the renderer started a
-// frame), then returns the new value. In the browser this is a real futex
-// wait, so it must only be called on a worker. Native builds have no renderer:
-// there it returns the current value immediately, without waiting.
-uint32_t bridge_wait_frame(bridge_header *bridge, uint32_t last);
+// Going to sleep without missing anything: read this first, then look whether
+// there is something to do, and then bridge_wait() for it to change.
+uint32_t bridge_wake_count(bridge_header *bridge);
+
+// Sleeps until `wake` differs from `seen`, or for `timeout_ms` (negative: for as
+// long as it takes); it may also return early. In the browser this is a real futex
+// wait, so it must only be called on a worker. Native builds have nobody to wait
+// for: there it returns at once.
+void bridge_wait(bridge_header *bridge, uint32_t seen, double timeout_ms);
+
+// The page's side: there is something for the app, but no frame. For native tests.
+void bridge_wake(bridge_header *bridge);
 
 // The renderer's side of the handshake: bump `frame_tick` and wake the app.
 // The real renderer does this from Rust; native tests use it as a stand-in.

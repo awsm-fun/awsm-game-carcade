@@ -405,8 +405,12 @@ static void test_frame_tick(void) {
     bridge_signal_frame(b);
     bridge_signal_frame(b);
     CHECK(bridge_frame_tick(b) == tick + 2);
-    // Natively there is no renderer to wait for: it returns at once.
-    CHECK(bridge_wait_frame(b, tick) == tick + 2);
+    // Every frame wakes the app; the page can wake it without one.
+    uint32_t woken = bridge_wake_count(b);
+    CHECK(woken == 2);
+    bridge_wake(b);
+    CHECK(bridge_wake_count(b) == woken + 1 && bridge_frame_tick(b) == tick + 2);
+    bridge_wait(b, woken, 0.0);
 
     // No frame time until a renderer stores one; then always the latest.
     uint32_t time_us = 77;

@@ -4,9 +4,13 @@
 #include "game/game.h"
 
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 
 #include "game/follow.h"
 #include "game/hud.h"
+#include "game/online.h"
+#include "game/replay.h"
 #include "game/view.h"
 #include "runtime/runtime.h"
 #include "sim/tuning.h"
@@ -20,12 +24,15 @@ static constexpr float RESULTS_AFTER = 2.5f; // seconds, to see how it ended
 void game_init(runtime_state *runtime, game_state *game) {
     *game = (game_state){.skill = 2, .wide = 1.0f, .shake = 1.0f, .killer = -1};
     *runtime_get_camera(runtime) = camera_default();
+    online_stop();
 }
 
 void game_scene_begin(runtime_state *runtime, game_state *game) {
     (void)runtime;
-    // The settings outlive the scene.
+    // The settings outlive the scene, and so does a match with others.
     *game = (game_state){
+        .screen = online_running() ? game->screen : 0,
+        .me = online_running() ? game->me : 0,
         .follow = {.mode = game->follow.mode},
         .skill = game->skill,
         .wide = game->wide,
@@ -41,9 +48,22 @@ static void open_screen(runtime_state *runtime, game_state *game, game_screen sc
     runtime_set_clock(runtime, screen == GAME_SCREEN_PAUSED ? 0.0f : 1.0f);
 }
 
+// The match in sim_get() is a new one: draw it from the start.
+static void begin_drawing(runtime_state *runtime, game_state *game, game_screen screen) {
+    game->match += 1;
+    game->over = 0.0f;
+    game->killer = -1;
+    game->watched = game->me;
+    game->follow.settled = false;
+    view_begin(runtime, game);
+    open_screen(runtime, game, screen);
+}
+
 // A match against three bots, or on the title four of them without an end.
 static void start_match(runtime_state *runtime, game_state *game, bool title) {
     uint8_t skill = (uint8_t)game->skill;
+    online_stop();
+    game->me = 0;
     sim_start(&(sim_setup){
         .arena = ARENA_BOARDWALK,
         // How long the page has been open makes it a different match every time.
@@ -51,17 +71,41 @@ static void start_match(runtime_state *runtime, game_state *game, bool title) {
         .bots = {title ? 2 : 0, skill, skill, skill},
         .length = title ? 0 : MATCH_TICKS,
     });
-    game->match += 1;
-    game->over = 0.0f;
-    game->killer = -1;
-    game->watched = game->me;
-    game->follow.settled = false;
-    view_begin(runtime, game);
-    open_screen(runtime, game, title ? GAME_SCREEN_TITLE : GAME_SCREEN_PLAY);
+    begin_drawing(runtime, game, title ? GAME_SCREEN_TITLE : GAME_SCREEN_PLAY);
 }
 
 void game_scene_ready(runtime_state *runtime, game_state *game) {
-    start_match(runtime, game, true);
+    if (online_running()) {
+        begin_drawing(runtime, game, (game_screen)game->screen);
+    } else {
+        start_match(runtime, game, true);
+    }
+}
+
+// ── A match with others ────────────────────────────────────────────────────
+
+void game_message(runtime_state *runtime, game_state *game, const bridge_message *message,
+                  const uint8_t *bytes) {
+    if (message->type != ONLINE_START) {
+        online_message(message, bytes);
+        return;
+    }
+    online_setup setup;
+    if (message->length != sizeof setup) {
+        fprintf(stderr, "app: a match's setup has the wrong size\n");
+        return;
+    }
+    memcpy(&setup, bytes, sizeof setup);
+    if (!online_start(runtime, &setup)) {
+        fprintf(stderr, "app: a match's setup makes no sense\n");
+        return;
+    }
+    game->me = (int)setup.me;
+    if (runtime_scene_ready(runtime)) {
+        begin_drawing(runtime, game, GAME_SCREEN_PLAY);
+    } else {
+        game->screen = GAME_SCREEN_PLAY; // game_scene_ready() draws it
+    }
 }
 
 // ── Input ──────────────────────────────────────────────────────────────────
@@ -90,7 +134,8 @@ void game_menu(runtime_state *runtime, game_state *game, uint32_t action, uint32
         start_match(runtime, game, false);
         break;
     case GAME_MENU_PAUSE:
-        if (game->screen == GAME_SCREEN_PLAY) {
+        // Nothing pauses a match with others, looking away neither.
+        if (game->screen == GAME_SCREEN_PLAY && !online_running()) {
             open_screen(runtime, game, GAME_SCREEN_PAUSED);
         }
         break;
@@ -210,23 +255,9 @@ static int whom_to_watch(const game_state *game) {
     return look && game->killer >= 0 ? game->killer : game->me;
 }
 
-void game_update(runtime_state *runtime, game_state *game, float dt) {
-    if (game->screen == GAME_SCREEN_PAUSED) {
-        hud_step(runtime, game);
-        return;
-    }
-    game->time += dt;
-    sim_input inputs[SIM_CARS] = {0};
-    if (game->screen == GAME_SCREEN_PLAY) {
-        inputs[game->me] = read_player(runtime, game);
-    }
-    sim_events events;
-    sim_step(inputs, &events);
-    b3Profile profile = sim_profile();
-    runtime_report_physics(runtime, &profile);
-    hud_send_events(runtime, &events);
-    view_step(runtime, game, &events, dt);
-
+// After the match went on by `dt` seconds and view_step() has drawn it: the screens
+// and the camera. `drawn` says how a car is drawn, if that isn't where it really is.
+static void look_on(runtime_state *runtime, game_state *game, sim_car (*drawn)(int car), float dt) {
     if (game->screen == GAME_SCREEN_PLAY && sim_get()->phase == SIM_PHASE_OVER) {
         game->over += dt;
         if (game->over > RESULTS_AFTER) {
@@ -247,9 +278,63 @@ void game_update(runtime_state *runtime, game_state *game, float dt) {
     if (!mine || watched != game->me) {
         game->follow.mode = FOLLOW_NEAR;
     }
-    follow_step(&game->follow, camera, &sim_get()->cars[watched], look,
+    const sim_car *car = &sim_get()->cars[watched];
+    sim_car moved;
+    if (drawn != nullptr) {
+        moved = drawn(watched);
+        car = &moved;
+    }
+    follow_step(&game->follow, camera, car, look,
                 mine && runtime_key_held(runtime, BRIDGE_KEY_LOOK_BACK), dt);
     game->follow.mode = mode;
     camera->fov_y *= game->wide;
+}
+
+bool game_online(void) {
+    return online_running();
+}
+
+bool game_busy(void) {
+    return online_busy();
+}
+
+double game_advance(runtime_state *runtime, game_state *game, double now_ms) {
+    sim_input input = read_player(runtime, game);
+    if (game->screen != GAME_SCREEN_PLAY) {
+        input = (sim_input){0};
+    }
+    double moment = online_step(now_ms, input);
+    if (replay_failed()) {
+        start_match(runtime, game, true);
+        return -1.0;
+    }
+    return moment;
+}
+
+void game_show(runtime_state *runtime, game_state *game) {
+    uint32_t ticks = replay_show(runtime, game, online_status().settled_tick);
+    if (ticks > 0) {
+        look_on(runtime, game, replay_car, (float)ticks / (float)SIM_HZ);
+    }
+    hud_step(runtime, game);
+}
+
+void game_update(runtime_state *runtime, game_state *game, float dt) {
+    if (game->screen == GAME_SCREEN_PAUSED) {
+        hud_step(runtime, game);
+        return;
+    }
+    game->time += dt;
+    sim_input inputs[SIM_CARS] = {0};
+    if (game->screen == GAME_SCREEN_PLAY) {
+        inputs[game->me] = read_player(runtime, game);
+    }
+    sim_events events;
+    sim_step(inputs, &events);
+    b3Profile profile = sim_profile();
+    runtime_report_physics(runtime, &profile);
+    hud_send_events(runtime, &events);
+    view_step(runtime, game, &events, dt);
+    look_on(runtime, game, nullptr, dt);
     hud_step(runtime, game);
 }

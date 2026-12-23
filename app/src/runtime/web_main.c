@@ -10,7 +10,8 @@
 //
 // Because app_run() never returns, this worker never gets back to its JS
 // event loop and cannot receive postMessage. That is intended: everything
-// coming in arrives through the bridge block instead.
+// coming in arrives through the bridge block instead. Sending works: postMessage
+// goes out at once, also while the loop runs.
 //
 // printf still works on this thread while the loop runs: Emscripten turns
 // each finished line into a synchronous console.log() call. Output is
@@ -34,6 +35,14 @@
 // Prototypes keep -Wmissing-prototypes quiet; JS is the only caller.
 EMSCRIPTEN_KEEPALIVE uintptr_t app_start(void);
 EMSCRIPTEN_KEEPALIVE void app_run(void);
+
+// Tells the page that there are messages for it. Its frames can't: a hidden page
+// has none.
+EM_JS(void, tell_page, (void), { postMessage({type : 'messages'}); })
+
+// How long a match with others sleeps at most, when neither a frame nor a packet
+// wakes it: a tick and a half.
+static constexpr double ONLINE_WAIT_MS = 25.0;
 
 static bridge_header *bridge;
 static runtime_state runtime;
@@ -112,6 +121,17 @@ static void clock_read(frame_clock *clock, bridge_header *block) {
     clock->last_us = reading_us;
 }
 
+// One wake-up of a match with others. Its time is this thread's own, not the last
+// frame's: packets come in between frames, and a hidden page has none.
+static void follow_the_match(frame_clock *clock, bool frame) {
+    uint32_t frame_us = clock->last_us;
+    clock_advance_to(clock, (uint32_t)llround(emscripten_get_now() * 1000.0));
+    double now_ms = (double)clock->now_us / 1000.0;
+    double since_frame_ms = (double)(int32_t)((uint32_t)clock->now_us - frame_us) / 1000.0;
+    runtime_frame_input(&runtime, (uint32_t)clock->now_us, clock->period_ms);
+    runtime_follow(&runtime, now_ms, frame ? now_ms - since_frame_ms : -1.0);
+}
+
 void app_run(void) {
     if (bridge == nullptr) {
         fprintf(stderr, "app: app_run() called before app_start()\n");
@@ -119,6 +139,8 @@ void app_run(void) {
     }
     bridge_stats *stats = bridge_get_stats(bridge);
 
+    // Alone, or against bots, the match goes on with the frames, and stands still
+    // while the page is hidden:
     // Wake once per frame, at its start, then run the steps the time since
     // the previous frame pays for. Timing them by the frame times the
     // renderer stores, rather than by when this thread happens to wake, keeps
@@ -127,17 +149,29 @@ void app_run(void) {
     frame_clock clock = {.period_ms = 1000.0 / 60.0};
     uint32_t tick = bridge_frame_tick(bridge);
     for (;;) {
-        tick = bridge_wait_frame(bridge, tick);
+        // Read before anything is looked at, so that what comes in later is noticed.
+        uint32_t wake = bridge_wake_count(bridge);
+        uint32_t now_tick = bridge_frame_tick(bridge);
+        bool frame = now_tick != tick;
+        tick = now_tick;
 
         // Breakdowns only while the stats panel shows them.
         uint32_t detail = bridge_detail(bridge);
         runtime.profile = (detail & BRIDGE_DETAIL_APP) != 0;
         runtime.profile_physics = (detail & BRIDGE_DETAIL_PHYSICS) != 0;
         double start_ms = emscripten_get_now();
-        clock_read(&clock, bridge);
-        runtime_frame_input(&runtime, (uint32_t)clock.now_us, clock.period_ms);
-        uint32_t steps = fixed_step_advance(&stepper, &runtime, (double)clock.now_us / 1000.0);
-        if (steps > 0) {
+        if (frame) {
+            clock_read(&clock, bridge);
+        }
+        uint32_t steps = 0;
+        runtime_read_messages(&runtime);
+        if (game_online()) {
+            follow_the_match(&clock, frame);
+        } else if (frame) {
+            runtime_frame_input(&runtime, (uint32_t)clock.now_us, clock.period_ms);
+            steps = fixed_step_advance(&stepper, &runtime, (double)clock.now_us / 1000.0);
+        }
+        if (steps > 0 || runtime.physics_ms > 0.0) {
             double work_us = (emscripten_get_now() - start_ms) * 1000.0;
             atomic_fetch_add_explicit(&stats->step_work_us, (uint32_t)(work_us + 0.5),
                                       memory_order_relaxed);
@@ -146,5 +180,10 @@ void app_run(void) {
                                       memory_order_relaxed);
             runtime.physics_ms = 0.0;
         }
+        if (runtime.sent) {
+            runtime.sent = false;
+            tell_page();
+        }
+        bridge_wait(bridge, wake, !game_online() ? -1.0 : game_busy() ? 0.0 : ONLINE_WAIT_MS);
     }
 }

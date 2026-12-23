@@ -100,6 +100,22 @@ void runtime_send_cue_more(runtime_state *runtime, uint32_t cue, float value, ve
     (void)bridge_ring_push(bridge_get_ring(runtime->bridge, BRIDGE_RING_APP_TO_DOM), &rec);
 }
 
+bool runtime_send_message(runtime_state *runtime, const bridge_message *message,
+                          const uint8_t *bytes, bool may_be_lost) {
+    bridge_bytes *ring = bridge_get_bytes(runtime->bridge, BRIDGE_BYTES_APP_TO_DOM);
+    bool fits = bridge_bytes_push(ring, message, bytes, may_be_lost);
+    runtime->sent = runtime->sent || fits;
+    return fits;
+}
+
+void runtime_read_messages(runtime_state *runtime) {
+    bridge_bytes *ring = bridge_get_bytes(runtime->bridge, BRIDGE_BYTES_DOM_TO_APP);
+    bridge_message message;
+    while (bridge_bytes_pop(ring, &message, runtime->message)) {
+        game_message(runtime, &runtime->game, &message, runtime->message);
+    }
+}
+
 bool runtime_send_cue_throttled(runtime_state *runtime, uint32_t cue, float value, vec3 where,
                                 float min_gap_s) {
     if (cue < RUNTIME_CUE_IDS) {
@@ -158,6 +174,12 @@ void runtime_release_slot(runtime_state *runtime, uint32_t slot) {
     }
     runtime->slots[slot].active = false;
     send_command(runtime, BRIDGE_CMD_DESPAWN, slot, 0, 0);
+}
+
+void runtime_cut(runtime_state *runtime) {
+    for (int i = 0; i < GAME_SLOT_COUNT; ++i) {
+        runtime->slots[i].teleported = true;
+    }
 }
 
 const runtime_slot *runtime_get_slot(const runtime_state *runtime, uint32_t slot) {
@@ -574,4 +596,36 @@ void runtime_step(runtime_state *runtime, float dt) {
     runtime->keys_tapped[0] = 0;
     runtime->keys_tapped[1] = 0;
     lap(runtime, PHASE_PUBLISH);
+}
+
+void runtime_follow(runtime_state *runtime, double now_ms, double frame_ms) {
+    constexpr double STEP_MS = 1000.0 / (double)APP_STEP_HZ;
+    read_scene(runtime);
+    // Also while hidden: a key that was let go must not stay down for the others.
+    read_input(runtime);
+    if (!game_online()) {
+        return; // the player has just left it
+    }
+    double moment = game_advance(runtime, &runtime->game, now_ms);
+    runtime->keys_tapped[0] = 0;
+    runtime->keys_tapped[1] = 0;
+    if (frame_ms < 0.0) {
+        return;
+    }
+    // The renderer draws the moment one step before this frame, and waits for a
+    // snapshot that reaches it. When there is nothing new (the match waits for the
+    // others), it gets the same picture once more, for that moment.
+    double needed = frame_ms - STEP_MS;
+    bool shows_new = moment >= 0.0 && runtime->scene_ready;
+    bool publishes = shows_new || runtime->step_time_ms < needed;
+    if (publishes) {
+        runtime->step += 1; // before the commands, which are for this step
+        runtime->step_time_ms = shows_new && moment > needed ? moment : needed;
+    }
+    if (runtime->scene_ready) {
+        game_show(runtime, &runtime->game);
+    }
+    if (publishes) {
+        publish_snapshot(runtime);
+    }
 }
