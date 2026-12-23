@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "blender": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${HOME}/Library/Application Support/Claude/Claude Extensions/ant.dir.gh.blender.blender-mcp",
+        "blender-mcp"
+      ],
+      "env": {}
+    },
+    "awsm-scene": {
+      "type": "http",
+      "url": "http://127.0.0.1:9086/mcp"
+    },
+    "awsm-audio": {
+      "type": "http",
+      "url": "http://127.0.0.1:9171/mcp"
+    }
+  }
+}
