@@ -3,15 +3,15 @@
 Four ridiculous cars, big weapons, and no game server: a car combat game for the
 browser, played straight between the players.
 
-**It is early.** So far it is you against three bots, for five minutes: on a pier at golden
-hour, or on a hotel strip after the rain, with a tram that doesn't stop. There are six cars:
-the Marlin, a muscle car; Zest, a furious city car; Repo, a rusty tow truck; Comet, a
-supercar with a rocket at its back; Big Kahuna, a surfers' van that brings its own wave; and
-Riptide, a lifeguard's buggy that pulls you under. There is a machine gun, seven weapons to
-pick up, and water to push each other into. You hear it, with a band that plays along. It
-can already play with three other people, but there are no screens for that yet. Under it is
-what the rest needs: C game code, WebGPU drawing in a thread of its own, sound made while you
-play, and physics that every browser computes the same way and can rewind.
+**It is early.** So far it is five minutes on a pier at golden hour, or on a hotel strip after
+the rain with a tram that doesn't stop, against whoever is online, friends you send a link, or
+three bots. There are six cars, each with a special move of its own: the Marlin, a muscle car;
+Zest, a furious city car; Repo, a rusty tow truck; Comet, a supercar with a rocket at its back;
+Big Kahuna, a surfers' van that brings its own wave; and Riptide, a lifeguard's buggy that
+pulls you under. There is a machine gun, seven weapons to pick up, a slot machine that turns
+the match upside down, and water to push each other into. A band plays along. Under it is what
+that needs: C game code, WebGPU drawing in a thread of its own, sound made while you play, and
+physics that every browser computes the same way and can rewind.
 
 | Read | About |
 | --- | --- |

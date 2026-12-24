@@ -86,7 +86,7 @@ body:not([data-screen='play']) .match {
 
 .match-row {
   display: grid;
-  grid-template-columns: 1.3em 5.2em 3.4em;
+  grid-template-columns: 1.3em 6.6em 3.4em;
   align-items: center;
   column-gap: 0.4em;
   padding: 0.22em 0.8em 0.32em 0.5em;
@@ -155,6 +155,77 @@ body:not([data-screen='play']) .match {
   text-align: right;
   font-size: 0.85em;
   line-height: 1.5;
+}
+
+/* How it stands with the other players: who is looked for, who left. */
+.match-banner {
+  position: absolute;
+  top: 5.2em;
+  left: 50%;
+  width: max-content;
+  max-width: min(34em, 100vw - 26em);
+  transform: translateX(-50%) skewX(-8deg);
+  padding: 0.4em 1.2em;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  background: rgba(29, 15, 46, 0.72);
+}
+/* No room between the standings and the right edge: below them. */
+@media (max-width: 760px) {
+  .match-banner {
+    top: 11em;
+    max-width: 90vw;
+  }
+}
+.touched .match-banner {
+  top: 3.6em;
+}
+/* On a phone there is just enough room between the standings and the weapons. */
+@media (max-width: 950px) and (max-height: 480px) {
+  .touched .match-banner {
+    left: 49%;
+    max-width: 33vw;
+  }
+}
+.touched .match-banner:not([hidden]) ~ .match-lesson {
+  top: 6em;
+}
+
+/* Names can be long, and links bad. */
+.match-row .who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.match-row:is([data-link='fair'], [data-link='poor'], [data-link='none'])::after {
+  --one: #ffb52e;
+  --two: #ffb52e;
+  --off: rgba(255, 244, 224, 0.28);
+  content: '';
+  position: absolute;
+  left: calc(100% + 0.3em);
+  bottom: 0;
+  width: 1.7em;
+  height: 100%;
+  background:
+    linear-gradient(var(--one), var(--one)) 0.35em 75% / 0.25em 28%,
+    linear-gradient(var(--two), var(--two)) 0.75em 64% / 0.25em 44%,
+    linear-gradient(var(--off), var(--off)) 1.15em 50% / 0.25em 60%,
+    rgba(29, 15, 46, 0.72);
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+}
+.match-row[data-link='poor']::after {
+  --one: #ff4b55;
+  --two: var(--off);
+}
+.match-row[data-link='none']::after {
+  --one: var(--off);
+  --two: var(--off);
+  outline: 0.12em solid #ff4b55;
+}
+.match-row.away {
+  opacity: 0.4;
 }
 
 .match-rival {
@@ -548,6 +619,11 @@ body:not([data-screen='play']) .match {
 .screen[data-name='settings'],
 .screen[data-name='controls'],
 .screen[data-name='sound'],
+.screen[data-name='name'],
+.screen[data-name='invite'],
+.screen[data-name='meeting'],
+.screen[data-name='few'],
+.screen[data-name='menu'],
 .screen[data-name='results'] {
   background: linear-gradient(100deg, rgba(29, 15, 46, 0.93) 0%, rgba(70, 20, 60, 0.7) 55%, rgba(29, 15, 46, 0.35));
 }
@@ -927,7 +1003,7 @@ body.calm .match-threat span {
 
 /* A phone on its side is low: two columns, and nothing in the corners but the title's. */
 @media (max-height: 480px) {
-  .screen:is([data-name='settings'], [data-name='sound'], [data-name='pause']) .choices {
+  .screen:is([data-name='settings'], [data-name='sound'], [data-name='pause'], [data-name='title']) .choices {
     display: grid;
     grid-template-columns: repeat(2, 15em);
     gap: 0.35em 0.9em;
@@ -944,8 +1020,29 @@ body.calm .match-threat span {
   .screen .choice.main {
     font-size: 1em;
   }
+  /* The most choices of all: three beside each other, and below the big ones. */
+  .screen[data-name='title'] .choices {
+    grid-template-columns: repeat(6, minmax(0, 6.8em));
+    max-width: 100%;
+  }
+  .screen[data-name='title'] .choice {
+    grid-column: span 2;
+    min-width: 0;
+    padding-inline: 0.8em;
+    gap: 0.5em;
+    font-size: 0.86em;
+  }
+  .screen[data-name='title'] .choice b {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .screen[data-name='title'] .choice.main {
-    font-size: 1.35em;
+    grid-column: span 3;
+    font-size: 1.2em;
+  }
+  .screen[data-name='title'] .main + .choice:not(.main) {
+    grid-column: 1 / span 2;
   }
   .heading {
     font-size: 2em;
@@ -953,4 +1050,75 @@ body.calm .match-threat span {
   body:not([data-screen='title']) :is(.stats-btn, .about-btn, .corner-btns) {
     display: none;
   }
+}
+
+/* Focused itself when it comes up while you drive. */
+.screen:focus {
+  outline: none;
+}
+
+/* ── With others ───────────────────────────────────────────────────────── */
+
+.problem {
+  padding: 0.4em 1em;
+  background: rgba(255, 45, 63, 0.8);
+}
+
+.link {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5em;
+  max-width: 100%;
+}
+.link input,
+.initials input.name {
+  width: 22em;
+  max-width: 60vw;
+  padding: 0.4em 0.7em;
+  font: inherit;
+  color: var(--cream);
+  text-transform: none;
+  background: rgba(29, 15, 46, 0.8);
+  border: 0.12em solid #ffd84a;
+}
+.initials input.name {
+  width: 11em;
+  color: #ffd84a;
+}
+
+.waiting {
+  font-size: 1.1em;
+  color: #ffd84a;
+}
+
+.seats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 14em));
+  gap: 0.5em 0.9em;
+  max-width: 100%;
+  margin: 0.4em 0;
+}
+.seat {
+  display: grid;
+  grid-template-columns: 1.4em 1fr auto;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.75em 1em;
+  background: rgba(29, 15, 46, 0.66);
+  transform: skewX(-8deg);
+  box-shadow: inset 0.25em 0 0 var(--seat);
+}
+.seat b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seat span {
+  font-size: 0.7em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.seat.ready span {
+  color: #ffd84a;
+  opacity: 1;
 }

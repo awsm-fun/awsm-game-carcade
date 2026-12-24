@@ -6,7 +6,7 @@
 // the panels, and reads what it needs from the exports below.
 
 import { GameSound } from './audio.js';
-import { MatchHud } from './hud.js';
+import { MatchHud, callThem } from './hud.js';
 import { Keys } from './keys.js';
 import { EVENT, HUD, MENU, SCREEN } from './layout.js';
 import { Lessons } from './lessons.js';
@@ -16,6 +16,7 @@ import { feel, rumble } from './rumble.js';
 import { KEY } from './runtime/bridge.js';
 import { Screens } from './screens.js';
 import { ARENAS, GameSettings } from './settings.js';
+import { bannerText, namesOf } from './together.js';
 import { Touch } from './touch.js';
 
 // The name the HUD and the "cannot start" screen go by.
@@ -41,6 +42,7 @@ let settings = null;
 let lessons = null;
 let touch = null;
 let sound = null;
+let online = null;
 let net = null;
 let gone = true; // no game yet, or a new one that knows no settings
 let lastFrame = 0;
@@ -65,8 +67,12 @@ export function installGame(page) {
   lessons = new Lessons(page.storage, (id) => nameOfInput(id, keys));
   match = new MatchHud(page.ui);
   screens = new Screens(page.ui, page, settings, keys, () => match.best, (which) => sound.button(which));
-  // Looking away stops a match against bots.
-  const pause = () => page.sendMenu(MENU.PAUSE);
+  // Looking away stops a match against bots, and opens the menu in one with others.
+  const pause = () => screens.menu() || page.sendMenu(MENU.PAUSE);
+  online = page.online;
+  online.onChange((state) => callThem(namesOf(state)));
+  // An invite link opened in this tab: the page stays, only its address changes.
+  window.addEventListener('hashchange', () => online.opened(location.href) && screens.invited());
   window.addEventListener('blur', pause);
   document.addEventListener('visibilitychange', () => {
     sound.hide(document.hidden);
@@ -100,6 +106,8 @@ export function onGameFrame(hud) {
   screens.pad(navigator.getGamepads?.() ?? []);
   const playing = hud[HUD.SCREEN] === SCREEN.PLAY || hud[HUD.SCREEN] === SCREEN.PAUSED;
   match.update(hud, playing);
+  const { state } = online;
+  match.online(bannerText(state), namesOf(state) ? state.seats : []);
   match.lesson(lessons.update(hud, dt));
   sound.frame(hud);
 }
@@ -107,6 +115,7 @@ export function onGameFrame(hud) {
 // The player pressed one of KEY_CODES or PAD_BUTTONS.
 export function onGameKey(key) {
   sound.wake();
+  if (key === KEY.PAUSE) screens.menu();
   if (key === KEY.TURBO) lessons.pressed('turbo');
   if (key === KEY.HANDBRAKE) lessons.pressed('slide');
 }

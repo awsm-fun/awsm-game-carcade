@@ -10,6 +10,7 @@
 //   online.name = 'Dusty'  what the others see. Kept in this browser
 //   online.car = 2         CAR_*: which car to bring. Kept too; counts from the next match on
 //   online.invited         the link this page was opened with, or null
+//   online.opened(href)    the address changed: true if it is an invite link now
 //
 //   online.state           how it stands (STATE below). A new object for every change
 //   online.onChange(f)     calls f(state) now and after each change. Returns a function
@@ -56,6 +57,8 @@ const STATE = Object.freeze({
   error: null,
 });
 
+const NO_INVITE = 'That invite link is not complete. Ask for it again.';
+
 const CODE = /(?:^|#join-)([0-9a-f]{32})$/;
 
 // The code in an invite link, or null.
@@ -87,7 +90,14 @@ export class Online {
   constructor(storage, href = location.href) {
     this.#storage = storage;
     this.#href = href;
+    this.opened(href);
+  }
+
+  // A link that was cut short on its way must not look as if it had worked.
+  opened(href) {
     this.invited = codeOf(href) ? href : null;
+    if (!this.invited && /#join/.test(href) && this.state.stage === 'offline') this.show({ error: NO_INVITE });
+    return this.invited !== null;
   }
 
   get name() {
@@ -124,7 +134,7 @@ export class Online {
   join(link) {
     const code = codeOf(link);
     if (code) this.#look(code);
-    else this.show({ ...STATE, error: 'That is not an invite link.' });
+    else this.show({ ...STATE, error: NO_INVITE });
   }
 
   leave() {

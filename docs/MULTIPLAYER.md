@@ -5,7 +5,7 @@ make sure they all run the same one.
 
 > **Status:** all of this is in the code, and four browsers on one computer play whole
 > matches with it, with delay and loss added. It hasn't been tried yet between homes, over
-> the real internet, and the screens for it are still missing.
+> the real internet.
 
 ## The idea in three sentences
 

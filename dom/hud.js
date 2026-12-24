@@ -34,8 +34,16 @@ export function specialOf(hud) {
 
 export const car = (hud, index, what) => hud[HUD.CARS + index * CAR.SIZE + what];
 
+// What the players in the other cars call themselves; null when they are bots. Somebody
+// else typed these: only for textContent.
+let others = null;
+export function callThem(names) {
+  others = names;
+}
+
 export function nameOf(hud, index) {
-  return index === hud[HUD.ME] ? 'You' : (BOT_NAMES[car(hud, index, CAR.TEMPER)] ?? `Car ${index + 1}`);
+  if (index === hud[HUD.ME]) return 'You';
+  return others?.[index] ?? (BOT_NAMES[car(hud, index, CAR.TEMPER)] ?? `Car ${index + 1}`);
 }
 
 // Best first; between equals the one with fewer wrecks of its own.
@@ -113,6 +121,8 @@ export class MatchHud {
     );
     p.clock = make(root, 'match-clock');
     p.feed = make(root, 'match-feed');
+    p.banner = make(root, 'match-banner');
+    p.banner.setAttribute('aria-live', 'polite');
     p.marks = [0, 1, 2, 3].map((i) =>
       make(root, `match-rival seat-${i + 1}`, `<span class="point">${mark(i)}</span><span class="who"></span><i class="life"><i></i></i>`),
     );
@@ -280,6 +290,18 @@ export class MatchHud {
     line.textContent = text;
     while (this.#parts.feed.childElementCount > 4) this.#parts.feed.firstElementChild.remove();
     setTimeout(() => line.remove(), 5000);
+  }
+
+  // How it stands with the others: a line at the top, or '', and how well each is
+  // connected (online.js, seats; empty against bots).
+  online(text, seats) {
+    this.#say(this.#parts.banner, text);
+    this.#parts.banner.hidden = text === '';
+    this.#parts.rows.forEach((row, i) => {
+      const link = seats[i]?.me ? 'good' : (seats[i]?.connection ?? 'good');
+      if (row.dataset.link !== link) row.dataset.link = link;
+      row.classList.toggle('away', seats[i]?.here === false);
+    });
   }
 
   // The line that asks for something you haven't done yet, or ''.

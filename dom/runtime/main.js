@@ -160,6 +160,8 @@ const page = {
   sendSticks: () => false,
   // Lets go of everything that is held: what the keys mean has changed.
   letGo: () => {},
+  // While true no gamepad reaches the game: a menu lies over a match that goes on.
+  quiet: false,
   // This browser's memory, under the game's own prefix. A browser that forbids it
   // only forgets.
   storage: {
@@ -609,7 +611,7 @@ function main() {
     const start = performance.now();
     const bridge = app?.bridge;
     if (bridge) {
-      gamepads.poll(navigator.getGamepads?.() ?? [], start);
+      gamepads.poll(page.quiet ? [] : (navigator.getGamepads?.() ?? []), start);
       // Close this frame's input (if it had any). The browser delivers a
       // frame's input events before its animation frame callbacks, so
       // everything sent so far belongs to this frame or an earlier one. The

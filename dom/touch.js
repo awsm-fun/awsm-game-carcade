@@ -130,7 +130,8 @@ export class Touch {
 
   // Once a frame, with the game's numbers.
   update(hud) {
-    const playing = this.used && hud[HUD.SCREEN] === SCREEN.PLAY;
+    // A menu can lie over a match that goes on.
+    const playing = this.used && hud[HUD.SCREEN] === SCREEN.PLAY && document.body.dataset.screen === 'play';
     if (playing !== this.#playing) {
       this.#playing = playing;
       this.#root.hidden = !playing;

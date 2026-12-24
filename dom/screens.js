@@ -7,10 +7,11 @@ import { car, mark, nameOf, standings } from './hud.js';
 import { isFullscreen, toggleFullscreen } from './runtime/kit/fullscreen.js';
 import { addScore, readScores } from './scores.js';
 import { ARENAS } from './settings.js';
+import { Together, signedText } from './together.js';
 
 const SKILLS = ['Easy', 'Normal', 'Hard'];
 // By CAR_* (app/src/sim/cars.h): the name, and what whoever drives it has to say.
-const CARS = [
+export const CARS = [
   { name: 'Marlin', line: 'Lovely evening for a crash.' },
   { name: 'Zest', line: 'Small car. Enormous grudge.' },
   { name: 'Repo', line: 'Park anywhere. I will find you.' },
@@ -60,7 +61,9 @@ export class Screens {
   #hudOf;
   #pad = '';
   #sound;
+  #together;
   #garageShows = -1; // the car that is described
+  #news = ''; // what the title says about playing with others
 
   // `settings`: settings.js. `keys`: keys.js. `best()`: the best thing you did in the match.
   // `sound(which)` makes a button heard (audio.js, BUTTON).
@@ -70,9 +73,16 @@ export class Screens {
     this.#keys = keys;
     this.#hudOf = best;
     this.#sound = sound;
+    this.#together = new Together(page, {
+      add: (...what) => this.#add(...what),
+      button,
+      show: (name) => this.#show(name),
+      play: () => this.#play(),
+    });
     this.#root = document.createElement('div');
     this.#root.className = 'screen';
     this.#root.hidden = true;
+    this.#root.tabIndex = -1;
     parent.append(this.#root);
     this.#root.addEventListener('keydown', (event) => this.#key(event));
     // Wherever the focus is: Safari gives a clicked button none.
@@ -87,17 +97,36 @@ export class Screens {
   update(hud) {
     this.#hud = hud;
     this.#screen = hud[HUD.SCREEN];
-    const wanted = { [SCREEN.TITLE]: 'title', [SCREEN.PAUSED]: 'pause', [SCREEN.RESULTS]: 'results', [SCREEN.GARAGE]: 'garage' }[this.#screen] ?? null;
-    // The settings lie over the title or the pause until they are left.
-    const over = ['settings', 'controls', 'sound'].includes(this.#open);
-    if (over && (wanted === 'title' || wanted === 'pause')) return;
-    if (this.#open !== wanted) this.#show(wanted);
+    // The match goes on behind some screens, but nobody is at the wheel.
+    this.#page.quiet = this.#open !== null && this.#screen === SCREEN.PLAY;
+    const wanted =
+      this.#together.wanted(this.#screen === SCREEN.PLAY) ??
+      { [SCREEN.TITLE]: 'title', [SCREEN.PAUSED]: 'pause', [SCREEN.RESULTS]: 'results', [SCREEN.GARAGE]: 'garage' }[this.#screen] ??
+      null;
+    // The settings lie over the title or a menu until they are left.
+    const over = ['settings', 'controls', 'sound', 'name'].includes(this.#open);
+    if (over && ['title', 'pause', 'menu'].includes(wanted)) return;
+    if (this.#open !== wanted || (wanted === 'title' && this.#news !== this.#titleNews())) this.#show(wanted);
     if (wanted === 'garage') this.#describe(hud);
+    this.#together.update(this.#root, wanted);
+  }
+
+  // The address got an invite link while the game was open.
+  invited() {
+    this.#together.invited();
+  }
+
+  // Escape, or the page is left, in a match with others: it can't be paused, so a menu
+  // lies over it. False when this isn't such a match.
+  menu() {
+    return this.#open === null && this.#together.menu();
   }
 
   #show(name) {
     this.#waits = null;
     this.#open = name;
+    this.#page.quiet = name !== null && this.#screen === SCREEN.PLAY;
+    if (name !== null) this.#page.letGo();
     document.body.dataset.screen = name ?? 'play';
     this.#root.hidden = name === null;
     this.#root.dataset.name = name ?? '';
@@ -106,9 +135,12 @@ export class Screens {
       document.getElementById('view').focus({ preventScroll: true });
       return;
     }
-    this[`_${name}`]();
-    // In the garage not on an arrow, but on what comes next.
-    this.#root.querySelector(name === 'garage' ? '.main' : 'button, input')?.focus({ preventScroll: true });
+    if (typeof this.#together[`_${name}`] === 'function') this.#together[`_${name}`]();
+    else this[`_${name}`]();
+    // Not on a button when it comes up by itself while you drive: a key you hold must not
+    // press "Leave". In the garage not on an arrow, but on what comes next.
+    const first = name === 'meeting' || name === 'few' ? this.#root : this.#root.querySelector(name === 'garage' ? '.main' : 'button, input');
+    first?.focus({ preventScroll: true });
   }
 
   #add(tag, className, text = '') {
@@ -134,17 +166,30 @@ export class Screens {
     return [stepper('Arena', ARENAS.map((a) => a.name), at, (i) => this.#settings.set('arena', ARENAS[i].id))];
   }
 
+  // It is built anew when this changes.
+  #titleNews() {
+    const { invited, state } = this.#page.online;
+    return `${invited} ${state.error}`;
+  }
+
   _title() {
+    this.#news = this.#titleNews();
+    const { online } = this.#page;
     this.#add('h1', 'logo', 'Carcade');
-    this.#add('p', 'tag', 'Insert car. Wreck everyone.');
+    // In place of the other line, so that a low screen has room for it.
+    if (online.state.error) this.#add('p', 'problem', online.state.error).setAttribute('role', 'alert');
+    else this.#add('p', 'tag', 'Insert car. Wreck everyone.');
     const list = this.#add('nav', 'choices');
     list.append(
       button('Play', () => this.#play(), 'main'),
+      button('Play online', () => this.#together.find()),
+      button('Play with friends', () => this.#together.friends()),
       this.#garageButton(),
       ...this.#arena(),
       this.#skill(),
       button('Settings', () => this.#show('settings')),
     );
+    if (online.invited) list.prepend(button('Join your friends', () => this.#together.join(), 'main'));
     const top = readScores(this.#page.storage)[0];
     if (top) this.#add('p', 'high', `High score ${top.name} ${top.score}`);
     const k = (id) => this.#keys.key(id);
@@ -152,7 +197,7 @@ export class Screens {
     this.#add(
       'p',
       'keys',
-      `${drive} drive · ${k('slide')} slide · ${k('turbo')} turbo · ${k('hop')} hop · Mouse or ${k('fire')} ${k('weapon')} shoot · ${k('parry')} bumper`,
+      `${drive} drive · ${k('slide')} slide · ${k('turbo')} turbo · ${k('hop')} hop · Mouse or ${k('fire')} ${k('weapon')} shoot · ${k('special')} special · ${k('parry')} bumper`,
     );
   }
 
@@ -164,7 +209,14 @@ export class Screens {
         .then(() => screen.orientation?.lock?.('landscape'))
         .catch(() => {});
     }
+    this.#forget();
     this.#send(MENU.PLAY, this.#settings.get('skill'));
+  }
+
+  // What went wrong last time is no news in a new match against bots.
+  #forget() {
+    const { online } = this.#page;
+    if (online.state.stage === 'offline' && online.state.error) online.show({ error: null });
   }
 
   #garageButton() {
@@ -219,10 +271,21 @@ export class Screens {
     const list = this.#add('nav', 'choices');
     list.append(
       button('Continue', () => this.#send(MENU.RESUME), 'main'),
+      ...(this.#together.canInvite ? [button('Invite link', () => this.#inviteAgain())] : []),
       button('Settings', () => this.#show('settings')),
-      button('Start again', () => this.#send(MENU.RESTART)),
-      button('Leave', () => this.#send(MENU.TITLE)),
+      button('Start again', () => this.#restart()),
+      button(this.#page.online.state.stage === 'waiting' ? 'Leave, and stop looking' : 'Leave', () => this.#together.leave()),
     );
+  }
+
+  #inviteAgain() {
+    this.#together.showInvite();
+    this.#send(MENU.RESUME);
+  }
+
+  #restart() {
+    this.#forget();
+    this.#send(MENU.RESTART);
   }
 
   _settings() {
@@ -232,6 +295,7 @@ export class Screens {
     this.#add('h2', 'heading', 'Settings');
     const list = this.#add('nav', 'choices');
     list.append(
+      this.#nameButton(),
       stepper('Camera', CAMERAS, s.get('camera'), (i) => s.set('camera', i)),
       stepper('Field of view', ...percent('wide', [85, 100, 115])),
       stepper('Shake', ...percent('shake', [0, 50, 100])),
@@ -243,6 +307,12 @@ export class Screens {
       button('Graphics', () => document.getElementById('settings-btn').click()),
       button('Back', () => this.#back(), 'main back'),
     );
+  }
+
+  #nameButton() {
+    const element = button('Name', () => this.#together.rename());
+    element.append(Object.assign(document.createElement('b'), { textContent: this.#page.online.name || '…' }));
+    return element;
   }
 
   _sound() {
@@ -338,12 +408,18 @@ export class Screens {
         row.insertCell().textContent = String(text);
       }
     }
+    const together = this.#together.hasResult;
     const list = document.createElement('nav');
     list.className = 'choices';
     list.append(
-      button('Play again', () => this.#send(MENU.RESTART), 'main'),
-      button('Leave', () => this.#send(MENU.TITLE)),
+      button('Play again', () => (together ? this.#together.again() : this.#restart()), 'main'),
+      button('Leave', () => this.#together.leave()),
     );
+    if (together) {
+      this.#add('p', 'signed', signedText(this.#page.online.state.seats)).setAttribute('aria-live', 'polite');
+      this.#root.append(list);
+      return; // the high scores are for matches against bots
+    }
     const score = car(hud, me, CAR.SCORE);
     const scores = readScores(this.#page.storage);
     if (score > 0 && (scores.length < 8 || score > scores.at(-1).score)) this.#initials(score);
@@ -392,6 +468,8 @@ export class Screens {
     this.#sound(BUTTON.BACK);
     if (this.#open === 'sound' || this.#open === 'controls') this.#show('settings');
     else if (this.#open === 'settings') this.#back();
+    else if (this.#open === 'name') this.#root.querySelector('.back').click();
+    else if (this.#open === 'menu' || this.#open === 'invite') this.#together.back();
     else if (this.#open === 'pause') this.#send(MENU.RESUME);
     else if (this.#open === 'garage') this.#send(MENU.TITLE);
   }
@@ -407,6 +485,7 @@ export class Screens {
   #key(event) {
     if (event.ctrlKey || event.metaKey || event.altKey || windowOpen()) return;
     const typing = event.target instanceof HTMLInputElement;
+    if (event.repeat && !typing && (event.code === 'Space' || event.code === 'Enter')) event.preventDefault();
     if (event.key === 'Escape' || (event.code === 'KeyP' && !typing)) {
       event.preventDefault();
       if (!event.repeat) this.#escape();

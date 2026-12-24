@@ -59,7 +59,7 @@ test('a match against bots starts, pauses and goes on', async ({ page }) => {
   expect(await number(HUD.CLOCK)).toBe(clock);
   await page.getByRole('button', { name: 'Settings' }).click();
   await screen('settings');
-  await expect(page.getByRole('button', { name: /^Camera/ })).toBeFocused(); // the first one
+  await expect(page.getByRole('button', { name: /^Name/ })).toBeFocused(); // the first one
   await page.getByRole('button', { name: 'Less motion' }).click();
   await page.getByRole('button', { name: 'Graphics' }).click();
   await expect(page.locator('#settings')).toBeVisible();
@@ -220,9 +220,11 @@ test('a match with others, with the picture', async ({ playwright, channel, brow
     ada.page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
     const others = await match.open(3);
     // Everyone brings a car of their own, the player with the picture the one from the garage.
+    const last = await ada.page.evaluate(async (path) => (await import(path)).CARS.length - 1 as number, './screens.js');
     const cars = new Map<string, number>();
-    for (const [car, player] of [...others, ada].entries()) {
+    for (const [i, player] of [...others, ada].entries()) {
       const garage = player === ada;
+      const car = garage ? last : i;
       const name = await player.page.evaluate(({ car, garage }) => {
         const { online } = window as any;
         if (!garage) online.car = car;
@@ -231,7 +233,7 @@ test('a match with others, with the picture', async ({ playwright, channel, brow
       cars.set(name, car);
     }
     await ada.page.getByRole('button', { name: /garage/i }).click();
-    for (let i = 0; i < cars.get('Driver 3')!; i++) await ada.page.getByRole('button', { name: 'Next car' }).click();
+    await ada.page.getByRole('button', { name: 'Previous car' }).click(); // from the first to the last
     await Promise.all([ada, ...others].map((p) => p.find()));
     await expect(ada.page.locator('body')).toHaveAttribute('data-screen', 'play', { timeout: 40_000 });
     await playing([ada, ...others]);
@@ -275,7 +277,22 @@ test('two thumbs drive and shoot', async ({ playwright, channel }) => {
     const layout = './layout.js';
     const HUD = await page.evaluate(async (path) => (await import(path)).HUD as { SPEED: number; HEAT: number }, layout);
     await screen('title');
-    await page.locator('.choice.main').tap();
+    // Every choice is on the screen, above the buttons in the corners, also with an invite
+    // and on a smaller phone. The first touch makes them all taller.
+    await page.locator('.logo').tap();
+    await expect(page.locator('body')).toHaveClass(/touched/);
+    await page.evaluate(() => (location.hash = `#join-${'ab'.repeat(16)}`));
+    await expect(page.getByRole('button', { name: 'Join your friends' })).toBeVisible();
+    for (const size of [{ width: 667, height: 375 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(size);
+      const room = await page.evaluate(() => {
+        const choices = [...document.querySelectorAll('.choice')].map((choice) => choice.getBoundingClientRect());
+        const corner = document.querySelector('.stats-btn')!.getBoundingClientRect().top;
+        return Math.min(corner - Math.max(...choices.map((c) => c.bottom)), innerWidth - Math.max(...choices.map((c) => c.right)));
+      });
+      expect(room, `${size.width} wide`).toBeGreaterThan(0);
+    }
+    await page.getByRole('button', { name: 'Play', exact: true }).tap();
     await screen('play');
     await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
 
@@ -405,7 +422,7 @@ test('Neon Mile is chosen on the title, loaded when a match starts, and remember
   expect(isAsked()).toBe(false);
 
   const before = asked.length;
-  await page.getByRole('button', { name: 'Play' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('#loading')).not.toHaveClass(/done/);
   await expect(page.locator('#loading .subtitle')).toHaveText('Neon Mile');
   expect(await heard()).toBe(false);
@@ -480,4 +497,234 @@ test('a high score is signed before the next match', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.locator('#mine')).toContainText('ZAP');
   await expect(page.locator('#mine')).toContainText('500');
+});
+
+// The same screens in a real match: a friend's link, the names, and the menu that stops nobody.
+test('friends meet through the screens, and Escape does not stop the match', async ({ playwright, channel, browser }) => {
+  test.setTimeout(150_000);
+  const seeing = await playwright.chromium.launch({ channel });
+  const match = new Match([browser]);
+  try {
+    await match.start();
+    const ada = await match.openGame(seeing);
+    const { page } = ada;
+    const problems: string[] = [];
+    page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
+    const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 40_000 });
+    const others = await match.open(3);
+    const names = ['Mika', 'Biscuit', 'Tarn'];
+    for (const [i, player] of others.entries()) await player.page.evaluate((name) => void ((window as any).online.name = name), names[i]!);
+
+    await screen('title');
+    await page.getByRole('button', { name: 'Play with friends' }).click();
+    await page.getByLabel('Your name').fill('Dusty');
+    await page.keyboard.press('Enter');
+    const link = page.getByLabel('The invite link');
+    await expect(link).toHaveValue(/#join-/, { timeout: 15_000 });
+    const invite = await link.inputValue();
+    for (const player of others) await player.join(invite);
+    await screen('play');
+    await playing([ada, ...others]);
+    await expect(page.locator('.match-banner')).toBeHidden();
+    const rows = page.locator('.match-row .who');
+    for (const name of ['You', ...names]) await expect(rows.filter({ hasText: name })).toHaveCount(1);
+
+    await page.keyboard.press('Escape');
+    await screen('menu');
+    const before = await ada.settled();
+    await expect.poll(() => ada.settled(), { timeout: 15_000 }).toBeGreaterThan(before + 60);
+    if (process.env.SHOT_MENU) await page.screenshot({ path: process.env.SHOT_MENU });
+    await page.getByRole('button', { name: 'Go on' }).click();
+    await screen('play');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Leave the match' }).click();
+    await screen('title');
+    await expect.poll(async () => (await others[0]!.state()).stage, { timeout: 15_000 }).toBe('gone');
+    expect(problems).toEqual([]);
+  } finally {
+    await match.close();
+    await seeing.close();
+  }
+});
+
+// The screens for playing with others, with made-up players instead of a network.
+test('friends are invited, met and named', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
+  page.on('pageerror', (e) => problems.push(e.message));
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  const show = (change: object) => page.evaluate((c) => (window as any).__awsm.page.online.show(c), change);
+  const seat = (name: string, more: object = {}) => ({ name, me: false, ready: true, here: true, delay: 20, connection: 'good', cheated: false, signed: false, ...more });
+  const four = (more: object = {}) => [seat('Dusty', { me: true }), seat('Mika', more), seat('Biscuit'), seat('<img src=x>')];
+
+  await page.goto(GAME);
+  await screen('title');
+  await page.evaluate(() => {
+    const { online } = (window as any).__awsm.page;
+    online.invite = () => online.show({ stage: 'waiting', friends: true, invite: 'https://example.com/#join-1' });
+  });
+  await page.getByRole('button', { name: 'Play with friends' }).click();
+  await screen('name');
+  await page.getByLabel('Your name').fill('Dusty');
+  await page.keyboard.press('Enter');
+  await screen('invite');
+  await expect(page.getByLabel('The invite link')).toHaveValue('https://example.com/#join-1');
+  await show({ waiting: 2 });
+  await expect(page.locator('.screen .waiting')).toHaveText('Waiting for 2 more friends');
+  await page.keyboard.press('Escape'); // drive meanwhile
+  await screen('play');
+  // Whoever sends the link leaves the window for it, and that stops the bots. The button
+  // still leads straight to the car.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Invite link' }).click();
+  await screen('invite');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect.poll(() => page.evaluate(async (path) => {
+    const { HUD, SCREEN } = await import(path);
+    return (window as any).__awsm.hud[HUD.SCREEN] === SCREEN.PAUSED;
+  }, './layout.js')).toBe(true);
+  await page.getByRole('button', { name: 'Drive while you wait' }).click();
+  await screen('play');
+  await page.waitForTimeout(500);
+  await screen('play');
+  await expect(page.locator('.match-banner')).toHaveText('Waiting for 2 more friends');
+
+  // They are found while a key is held: it must not press "Leave".
+  await page.keyboard.down('Space');
+  await show({ stage: 'meeting', seats: four({ ready: false }) });
+  await screen('meeting');
+  await page.keyboard.down('Space'); // still held: the key repeats
+  await page.keyboard.up('Space');
+  await expect(page.locator('.seat')).toHaveText([/You.*Ready/, /Mika.*Connecting/, /Biscuit.*Ready/, /<img src=x>.*Ready/]);
+  await expect(page.locator('.seat img')).toHaveCount(0);
+  await screen('meeting');
+
+  await show({ stage: 'playing', seats: four() });
+  await screen('play');
+  await expect(page.locator('.match-banner')).toBeHidden();
+  await expect(page.locator('.match-row .who')).toContainText(['You', 'Mika', 'Biscuit', '<img src=x>']);
+  await show({ stage: 'gone', seats: four({ here: false }) });
+  await expect(page.locator('.match-banner')).toHaveText('Mika left. Finding someone new');
+  await show({ stage: 'paused', secondsLeft: 24, seats: four({ here: false }) });
+  await screen('few');
+  await expect(page.locator('.screen')).toContainText('Ends in 24 s if nobody returns');
+  await page.getByRole('button', { name: 'Leave' }).click();
+  await screen('title');
+  expect(await page.evaluate(() => (window as any).__awsm.page.online.state.stage)).toBe('offline');
+
+  // A free seat, but the others take somebody else: the game goes back to its title, and
+  // the search goes on. So one is among bots again, and can see it.
+  // Both at once, as on a hidden page, which has no frames in between.
+  await page.evaluate((seats) => {
+    const { online } = (window as any).__awsm.page;
+    online.show({ stage: 'returning', friends: false, invite: null, seats });
+    online.show({ stage: 'waiting', waiting: 2, seats: [] });
+  }, four());
+  await screen('play');
+  await expect(page.locator('.match-banner')).toHaveText('Finding players. 1 other is waiting');
+  expect(problems).toEqual([]);
+
+  await page.reload();
+  await screen('title');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('button', { name: 'Name Dusty' })).toBeVisible(); // asked for once
+});
+
+// What can go wrong on the way to others, and what the screens say then.
+test('an error is shown while it matters, and a link counts in an open tab, too', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
+  page.on('pageerror', (e) => problems.push(e.message));
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  const show = (change: object) => page.evaluate((c) => (window as any).__awsm.page.online.show(c), change);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const banner = page.locator('.match-banner');
+
+  await page.goto(`${GAME}/#join-zz`);
+  await screen('title');
+  await expect(page.getByRole('alert')).toContainText('not complete');
+  // No network here: what is asked of it is only written down.
+  await page.evaluate(() => {
+    const { online } = (window as any).__awsm.page;
+    online.network = { go: (room: string | null) => void ((window as any).asked = room ?? 'anyone'), leave() {} };
+  });
+  await button('Play').click();
+  await screen('play');
+  await expect(banner).toBeHidden(); // an old error is no news in a new match
+
+  // A link opened in this tab ends a match against bots.
+  await page.evaluate(() => (location.hash = `#join-${'ab'.repeat(16)}`));
+  await screen('title');
+  await button('Join your friends').click();
+  await screen('name');
+  await button('Back').click();
+  await button('Settings').click();
+  await page.getByRole('button', { name: /^Name/ }).click();
+  await button('Keep it').click(); // and doesn't join anybody
+  await screen('settings');
+  expect(await page.evaluate(() => (window as any).asked)).toBeUndefined();
+  await page.keyboard.press('Escape');
+  await screen('title');
+  await button('Join your friends').click();
+  await screen('play');
+  expect(await page.evaluate(() => (window as any).asked)).toBe('ab'.repeat(16));
+
+  await show({ error: 'No connection to the lobby. Still trying.' });
+  await expect(banner).toHaveText('No connection to the lobby. Still trying.');
+  await show({ error: null, waiting: 2 });
+  await expect(banner).toHaveText('Waiting for 2 more friends');
+
+  // The link can be had once more, and while it is open nobody is at the wheel.
+  await page.keyboard.press('Escape');
+  await screen('pause');
+  await button('Invite link').click();
+  await screen('invite');
+  await expect(page.getByLabel('The invite link')).toHaveValue(new RegExp(`#join-${'ab'.repeat(16)}$`));
+  await expect.poll(() => page.evaluate(() => (window as any).__awsm.page.quiet)).toBe(true);
+  await button('Drive while you wait').click();
+  await screen('play');
+  expect(problems).toEqual([]);
+});
+
+// The results come up while the last seconds are still being agreed on.
+test('the results of a match with others say who signed, and lead back to the same friends', async ({ page }) => {
+  await page.goto(GAME);
+  await page.evaluate(async ([screens, online, layout]) => {
+    const { Screens } = await import(screens!);
+    const { Online } = await import(online!);
+    const { HUD, SCREEN } = await import(layout!);
+    const w = window as any;
+    const root = Object.assign(document.createElement('div'), { id: 'mine' });
+    document.body.append(root);
+    const kept = new Map();
+    const storage = { get: (key: string) => kept.get(key) ?? null, set: (key: string, text: string) => kept.set(key, text) };
+    w.asked = [];
+    w.others = new Online(storage, 'https://example.com/');
+    w.others.name = 'Dusty';
+    w.others.join('ab'.repeat(16));
+    w.others.network = { go: (room: string) => w.asked.push(room), leave() {} };
+    const seats = ['Dusty', 'Mika', 'Biscuit', 'Tarn'].map((name, i) => ({ name, me: i === 0, here: true, ready: true, signed: false }));
+    w.others.show({ stage: 'playing', seats });
+    w.over = (signed: number) => w.others.show({ stage: 'over', seats: seats.map((seat, i) => ({ ...seat, signed: i < signed })) });
+    const page = { online: w.others, storage, letGo() {}, sendMenu: (action: number) => w.asked.push(action) };
+    w.mine = new Screens(root, page, { get: () => 0, set() {} }, null, () => ({ text: '' }), () => {});
+    w.numbers = new Float32Array(300);
+    w.numbers[HUD.SCREEN] = SCREEN.RESULTS;
+    w.mine.update(w.numbers);
+  }, ['./screens.js', './online.js', './layout.js']);
+  const mine = page.locator('#mine');
+  const asked = () => page.evaluate(() => ((window as any).mine.update((window as any).numbers), (window as any).asked));
+  await expect(mine.locator('.signed')).toContainText('Waiting for the others');
+  await expect(mine.locator('.highscores')).toHaveCount(0); // those are for matches against bots
+  await mine.getByRole('button', { name: 'Play again' }).evaluate((b: HTMLElement) => b.click());
+  expect(await asked()).toEqual([]); // not before the result is settled
+  await expect(mine.locator('.signed')).toContainText('One moment');
+  await page.evaluate(() => (window as any).over(1));
+  expect(await asked()).toEqual([]); // nor before the others have it
+  await page.waitForTimeout(600);
+  expect(await asked()).toEqual([]);
+  await page.evaluate(() => (window as any).over(4));
+  const { MENU } = await page.evaluate(async (path) => ({ MENU: { ...(await import(path)).MENU } }), './layout.js');
+  expect(await asked()).toEqual(['ab'.repeat(16), MENU.PLAY]);
+  expect(await page.evaluate(() => (window as any).others.state.stage)).toBe('waiting');
 });
