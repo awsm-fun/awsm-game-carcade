@@ -129,9 +129,16 @@ static float water(void) {
 static void add_puff(runtime_state *runtime, game_state *game, const char *node, vec3 at,
                      float size, int life);
 
-// Dust from under the Ferris wheel, and the ground shakes for whoever is near.
+// Its gondolas burst, dust comes from under the Ferris wheel, and the ground shakes for whoever is
+// near.
 static void step_rolling(runtime_state *runtime, game_state *game) {
     const sim_match *match = sim_get();
+    for (int i = 0; i < GAME_GONDOLAS; ++i) {
+        if (game->gondolas[i].burst) {
+            add_puff(runtime, game, i % 2 == 0 ? "fx_spark" : "fx_dust", game->gondolas[i].position,
+                     2.6f, 50);
+        }
+    }
     if (!wheel_is_loose(match) || match->wheel.speed < 4.0f || match->tick % 7 != 0) {
         return;
     }

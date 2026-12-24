@@ -69,7 +69,8 @@ typedef struct game_skid {
 
 // A gondola of the Ferris wheel, once it has come off.
 typedef struct game_gondola {
-    bool flying;
+    bool flying, burst; // burst: gone, and in this step it is shown
+    uint8_t bounces;
     vec3 position, speed; // of its middle
     float turned, yaw;
 } game_gondola;

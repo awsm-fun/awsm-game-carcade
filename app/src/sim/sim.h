@@ -356,8 +356,9 @@ typedef struct sim_big_wheel {
     float health;
     float way; // along its route, m
     float speed;
-    float height; // of its middle
-    float rise;   // how fast that grows
+    float height;            // of its middle
+    float rise;              // how fast that grows
+    uint8_t threw[SIM_CARS]; // ticks in which it isn't said again that a shield held
 } sim_big_wheel;
 
 typedef enum sim_phase {

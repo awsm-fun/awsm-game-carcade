@@ -59,8 +59,9 @@ static void step_gondola(runtime_state *runtime, game_state *game, int i, vec3 m
                          quat_from_axis_angle(ACROSS, swing), teleport);
         return;
     }
-    if (gondola->position.y < -14.0f) {
-        return; // in the sea
+    gondola->burst = false;
+    if (!runtime_get_slot(runtime, slot)->active) {
+        return;
     }
     gondola->speed.y -= FALLS * STEP;
     gondola->position = vec3_add(gondola->position, vec3_scale(gondola->speed, STEP));
@@ -69,11 +70,15 @@ static void step_gondola(runtime_state *runtime, game_state *game, int i, vec3 m
     float ground = deck ? 0.9f : -100.0f; // it lies on its side
     if (gondola->position.y < ground && gondola->position.y > ground - 2.0f) {
         gondola->position.y = ground;
+        gondola->bounces += 1;
         gondola->speed =
             (vec3){0.7f * gondola->speed.x, -0.35f * gondola->speed.y, 0.7f * gondola->speed.z};
-        if (gondola->speed.y < 0.6f) {
-            gondola->speed = (vec3){0.9f * gondola->speed.x, 0.0f, 0.9f * gondola->speed.z};
-        }
+    }
+    // They are only drawn, so they mustn't lie around where cars drive.
+    gondola->burst = gondola->bounces == 2;
+    if (gondola->burst || gondola->position.y < -14.0f) {
+        runtime_release_slot(runtime, slot);
+        return;
     }
     float fast = sqrtf(gondola->speed.x * gondola->speed.x + gondola->speed.z * gondola->speed.z);
     gondola->turned += fast / 0.9f * STEP;
@@ -126,8 +131,13 @@ void ferris_step(runtime_state *runtime, game_state *game, bool teleport) {
     for (int i = 0; i < GAME_GONDOLAS; ++i) {
         if (rolls && !game->gondolas[i].flying) {
             let_go(game, middle, i);
-        } else if (!rolls) {
-            game->gondolas[i].flying = false; // a rewind: it hasn't happened
+        } else if (!rolls && game->gondolas[i].flying) {
+            // A rewind: it hasn't happened.
+            game->gondolas[i].flying = false;
+            if (!runtime_get_slot(runtime, (uint32_t)(SLOT_GONDOLAS + i))->active) {
+                runtime_spawn_node(runtime, (uint32_t)(SLOT_GONDOLAS + i), "gondola", middle,
+                                   quat_identity());
+            }
         }
         step_gondola(runtime, game, i, middle, teleport);
     }

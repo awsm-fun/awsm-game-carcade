@@ -10,7 +10,8 @@
 // A match begins: the wheel hangs in its place, with all of its gondolas.
 void ferris_begin(runtime_state *runtime, game_state *game);
 
-// Every step, while a match is on the Boardwalk.
+// Every step, while a match is on the Boardwalk. Shows no effects: game->gondolas says
+// which of them burst.
 void ferris_step(runtime_state *runtime, game_state *game, bool teleport);
 
 #endif // GAME_FERRIS_H

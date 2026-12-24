@@ -252,9 +252,29 @@ static bool touches(const wheel_now *now, b3Vec3 at, float along, float beside, 
            ahead * ahead + under * under < WHEEL_RADIUS * WHEEL_RADIUS;
 }
 
+// Whether there is room to throw a car to that side: no wall right there, and ground
+// where it comes down, also a little further along the wheel's way.
+static bool room_beside(b3Vec3 at, b3Vec3 out, b3Vec3 ahead) {
+    float fraction;
+    b3Vec3 normal;
+    at.y += 1.0f;
+    if (sim_look(at, b3MulSV(5.0f, out), &fraction, &normal)) {
+        return false;
+    }
+    for (float far = 4.0f; far < 13.0f; far += 4.0f) {
+        b3Vec3 there = b3MulAdd(at, far, out), down = {0.0f, -6.0f, 0.0f};
+        if (!sim_look(there, down, &fraction, &normal) ||
+            !sim_look(b3MulAdd(there, 3.0f, ahead), down, &fraction, &normal)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static void hit_cars(sim_match *m, const wheel_now *now, sim_events *events) {
     for (int i = 0; i < SIM_CARS; ++i) {
         sim_car *car = &m->cars[i];
+        m->wheel.threw[i] -= m->wheel.threw[i] > 0 ? 1 : 0;
         const car_spec *spec = car_get_spec(car->kind);
         b3Vec3 nose = b3RotateVector(car->rotation, (b3Vec3){0.0f, 0.0f, spec->half_length});
         b3Vec3 door = b3RotateVector(car->rotation, (b3Vec3){spec->half_width, 0.0f, 0.0f});
@@ -264,22 +284,37 @@ static void hit_cars(sim_match *m, const wheel_now *now, sim_events *events) {
             continue;
         }
         float side = b3Dot(b3Sub(car->position, now->hub), now->axle) < 0.0f ? -1.0f : 1.0f;
+        bool saved = car->wrecked == 0 && car->shield > 0;
+        b3Vec3 level = {now->axle.x, 0.0f, now->axle.z};
+        if (saved && !room_beside(car->position, b3MulSV(side, level), now->ahead) &&
+            room_beside(car->position, b3MulSV(-side, level), now->ahead)) {
+            side = -side; // a shield is no use in the sea
+        }
         if (side * b3Dot(car->velocity, now->axle) > 7.0f) {
             continue; // on its way out
         }
-        b3Vec3 out = b3MulAdd(b3MulSV(0.5f * m->wheel.speed, now->ahead), 11.0f * side, now->axle);
+        float along_with = saved ? 0.1f : 0.5f;
+        b3Vec3 out =
+            b3MulAdd(b3MulSV(along_with * m->wheel.speed, now->ahead), 11.0f * side, now->axle);
         out.y = 5.0f;
         b3Body_SetLinearVelocity(car->body, out);
         b3Body_SetAngularVelocity(car->body, b3MulSV(-2.5f * side, now->ahead));
         if (car->wrecked > 0) {
             continue;
         }
-        if (car->shield > 0) {
-            sim_emit(m, events,
-                     (sim_event){.type = SIM_EVENT_SAVED,
-                                 .car = (int8_t)i,
-                                 .other = m->wheel.by,
-                                 .where = car->position});
+        if (saved) {
+            if (m->wheel.by >= 0 && m->wheel.by != i) { // should it fall off now
+                car->last_by = m->wheel.by;
+                car->last_tick = m->tick;
+            }
+            if (m->wheel.threw[i] == 0) {
+                sim_emit(m, events,
+                         (sim_event){.type = SIM_EVENT_SAVED,
+                                     .car = (int8_t)i,
+                                     .other = m->wheel.by,
+                                     .where = car->position});
+            }
+            m->wheel.threw[i] = 40;
         } else {
             fight_wreck(m, i, m->wheel.by, SIM_BY_WHEEL, events);
         }

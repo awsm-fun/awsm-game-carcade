@@ -45,7 +45,10 @@ static void run(int ticks, const sim_input inputs[SIM_CARS]) {
 
 // Everyone stands where the wheel never comes, unless a test puts them elsewhere.
 static void start(uint32_t length) {
-    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 5, .length = length});
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK,
+                           .cars = {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+                           .seed = 5,
+                           .length = length});
     for (int i = 0; i < SIM_CARS; ++i) {
         car_place(car(i), (b3Vec3){20.0f + 5.0f * (float)i, 0.02f, 10.0f}, arena_yaw(0.0f));
     }
@@ -170,7 +173,7 @@ static void test_route(void) {
 static void test_whom_it_hits(void) {
     static const float PLACES[][3] = {
         {0.0f, 0.02f, 4.0f},     {0.5f, 0.02f, -18.0f},   {-1.0f, 0.02f, -30.0f},
-        {0.0f, 0.02f, -48.0f},   {0.0f, 0.02f, -56.0f},   {-5.5f, 0.02f, -22.0f},
+        {0.0f, 0.02f, -48.0f},   {0.0f, 0.02f, -54.0f},   {-5.5f, 0.02f, -22.0f},
         {-26.0f, 0.02f, -17.0f}, {-39.0f, 0.02f, -17.0f}, {-52.0f, -3.18f, -17.0f},
     };
     float most = 0.0f;
@@ -190,10 +193,14 @@ static void test_whom_it_hits(void) {
                             most = b3MaxFloat(most, b3Length(car(kind)->velocity));
                         }
                     }
-                    // At the edge of the pier, a shield doesn't keep one out of the sea.
-                    CHECK(wrecks == 1 - shield ||
-                          (p == 7 && shield == 1 && last_wreck.value == (float)SIM_BY_FALL));
-                    CHECK(shield == 0 || saved > 0);
+                    if (wrecks != 1 - shield) {
+                        printf("  place %d turn %d car %d shield %d: %d wrecks, by %d\n", p, turn,
+                               kind, shield, wrecks, (int)last_wreck.value);
+                    }
+                    CHECK(wrecks == 1 - shield); // and nobody with a shield falls into the sea
+                    // Not said in every tick that it is pushed. The wheel can catch it twice: it
+                    // comes back from the shore, and round the bend.
+                    CHECK(shield == 0 ? saved == 0 : saved == 1 || saved == 2);
                     CHECK(shield == 1 || (last_wreck.value == (float)SIM_BY_WHEEL &&
                                           last_wreck.other == (kind == 0 ? 1 : 0)));
                 }
@@ -211,6 +218,49 @@ static void test_points(void) {
     wheel_hurt(match(), 3, 1000.0f, nullptr);
     roll_until(SIM_WHEEL_GONE);
     CHECK(wrecks == 1 && points == 150 && car(3)->score == 150);
+}
+
+// With a shield it is only thrown. If it falls into the sea all the same, that is due to
+// whoever shot the wheel loose.
+static void test_fall_after_it(void) {
+    start(7200);
+    car_place(car(2), (b3Vec3){0.0f, 0.02f, -30.0f}, arena_yaw(0.0f));
+    car(2)->shield = 5000;
+    wheel_hurt(match(), 3, 1000.0f, nullptr);
+    for (int t = 0; t < 1000 && saved == 0; ++t) {
+        run(1, nullptr);
+    }
+    CHECK(saved > 0);
+    car_place(car(2), (b3Vec3){0.0f, -8.9f, -200.0f}, arena_yaw(0.0f));
+    run(30, nullptr);
+    CHECK(wrecks == 1 && last_wreck.value == (float)SIM_BY_FALL && last_wreck.other == 3);
+    CHECK(car(3)->score == 150 && car(2)->score == 0);
+}
+
+// Whoever comes back does so at the place furthest from the others, but not where the
+// wheel is about to be.
+static void test_coming_back(void) {
+    const float *shore = arena_get_spec(ARENA_BOARDWALK)->starts[7].position;
+    CHECK(shore[0] == 0.0f && shore[2] < -40.0f); // the one on its route
+    for (int comes = 0; comes < 2; ++comes) {
+        start(0);
+        // The others are far from there, and nearer to every other place.
+        car_place(car(1), (b3Vec3){-40.0f, 0.02f, -10.0f}, arena_yaw(0.0f));
+        car_place(car(2), (b3Vec3){36.0f, 0.02f, -10.0f}, arena_yaw(0.0f));
+        car_place(car(3), (b3Vec3){-10.0f, 0.02f, 40.0f}, arena_yaw(0.0f));
+        if (comes == 1) {
+            wheel_hurt(match(), 1, 1000.0f, nullptr);
+            roll_until(SIM_WHEEL_OUT);
+            run(60, nullptr);
+        }
+        fight_wreck(match(), 0, -1, SIM_BY_GUN, nullptr);
+        car(0)->wrecked = 1;
+        run(1, nullptr);
+        CHECK(car(0)->wrecked == 0);
+        bool there = b3AbsFloat(car(0)->position.x) < 1.0f && car(0)->position.z < -40.0f;
+        printf("  back at %.0f %.0f\n", (double)car(0)->position.x, (double)car(0)->position.z);
+        CHECK(there == (comes == 0));
+    }
 }
 
 // Nobody shot at it: it goes by itself when the last minute begins, and it is
@@ -251,6 +301,8 @@ int main(void) {
     test_route();
     test_whom_it_hits();
     test_points();
+    test_fall_after_it();
+    test_coming_back();
     test_last_minute();
     test_warning();
     return check_report();
