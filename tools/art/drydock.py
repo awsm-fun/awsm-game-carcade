@@ -130,8 +130,9 @@ def build():
     a.ramp(EAST - 3.5, 0, -30, 90, 24, 7, 3.0, CONCRETE, "bank")
     a.ramp(WEST + 3.5, 0, 30, -90, 24, 7, 3.0, CONCRETE, "bank")
     a.ramp(-56, 0, 25, 90, 7, 8, 1.9, METAL, "kicker")  # over the end of the dock
-    a.ramp(12, 0, 52, 90, 6, 5, 1.2, METAL, "kicker")
-    a.ramp(-24, 0, -55, -90, 6, 5, 1.2, METAL, "kicker")
+    for x, z in ((14.5, 52), (-26.5, -55)):  # from both sides, or one runs into its back
+        a.ramp(x - 2.5, 0, z, 90, 6, 5, 1.2, METAL, "kicker")
+        a.ramp(x + 2.5, 0, z, -90, 6, 5, 1.2, METAL, "kicker")
 
     # ── The crane ──
     a.marks += [(-10, 0, -4), (14, DECK, 25), (20, 0, -37.5), (36, 0, 53)]

@@ -145,6 +145,8 @@ static const arena_piece DRYDOCK_PIECES[] = {
     // kicker
     {ARENA_WEDGE, ARENA_SURFACE_METAL, {-56.0f, 0.95f, 25.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {3.5f, 0.95f, 4.0f}},
     {ARENA_WEDGE, ARENA_SURFACE_METAL, {12.0f, 0.6f, 52.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {3.0f, 0.6f, 2.5f}},
+    {ARENA_WEDGE, ARENA_SURFACE_METAL, {17.0f, 0.6f, 52.0f}, {0.0f, -0.707107f, 0.0f, 0.707107f}, {3.0f, 0.6f, 2.5f}},
+    {ARENA_WEDGE, ARENA_SURFACE_METAL, {-29.0f, 0.6f, -55.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {3.0f, 0.6f, 2.5f}},
     {ARENA_WEDGE, ARENA_SURFACE_METAL, {-24.0f, 0.6f, -55.0f}, {0.0f, -0.707107f, 0.0f, 0.707107f}, {3.0f, 0.6f, 2.5f}},
 };
 
