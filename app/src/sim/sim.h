@@ -99,6 +99,7 @@ typedef enum sim_weapon {
 enum {
     SIM_SHOT_PIP = SIM_WEAPONS,
     SIM_SHOT_HOOK,
+    SIM_SHOT_STAR, // a firework out of a sunroof
     SIM_SHOT_KINDS,
 };
 
@@ -144,6 +145,7 @@ typedef enum sim_how {
     SIM_BY_TRAM,
     SIM_BY_WAVE,
     SIM_BY_POOL,
+    SIM_BY_ROOF,
     SIM_HOWS,
 } sim_how;
 

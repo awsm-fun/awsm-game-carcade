@@ -423,6 +423,33 @@ void special_roll(sim_match *m, sim_events *events) {
     }
 }
 
+// ── Sunroof ────────────────────────────────────────────────────────────────
+
+// By the golden angle from one to the next: however many there are, no side is left out.
+static void send_star(sim_match *m, int index, int nth) {
+    static const b3Vec3 RINGS[] = {{9.0f, 8.0f, 0.0f}, {15.0f, 9.0f, 0.0f}, {22.0f, 10.0f, 0.0f}};
+    const sim_car *car = &m->cars[index];
+    sim_shot *shot = fight_new_shot(m, index, SIM_SHOT_STAR);
+    if (shot == nullptr) {
+        return;
+    }
+    float turns = 0.381966f * (float)nth;
+    turns -= (float)(int)turns;
+    b3CosSin way = b3ComputeCosSin(2.0f * B3_PI * (turns - 0.5f));
+    b3Vec3 ring = RINGS[nth % 3];
+    b3Vec3 out = {ring.x * way.sine, 0.0f, ring.x * way.cosine};
+    shot->position = b3Add(
+        car->position,
+        b3RotateVector(car->rotation, (b3Vec3){0.0f, car_get_spec(car->kind)->roof + 0.4f, 0.5f}));
+    shot->velocity = b3Add(b3RotateVector(car->rotation, out), (b3Vec3){0.0f, ring.y, 0.0f});
+    shot->damage = ROOF_DAMAGE;
+}
+
+bool special_is_open(const sim_car *car) {
+    return car_get_spec(car->kind)->special == CAR_SPECIAL_SUNROOF && car->special_left > 0 &&
+           car->hooked < 0;
+}
+
 // ── The button ─────────────────────────────────────────────────────────────
 
 void special_act(sim_match *m, int index, bool pressed, sim_events *events) {
@@ -445,6 +472,11 @@ void special_act(sim_match *m, int index, bool pressed, sim_events *events) {
             car->special_left -= 1;
             if (car->special_left % PIP_EVERY == 0) {
                 send_pip(m, index, car->special_left / PIP_EVERY);
+            }
+        } else if (special == CAR_SPECIAL_SUNROOF) {
+            car->special_left -= 1;
+            if (car->special_left % ROOF_EVERY == 0) {
+                send_star(m, index, car->special_left / ROOF_EVERY);
             }
         } else if (special == CAR_SPECIAL_WIPEOUT || special == CAR_SPECIAL_UNDERTOW) {
             car->special_left -= 1;
@@ -476,6 +508,9 @@ void special_act(sim_match *m, int index, bool pressed, sim_events *events) {
         car->special_at = car->position;
         car->special_met = 0;
         break;
+    case CAR_SPECIAL_SUNROOF:
+        car->special_left = ROOF_SHOTS * ROOF_EVERY;
+        break;
     case CAR_SPECIAL_UNDERTOW:
         car->special_left = POOL_TICKS + 1;
         car->special_at = car->position;
@@ -503,6 +538,8 @@ float special_get_left(const sim_car *car) {
         lasts = WAVE_TICKS;
     } else if (car_get_spec(car->kind)->special == CAR_SPECIAL_UNDERTOW) {
         lasts = POOL_TICKS + 1;
+    } else if (car_get_spec(car->kind)->special == CAR_SPECIAL_SUNROOF) {
+        lasts = ROOF_SHOTS * ROOF_EVERY;
     }
     return b3MinFloat((float)car->special_left / (float)lasts, 1.0f);
 }

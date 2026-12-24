@@ -29,6 +29,7 @@ static const limits WANTED[CAR_KINDS] = {
     [CAR_COMET] = {1.2f, 30.0f, 1.20f, 1.40f, 2.10f, 9.0f, 2.5f},
     [CAR_KAHUNA] = {1.7f, 24.0f, 1.35f, 1.25f, 2.20f, 8.0f, 2.8f},
     [CAR_RIPTIDE] = {1.4f, 24.0f, 1.00f, 1.35f, 1.60f, 9.0f, 2.8f},
+    [CAR_STRETCH] = {1.7f, 26.0f, 1.55f, 1.15f, 2.70f, 7.0f, 3.2f},
 };
 
 // And what came out, to compare them.

@@ -442,7 +442,9 @@ static void end_shot(sim_match *m, sim_shot *shot, b3Vec3 at, int direct, sim_ev
         special_hook(m, shot->owner, -1, at, events);
         return;
     }
-    sim_how how = shot->kind == SIM_SHOT_PIP ? SIM_BY_PIP : (sim_how)(SIM_BY_ROCKET + shot->kind);
+    sim_how how = shot->kind == SIM_SHOT_PIP    ? SIM_BY_PIP
+                  : shot->kind == SIM_SHOT_STAR ? SIM_BY_ROOF
+                                                : (sim_how)(SIM_BY_ROCKET + shot->kind);
     if (direct >= 0) {
         fight_hurt(m, direct, shot->owner, shot->damage, how, events);
     }
@@ -461,6 +463,7 @@ static void end_shot(sim_match *m, sim_shot *shot, b3Vec3 at, int direct, sim_ev
             [SIM_WEAPON_REMOTE] = {REMOTE_WIDE, 11.0f, REMOTE_WIDE, 1.25f},
             [SIM_WEAPON_SKYROCKET] = {4.0f, 5.0f, 5.0f, 0.8f},
             [SIM_SHOT_PIP] = {1.8f, 2.5f, 2.0f, 0.5f},
+            [SIM_SHOT_STAR] = {2.5f, 3.5f, 4.0f, 0.8f},
         };
         float wide = BLAST[shot->kind].wide;
         explode(m, at, BLAST[shot->kind].shows, 0.0f, BLAST[shot->kind].push, shot->owner, -1, how,
@@ -645,6 +648,7 @@ static void move_shot(sim_match *m, sim_shot *shot, sim_events *events) {
         [SIM_WEAPON_ROCKET] = 150,    [SIM_WEAPON_SEEKER] = 300, [SIM_WEAPON_PINBALL] = 420,
         [SIM_WEAPON_GUM] = 300,       [SIM_WEAPON_ZAPPER] = 0,   [SIM_WEAPON_REMOTE] = 300,
         [SIM_WEAPON_SKYROCKET] = 420, [SIM_SHOT_PIP] = 260,      [SIM_SHOT_HOOK] = HOOK_LIFE,
+        [SIM_SHOT_STAR] = 200,
     };
     shot->age += 1;
     if (shot->stuck) {

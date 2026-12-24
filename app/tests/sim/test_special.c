@@ -1,6 +1,6 @@
 // test_special.c — the special moves, on the flat proving ground: the harpoon,
-// the pips, the wrecking ball, the burning road, the wave
-// and the whirlpool.
+// the pips, the wrecking ball, the burning road, the wave,
+// the whirlpool and the sunroof.
 
 #include <stdio.h>
 
@@ -405,6 +405,54 @@ static void test_afterburn_rams(void) {
 }
 
 // Up it goes, and away from the wave's middle.
+static void test_sunroof(void) {
+    duel(CAR_STRETCH, 10.0f);
+    put(2, -19.0f, 0.0f, 0.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    CHECK(seen[SIM_EVENT_SPECIAL] == 1 && last[SIM_EVENT_SPECIAL].other == CAR_SPECIAL_SUNROOF);
+    int count = 0;
+    unsigned sides = 0; // each of eight: something flew that way
+    bool there[SIM_SHOTS] = {0};
+    for (int t = 0; t < ROOF_SHOTS * ROOF_EVERY + 5; ++t) {
+        CHECK(special_is_open(car(0)) == (car(0)->special_left > 0));
+        run(1);
+        for (int i = 0; i < SIM_SHOTS; ++i) {
+            const sim_shot *shot = &match()->shots[i];
+            bool fresh = shot->live && shot->kind == SIM_SHOT_STAR && shot->age <= 1;
+            if (fresh && !there[i]) {
+                b3Vec3 v = shot->velocity;
+                count += 1;
+                sides |= 1u << ((v.x > 0.0f ? 1 : 0) + (v.z > 0.0f ? 2 : 0) +
+                                (b3AbsFloat(v.x) > b3AbsFloat(v.z) ? 4 : 0));
+            }
+            there[i] = fresh;
+        }
+    }
+    CHECK(count == ROOF_SHOTS && sides == 0xff);
+    CHECK(!special_is_open(car(0)));
+    run(200);
+    printf("the sunroof: %.0f and %.0f, and %.0f of its own\n", (double)hurt[1], (double)hurt[2],
+           (double)hurt[0]);
+    CHECK(hurt[1] + hurt[2] >= ROOF_DAMAGE && hurt[3] == 0.0f);
+    CHECK(hurt[0] < 0.5f * ROOF_DAMAGE);
+
+    // A wreck's roof is quiet, and so is one whose driver sent a hook back.
+    duel(CAR_STRETCH, 10.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    fight_wreck(match(), 0, -1, SIM_BY_FALL, nullptr);
+    CHECK(!special_is_open(car(0)));
+    run(60);
+    CHECK(seen[SIM_EVENT_EXPLODE] == 0 && hurt[1] == 0.0f);
+    meet(CAR_MARLIN, CAR_STRETCH, 40.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(12);
+    press(1, SIM_BUTTON_PARRY);
+    run(40);
+    CHECK(car(1)->hooked == 0 && !special_is_open(car(1)));
+    run(ROPE_LASTS);
+    CHECK(seen[SIM_EVENT_EXPLODE] == 0);
+}
+
 static void test_undertow(void) {
     // Three stand around it. Two are pulled in and thrown out again, one is too far off.
     duel(CAR_RIPTIDE, -11.0f);
@@ -449,6 +497,15 @@ static void test_undertow(void) {
     press(0, SIM_BUTTON_SPECIAL);
     run(POOL_TICKS + 30);
     CHECK(seen[SIM_EVENT_BURST] == 1 && seen[SIM_EVENT_THROWN] == 0 && hurt[1] == 0.0f);
+
+    // In the air when it bursts, one isn't thrown. (It still bumps into the buggy.)
+    duel(CAR_RIPTIDE, 10.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(POOL_TICKS - 12);
+    press(1, SIM_BUTTON_HOP);
+    run(60);
+    CHECK(seen[SIM_EVENT_BURST] == 1 && seen[SIM_EVENT_THROWN] == 0);
+    CHECK(hurt[1] < 0.25f * POOL_DAMAGE);
 
     // Wrecking the buggy ends it, without a burst.
     duel(CAR_RIPTIDE, 10.0f);
@@ -571,5 +628,6 @@ int main(void) {
     test_afterburn_rams();
     test_wipeout();
     test_undertow();
+    test_sunroof();
     return check_report();
 }

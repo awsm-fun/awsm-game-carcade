@@ -252,6 +252,8 @@ static bool special_moment(const sim_match *m, int index) {
     case CAR_SPECIAL_WIPEOUT:
         // Whoever stands on the ground nearby, and best before they are out of the way.
         return car->grounded > 0 && would_catch(m, index, 13.0f, 24.0f);
+    case CAR_SPECIAL_SUNROOF:
+        return would_catch(m, index, 14.0f, 30.0f);
     case CAR_SPECIAL_UNDERTOW:
         return car->grounded > 0 && would_catch(m, index, 0.6f * POOL_REACH, 0.95f * POOL_REACH);
     default:
