@@ -281,7 +281,7 @@ def drydock():
     # Light on the ground, and a curtain of it that one sees over other cars.
     scene.group("crane_mark", template=True)
     scene.mesh("paint", port.mark(), group="crane_mark", **glowing(shader))
-    scene.mesh("curtain", port.curtain(), group="crane_mark", shader=shader["beam"], uniforms={"cover": ("f32", 0.8)}, shadow=False)
+    scene.mesh("curtain", port.curtain(), group="crane_mark", shader=shader["beam"], uniforms={"cover": ("f32", 0.5)}, shadow=False)
 
     for i, (x, y, z) in enumerate(port.GULLS):
         scene.mesh(f"gulls_{i + 1}", port.gulls(i), shader=shader["alive"], shadow=False, position=(x, y, z))

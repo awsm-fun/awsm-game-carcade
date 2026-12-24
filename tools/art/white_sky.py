@@ -33,8 +33,8 @@ def paint(width=WIDTH):
 
     # ── Haze: milk at the horizon, a first cold blue where it thins out above ──
     toward = near * 0.5 + 0.5  # 1 at the sun
-    low = mix(rgb(0.500, 0.620, 0.740), rgb(1.250, 0.980, 0.700), toward**4)
-    high = mix(rgb(0.150, 0.300, 0.520), rgb(0.300, 0.430, 0.580), toward**2)
+    low = mix(rgb(0.740, 0.790, 0.840), rgb(1.250, 1.080, 0.880), toward**4)
+    high = mix(rgb(0.240, 0.390, 0.580), rgb(0.420, 0.520, 0.600), toward**2)
     sky = mix(low, high, smooth(0.10, 0.95, h) ** 0.8)
 
     # ── It isn't quite even: banks that drift, hardly to be seen ──
@@ -45,8 +45,8 @@ def paint(width=WIDTH):
     sky *= (1 + 0.34 * (smooth(0.35, 0.70, bank) - 0.5) * smooth(0.03, 0.25, h))[..., None]
 
     # ── The sun behind it ──
-    sky += rgb(1.00, 0.70, 0.38) * (1.10 * np.exp(-((angle / 24) ** 1.3)))[..., None]
-    sky += rgb(1.00, 0.76, 0.46) * (2.60 * np.exp(-((angle / 7) ** 1.4)))[..., None]
+    sky += rgb(1.00, 0.76, 0.48) * (1.10 * np.exp(-((angle / 24) ** 1.3)))[..., None]
+    sky += rgb(1.00, 0.80, 0.52) * (2.60 * np.exp(-((angle / 7) ** 1.4)))[..., None]
     sky += rgb(1.00, 0.92, 0.78) * (9.0 * (1 - smooth(1.5, 2.3, angle)))[..., None]
 
     # ── Below: concrete and still water, pale as well ──
