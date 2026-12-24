@@ -10,7 +10,7 @@
 
 use crate::layout::{
     game_cue, game_hud, game_hud_car, game_screen, game_sound, game_sound_car, game_sound_of,
-    game_sound_shot, sim_event, sim_phase, sim_weapon,
+    game_sound_shot, sim_event, sim_how, sim_phase, sim_weapon,
 };
 use crate::voices::{Family, Stage, Voice, V3};
 use dsp::settle;
@@ -702,14 +702,12 @@ impl Director {
                 self.fire(stage, Fire::Bounce, cue.value, cue.at, false, &REACH_WEAPON)
             }
             sim_event::EXPLODE => {
-                self.fire(
-                    stage,
-                    Fire::Explosion,
-                    cue.value,
-                    cue.at,
-                    false,
-                    &REACH_BLAST,
-                );
+                let kind = if cue.other() == sim_how::SKYROCKET as i32 {
+                    Fire::Stars
+                } else {
+                    Fire::Explosion
+                };
+                self.fire(stage, kind, cue.value, cue.at, false, &REACH_BLAST);
                 let far = length(sub(cue.at, self.ear));
                 let press = 0.6 * (cue.value / 6.0).min(1.0) * (1.0 - far / 35.0).max(0.0);
                 self.pressed = self.pressed.max(press);
@@ -851,7 +849,7 @@ impl Director {
         };
         let gain = gain * level::WEAPON * self.world;
         let (loud, long) = match kind {
-            Fire::Explosion => (1.0, 0.5 + 0.2 * power),
+            Fire::Explosion | Fire::Stars => (1.0, 0.5 + 0.2 * power),
             Fire::Splash => (0.8, 1.6),
             Fire::Parry => (0.9, 1.0),
             Fire::Rocket | Fire::Seeker | Fire::Pinball | Fire::Volley => (0.7, 0.6),
@@ -1190,12 +1188,17 @@ mod tests {
         for i in 0..5 {
             d.frame(&mut s, &hud(game_screen::PLAY), 1.1 + 0.16 * i as f32);
             let at = [10.0 + i as f32, 0.0, 3.0];
-            d.cue(&mut s, &cue(sim_event::EXPLODE, 1, 4.0, at));
+            let mut burst = cue(sim_event::EXPLODE, 1, 4.0, at);
+            burst.more[game_cue::OTHER as usize] = sim_how::SKYROCKET as f32;
+            d.cue(&mut s, &burst);
         }
         d.cue(&mut s, &cue(sim_event::EXPLODE, 1, 6.0, [12.0, 0.0, 3.0]));
         assert_eq!(s.triggers(Family::Weapon), 6.0);
         let voices = (GUNS..11).filter(|i| s.get(Family::Weapon, *i, "trigger") == 1.0);
         assert_eq!(voices.count(), 6, "each has a voice to itself");
+        let stars =
+            (GUNS..11).filter(|i| s.get(Family::Weapon, *i, "kind") == Fire::Stars as u32 as f32);
+        assert_eq!(stars.count(), 5, "and the car has no stars");
     }
 
     #[test]

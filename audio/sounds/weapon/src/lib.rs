@@ -14,7 +14,7 @@
 //! * **Zapper:** a hundred sparks a second, each a tiny bang. Every jump to the next car
 //!   comes a moment later, and higher.
 //! * **Remote:** a tin with a magnet: a throw, a clack, and it holds.
-//! * **Skyrockets:** five tubes, one right after the other.
+//! * **Skyrockets:** five tubes, one right after the other, and stars that crackle on the way down.
 //!
 //! Aims at a gain of 1: a shot peaks at -8 dB, its crack within 1 ms, -20 dB after 60 ms,
 //! so that the next one has room. An explosion of 5 m peaks at -1, 0.9 .. 1.6 s to -40 dB,
@@ -59,6 +59,8 @@ pub enum Kind {
     Clamp = 17,
     /// Five skyrockets leave.
     Volley = 18,
+    /// One of them bursts: an explosion, and stars. `power`: metres wide.
+    Stars = 19,
 }
 
 #[repr(usize)]
@@ -141,7 +143,7 @@ pub struct Weapon {
 impl Processor for Weapon {
     const PARAMS: &'static [ParamDesc] = &[
         ParamDesc::new("trigger", 0.0, 1.0e6, 0.0),
-        ParamDesc::new("kind", 0.0, 18.0, 0.0),
+        ParamDesc::new("kind", 0.0, 19.0, 0.0),
         ParamDesc::new("power", 0.0, 12.0, 1.0),
         ParamDesc::new("near", 0.0, 1.0, 1.0), // 1: it is on your own car
         ParamDesc::new("air", 0.0, 1.0, 0.0),
@@ -727,6 +729,19 @@ impl Weapon {
                 self.rush(1, 1.5, 0.10, 0.75, (700.0, 1500.0), 0.3, 0.7, 0.8);
                 self.crack = Fade::new(0.35, 0.03, sr);
                 goes_on = 1.1;
+            }
+            19 => {
+                self.explode(power, v);
+                self.ring([
+                    (2600.0 * v, 0.02, 0.3),
+                    (3900.0 * v, 0.015, 0.3),
+                    (5700.0 * v, 0.012, 0.2),
+                    (1500.0, 0.02, 0.2),
+                    (0.0, 0.0, 0.0),
+                    (0.0, 0.0, 0.0),
+                ]);
+                self.sparks(0.22, 0.8, 1.9, 48.0);
+                goes_on = 1.9;
             }
             _ => {
                 // Higher with every wall: you can hear how dangerous it has become.

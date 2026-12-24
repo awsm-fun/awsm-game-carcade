@@ -49,6 +49,9 @@ pub mod sim_weapon {
     pub const REMOTE: u32 = 5;
     pub const SKYROCKET: u32 = 6;
 }
+pub mod sim_how {
+    pub const SKYROCKET: u32 = 7;
+}
 pub mod sim_event {
     pub const HIT: u32 = 0;
     pub const HOP: u32 = 1;

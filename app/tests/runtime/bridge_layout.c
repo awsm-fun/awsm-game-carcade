@@ -409,6 +409,9 @@ int main(void) {
     entry("play", SIM_PHASE_PLAY);
     entry("over", SIM_PHASE_OVER);
 
+    group("sim_how");
+    entry("skyrocket", SIM_BY_SKYROCKET);
+
     group("sim_weapon");
     entry("rocket", SIM_WEAPON_ROCKET);
     entry("seeker", SIM_WEAPON_SEEKER);
