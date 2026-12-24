@@ -178,13 +178,13 @@ def neon_mile():
     scene.mesh("mile_metal", near["metal"], metallic=1.0, roughness=0.26)
     scene.mesh("mile_gloss", near["gloss"].add(near["glass"]), roughness=0.10)
     scene.mesh("mile_matte", together(near, MATTE), roughness=0.85)
-    scene.mesh("mile_glow", made.art["glow"], **glowing(shader, 3.0))
+    scene.mesh("mile_glow", made.art["glow"], **glowing(shader, 1.7))
     scene.mesh("mile_town", together(distant, distant), roughness=0.92, shadow=False)
-    scene.mesh("mile_town_glow", made.far["glow"], **glowing(shader, 3.0))
+    scene.mesh("mile_town_glow", made.far["glow"], **glowing(shader, 1.7))
     canal, sea = strip.CANAL, strip.WATER
     scene.mesh("canal", kit.grid((canal[0], sea, strip.EDGE_Z), (canal[1] - canal[0], 0, 0), (0, 0, -2 * strip.EDGE_Z), 2, 16), shader=shader["sea"], shadow=False)
 
-    for name, art, strength in (("tram", strip.tram(), 3.5), ("tram_gate", strip.gate(), 0.0), ("tram_signals", strip.signals(), 6.0)):
+    for name, art, strength in (("tram", strip.tram(), 2.2), ("tram_gate", strip.gate(), 0.0), ("tram_signals", strip.signals(), 6.0)):
         scene.group(name, template=True)
         for part, mesh in art.surfaces.items():
             look = {"gloss": {"roughness": 0.16, "extensions": {"clearcoat": {"factor": 1.0, "roughness_factor": 0.06}}},

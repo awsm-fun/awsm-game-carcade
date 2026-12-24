@@ -134,6 +134,31 @@ static void test_a_shield_only_flies(void) {
     CHECK(high > 1.0f && far > 4.0f);
 }
 
+// What is shot at its side goes off there. A remote doesn't stay behind in the air.
+static void test_shots_meet_it(void) {
+    static const int8_t WEAPONS[] = {SIM_WEAPON_ROCKET, SIM_WEAPON_REMOTE};
+    for (size_t w = 0; w < sizeof WEAPONS; ++w) {
+        begin(ARENA_NEON_MILE, 0);
+        run_until(0.1f);
+        put(0, 0.0f, 9.0f, 3.14159f); // and nobody else near
+        run(40);
+        tram_now now;
+        while (tram_look(sim_get(), &now) && b3AbsFloat(now.middle) > 5.0f) {
+            run(1);
+        }
+        sim_car *car = &match()->cars[0];
+        car->ammo[WEAPONS[w]] = 1;
+        car->weapon = WEAPONS[w];
+        in[0].buttons = SIM_BUTTON_WEAPON;
+        run(1);
+        in[0].buttons = 0;
+        memset(seen, 0, sizeof seen);
+        run(20);
+        CHECK(seen[SIM_EVENT_EXPLODE] == 1 && seen[SIM_EVENT_STICK] == 0);
+        CHECK(last[SIM_EVENT_EXPLODE].where.z > 1.0f && last[SIM_EVENT_EXPLODE].where.z < 2.0f);
+    }
+}
+
 // Most of the time.
 static void test_bots_get_out_of_the_way(void) {
     for (int skill = 1; skill <= 3; ++skill) {
@@ -166,6 +191,7 @@ int main(void) {
     test_the_rails_are_free();
     test_it_wrecks();
     test_a_shield_only_flies();
+    test_shots_meet_it();
     test_bots_get_out_of_the_way();
     return check_report();
 }

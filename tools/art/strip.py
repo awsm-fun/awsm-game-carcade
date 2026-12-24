@@ -28,6 +28,23 @@ def place(art, part, position, yaw=0.0):
         art[name].add(mesh, position, quat(yaw))
 
 
+def lit(w, h, color, r=None):
+    """A window someone left the light on behind: brighter under the ceiling."""
+    mesh = quad(w, h, color)
+    mesh.colors = [shade(color, 1.25 if y > 0 else 0.45) for _, y, _ in mesh.positions]
+    return mesh
+
+
+def guest(art, position, yaw=0.0, size=1.0, frame=None):
+    """Someone in a window, from the chest up, against the light."""
+    mesh, s = Mesh(), size
+    side = [(0.27, -0.42), (0.27, -0.16), (0.22, -0.07), (0.08, 0.0)]
+    mesh.face([(x * s, y * s, 0) for x, y in side] + [(-x * s, y * s, 0) for x, y in side[::-1]], NIGHT)
+    mesh.face([(-0.05 * s, -0.02 * s, 0), (0.05 * s, -0.02 * s, 0), (0.05 * s, 0.10 * s, 0), (-0.05 * s, 0.10 * s, 0)], NIGHT)
+    mesh.face([(0.115 * s * math.cos(t * math.pi / 6), (0.19 + 0.145 * math.sin(t * math.pi / 6)) * s, 0) for t in range(12)], NIGHT)
+    art.put("plain", mesh, position, quat(yaw), frame=frame)
+
+
 def neon(art, points, color, radius=0.045, frame=None, sides=5):
     """A bent glass tube."""
     art.put("glow", tube(points, radius, color, sides, caps=False), frame=frame)
@@ -333,10 +350,12 @@ def diner(art, piece):
         n = round(2 * w / 1.55)
         for i in range(n):
             at = -w + 2 * w * (i + 0.5) / n
-            part.put("glow", beam((w / n - 0.12, 0.62, 0.01), 0.004, shade(WARM, 0.55)), (at, 1.95, far - 0.03))
-            if art.random.random() < 0.7:  # someone sits there
-                part.put("plain", ball(0.17, NIGHT, sides=8), (at + 0.1, 1.98, far - 0.01))
-                part.put("plain", beam((0.24, 0.20, 0.01), 0.005, NIGHT), (at + 0.1, 1.62, far))
+            part.put("glow", lit(w / n - 0.12, 0.62, shade(WARM, 0.62)), (at, 1.95, far - 0.02))
+            part.put("plain", beam((0.34, 0.03, 0.01), 0.005, NIGHT), (at, 1.46, far - 0.01))
+            part.put("glow", lathe([(0.0, -0.10), (0.16, -0.02), (0.02, 0.10)], CORAL_GLOW, 10), (at, 2.40, far - 0.01))
+            for side in (-0.36, 0.36):
+                if art.random.random() < 0.6:  # someone sits there
+                    guest(part, (at + side, 1.75, far - 0.01), size=0.95)
         neon(part, [(-w, 3.52, far + 0.05), (w, 3.52, far + 0.05)], PINK_GLOW)
         neon(part, [(-w, 2.78, far + 0.05), (w, 2.78, far + 0.05)], CYAN_GLOW, 0.035)
         place(art, part, (piece.position[0], 0, piece.position[2]), turn)
@@ -459,6 +478,7 @@ def tower(art, stage):
             arch = Mesh()
             arch.face([(x - 0.82, 0.7, 0), (x + 0.82, 0.7, 0)] + [(x + 0.82 * math.cos(math.radians(a)), 3.7 + 0.82 * math.sin(math.radians(a)), 0) for a in range(0, 181, 20)],
                       shade(WARM, r.uniform(0.42, 0.6)))
+            arch.colors = [shade(c, 0.45 + 0.22 * y) for c, (_, y, _) in zip(arch.colors, arch.positions)]
             part.put("glow", arch, (0, 0, far + 0.012))
             part.put("paint", beam((0.03, 1.5, 0.03), 0.01, WHITE), (x, 2.2, far + 0.03))
             part.put("paint", beam((0.16, 2.3, 0.07), 0.04, WHITE), (x + half / n, 2.3, far + 0.02))
@@ -490,10 +510,10 @@ def tower(art, stage):
     for i in range(floors):
         y = base + i * 3.2 + 1.5
         for x, z in [(k * 1.9 - 3.8, s * b) for k in range(5) for s in (-1, 1)] + [(s * (a - 0.02), 0) for s in (-1, 1)]:
-            lit = r.random() < 0.6
+            on = r.random() < 0.6
             glow = shade(r.choice((WARM, WARM, HOT, PINK_GLOW, CYAN_GLOW)), r.uniform(0.25, 0.5))
             turn = 90 * (1 if x > 0 else -1) if z == 0 else (0 if z > 0 else 180)
-            art.put("glow" if lit else "glass", quad(0.75, 0.95, glow if lit else (0.06, 0.08, 0.14)), (cx + x + (0.03 if turn == 90 else -0.03 if turn == -90 else 0), y, cz + z + (0.03 if turn == 0 else -0.03 if turn == 180 else 0)), quat(turn))
+            art.put("glow" if on else "glass", lit(0.75, 0.95, glow) if on else quad(0.75, 0.95, (0.06, 0.08, 0.14)), (cx + x + (0.03 if turn == 90 else -0.03 if turn == -90 else 0), y, cz + z + (0.03 if turn == 0 else -0.03 if turn == 180 else 0)), quat(turn))
     for i in range(0, floors + 1):  # a thread of light under every balcony
         y = base + i * 3.2 + 0.0
         ring = [(cx + x * (1 + 0.73 / a), y, cz + z * (1 + 0.73 / b)) for x, z in outline + outline[:1]]
@@ -542,8 +562,8 @@ def motel(art, stage):
             for i in range(n):  # a door and a window for each room
                 x = -half + 2 * half * (i + 0.5) / n
                 part.put("paint", beam((0.46, 1.05, 0.04), 0.02, (CORAL, MUSTARD, PINK)[(i + (y > 0)) % 3]), (x - 0.75, y + 1.07, far))
-                lit = r.random() < 0.6
-                part.put("glow" if lit else "glass", quad(0.55, 0.55, shade(WARM, r.uniform(0.35, 0.6)) if lit else (0.06, 0.08, 0.12)), (x + 0.55, y + 1.5, far + 0.01))
+                on = r.random() < 0.6
+                part.put("glow" if on else "glass", lit(0.55, 0.55, shade(WARM, r.uniform(0.4, 0.7))) if on else quad(0.55, 0.55, (0.06, 0.08, 0.12)), (x + 0.55, y + 1.5, far + 0.01))
                 part.put("glow", ball(0.07, HOT, sides=6), (x - 0.75, y + 2.35, far + 0.07))
         part.put("paint", beam((half + 0.06, 0.12, 0.10), 0.04, CREAM), (0, 3.25, far + 0.02))
         part.put("paint", beam((half + 0.06, 0.20, 0.10), 0.05, CREAM), (0, 6.42, far + 0.02))
@@ -670,10 +690,14 @@ def house(art, w, high, color, name, glow, r, seen=True):
     art.put("paint", beam((w, 0.20, 0.25), 0.05, shade(color, 1.5)), (0, high, -0.12))
     if seen:
         art.put("concrete", beam((w - 0.03, 0.3, 0.04), 0.02, (0.55, 0.54, 0.56)), (0, 0.3, -0.01))
-        art.put("glow", beam((w - 1.7, 0.95, 0.02), 0.005, shade(WARM, 0.5)), (-0.8, 1.65, 0.01))
+        art.put("glow", lit(w - 1.7, 0.95, shade(r.choice((WARM, WARM, HOT, glow)), 0.62)), (-0.8, 1.65, 0.02))
         for k in range(6):
-            h = r.uniform(0.2, 0.7)
-            art.put("plain", beam((r.uniform(0.15, 0.45), h, 0.01), 0.005, r.choice((NIGHT, PLUM, NAVY, CORAL))), (-w + 1.4 + k * (2 * w - 3.6) / 5.5, 0.72 + h, 0.03))
+            x = -w + 1.4 + k * (2 * w - 3.6) / 5.5
+            if r.random() < 0.35:
+                guest(art, (x, 1.75, 0.04), size=1.1)
+            else:
+                h = r.uniform(0.15, 0.5)
+                art.put("plain", beam((r.uniform(0.15, 0.45), h, 0.01), 0.005, r.choice((NIGHT, PLUM, NAVY, CORAL))), (x, 0.72 + h, 0.03))
         for k in range(4):
             art.put("paint", beam((0.05, 1.0, 0.05), 0.02, shade(color, 0.6)), (-0.8 + (w - 1.7) * (k / 1.5 - 1), 1.65, 0.03))
         art.put("paint", beam((0.58, 1.2, 0.05), 0.02, shade(color, 0.4)), (w - 0.95, 1.2, 0.02))
@@ -693,9 +717,9 @@ def house(art, w, high, color, name, glow, r, seen=True):
         n = max(2, round(2 * w / 2.4))
         for k in range(n):
             x = -w + 2 * w * (k + 0.5) / n
-            lit = r.random() < 0.42
-            c = shade(r.choice((WARM, WARM, HOT, CYAN_GLOW, PINK_GLOW)), r.uniform(0.2, 0.5)) if lit else (0.06, 0.08, 0.14)
-            art.put("glow" if lit else "glass", quad(0.55, 0.8, c), (x, y, 0.012))
+            on = r.random() < 0.42
+            c = shade(r.choice((WARM, WARM, HOT, CYAN_GLOW, PINK_GLOW)), r.uniform(0.25, 0.6)) if on else (0.06, 0.08, 0.14)
+            art.put("glow" if on else "glass", lit(0.55, 0.8, c) if on else quad(0.55, 0.8, c), (x, y, 0.012))
             art.put("paint", beam((0.68, 0.06, 0.07), 0.02, shade(color, 1.5)), (x, y - 0.87, 0.05))
         y += 2.9
     top_ = r.random()
@@ -778,34 +802,55 @@ def portal(art, x, turn, lamps):
     lamps.append(((x + 4 * math.sin(math.radians(turn)), 4.5, 0), (1.0, 0.55, 0.25), 24, 13))
 
 
+SKY_SIGNS = {4: ("BINGO", GOLD_GLOW), 17: ("SPA-ISH", CYAN_GLOW), 27: ("GRAND-ISH", PINK_GLOW), 38: ("SLEEP", VIOLET_GLOW), 50: ("BUFFET", RED_GLOW)}
+
+
 def skyline(far):
     """Bigger hotels behind these, paler the farther away, and their lights."""
     r = random.Random(8)
-    for i in range(60):
-        t = 2 * math.pi * (i + r.uniform(-0.3, 0.3)) / 60
-        step = r.choice((0, 1, 1, 2))
+    for i in range(66):
+        t = 2 * math.pi * (i + r.uniform(-0.3, 0.3)) / 66
+        step = 0 if i in SKY_SIGNS else r.choice((0, 1, 1, 2, 2))
         away = (150, 215, 300)[step] + r.uniform(-14, 14)
         x, z = 7 + away * math.sin(t) * 1.12, away * math.cos(t)
         if abs(math.degrees(math.atan2(x, z)) + 90) < 9:
             continue  # leaves the west open, where the glow is
-        w, h, d = r.uniform(7, 12), r.uniform(12, 24) + step * 9, r.uniform(7, 10)
-        air = (0.30, 0.50, 0.68)[step]
-        color = tuple(c * (1 - air) + a * air for c, a in zip(shade(r.choice(WALLS), 0.42), (0.085, 0.080, 0.170)))
-        turn = math.degrees(math.atan2(-x, -z))
+        w, h, d = r.uniform(6, 12), r.uniform(10, 21) + step * 9, r.uniform(6, 9)
+        air = (0.35, 0.58, 0.76)[step]
+        color = tuple(c * (1 - air) + a * air for c, a in zip(shade(r.choice(WALLS), 0.30), (0.060, 0.070, 0.165)))
         part = Art(5)
-        part.put("plain", beam((w, h, d), 0.1, color), (0, h, 0))
-        cols, rows = int(w / 1.5), int(h / 1.9)
-        for a in range(cols):
-            for b in range(rows):
-                if r.random() < 0.34:
-                    c = shade(r.choice((WARM, WARM, HOT, ICE)), r.uniform(0.10, 0.32) * (1 - 0.6 * air))
-                    part.put("glow", quad(0.75, 0.95, c), (-w + 1.4 + a * (2 * w - 2.8) / max(1, cols - 1), 9 + b * 3.6 if 9 + b * 3.6 < 2 * h - 1 else 2 * h - 2, d + 0.05))
-        if r.random() < 0.5:
-            glow = shade(r.choice((PINK_GLOW, CYAN_GLOW, GOLD_GLOW, VIOLET_GLOW, RED_GLOW)), 0.75 * (1 - 0.5 * air))
+        # Narrower towards the top, one or two times.
+        levels = r.choice(((1.0,), (0.7, 1.0), (0.55, 0.8, 1.0)))
+        under = 0.0
+        for k, level in enumerate(levels):
+            wide = w * (1 - 0.24 * k)
+            part.put("plain", beam((wide, h * (level - under), d * (1 - 0.2 * k)), 0.1, color), (0, h * (level + under), 0))
+            face, y = d * (1 - 0.2 * k) + 0.05, max(9.0, 2 * h * under + 1.5)
+            while y < 2 * h * level - 1.2:  # lights in rows, as long as a corridor or a room
+                at = -wide + 0.9
+                while at < wide - 1.4:
+                    long = r.choice((0.45, 0.45, 1.0, 2.2))
+                    if r.random() < 0.40 and at + 2 * long < wide - 0.4:
+                        c = shade(r.choice((WARM, WARM, HOT, ICE)), r.uniform(0.10, 0.40) * (1 - 0.6 * air))
+                        part.put("glow", quad(long, 0.55, c), (at + long, y, face))
+                    at += 2 * long + 0.7
+                y += 2.7
+            under = level
+        glow = shade(r.choice((PINK_GLOW, CYAN_GLOW, GOLD_GLOW, VIOLET_GLOW, RED_GLOW)), 0.9 * (1 - 0.5 * air))
+        kind = r.random()
+        if i in SKY_SIGNS:
+            words, glow = SKY_SIGNS[i]
+            size = min(7.0, 2 * w / (0.72 * len(words)))
+            part.put("glow", text(words, size, 0.1, shade(glow, 0.9), 1.1), (0, 2 * h + size * 0.6, d))
+        elif kind < 0.25:
             for s in (-1, 1):
-                part.put("glow", beam((0.18, h * 0.7, 0.1), 0.0, glow), (s * (w - 0.3), h * 1.25, d + 0.1))
-            part.put("glow", beam((w, 0.25, 0.1), 0.0, glow), (0, 2 * h - 0.4, d + 0.1))
-        place(far, part, (x, 0, z), turn)
+                part.put("glow", beam((0.14, h * levels[0] * 0.8, 0.1), 0.0, glow), (s * (w - 0.2), h * levels[0] * 1.15, d + 0.1))
+        elif kind < 0.45:
+            part.put("glow", beam((w * (1 - 0.24 * (len(levels) - 1)), 0.22, 0.1), 0.0, glow), (0, 2 * h - 0.4, d + 0.1))
+        elif kind < 0.65:  # a mast with a red light, for the planes
+            part.put("plain", beam((0.12, 4, 0.12), 0.0, color), (0, 2 * h + 4, 0))
+            part.put("glow", ball(0.45, RED_GLOW, sides=6), (0, 2 * h + 8, 0))
+        place(far, part, (x, 0, z), math.degrees(math.atan2(-x, -z)))
     # A wheel far off, so that one knows which town this is.
     wheel, c = Art(5), (-165, 26, 118)
     for i in range(3):
@@ -843,8 +888,7 @@ def tram():
             at = -10.0 + i * 2.0
             art.put("glow", beam((0.84, 0.50, 0.012), 0.004, shade(WARM, 0.62)), (at, 2.10, s * (z - 0.002)))
             if i % 3 != 1:
-                art.put("plain", ball(0.16, NIGHT, sides=8), (at + 0.3, 2.02, s * (z - 0.0)))
-                art.put("plain", beam((0.23, 0.17, 0.02), 0.01, NIGHT), (at + 0.3, 1.70, s * (z - 0.0)))
+                guest(art, (at + 0.3, 1.98, s * (z + 0.014)), 0 if s > 0 else 180, 0.95)
         art.put("glow", tube([(-x + 0.8, 2.92, s * z), (x - 0.8, 2.92, s * z)], 0.035, GOLD_GLOW, 5, caps=False))
         art.put("glow", text("COSTA CARCADE LINE 1", 0.36, 0.01, HOT), (0, 3.14, s * (z + 0.0)), quat(0 if s > 0 else 180))
     art.put("gloss", beam((x - 0.75, 0.05, z - 0.02), 0.04, shade(cream, 0.8), step=2), (0, low + 2 * y - 0.05, 0))

@@ -15,8 +15,8 @@ def settings():
             "atlas_size": 4096, "evsm_atlas_size": 1024,
         },
         "post_process": {
-            "tonemapping": "aces", "exposure": 0.45, "bloom": True, "bloom_threshold": 1.2, "bloom_knee": 0.5,
-            "bloom_intensity": 0.26, "bloom_scatter": 0.72,
+            "tonemapping": "aces", "exposure": 0.45, "bloom": True, "bloom_threshold": 0.85, "bloom_knee": 0.5,
+            "bloom_intensity": 0.34, "bloom_scatter": 0.72,
             "atmosphere": {
                 "mode": "fog", "color": floats((0.105, 0.085, 0.190)), "density": 0.0030,
                 "base_height": -5.0, "height_falloff": 0.060,
