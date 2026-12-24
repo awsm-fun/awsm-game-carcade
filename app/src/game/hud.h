@@ -32,20 +32,20 @@ enum {
 
 // The numbers of the HUD, by place.
 enum {
-    GAME_HUD_SCREEN,                              // game_screen
-    GAME_HUD_MATCH,                               // counts up with every match
-    GAME_HUD_PHASE,                               // sim_phase
-    GAME_HUD_CLOCK,                               // seconds left of it
-    GAME_HUD_ME,                                  // which car is mine
-    GAME_HUD_LEADER,                              // or -1
-    GAME_HUD_SKILL,                               // of the bots
-    GAME_HUD_CAMERA,                              // follow_mode
-    GAME_HUD_HEALTH,                              // 0 .. 1
-    GAME_HUD_TURBO,                               // 0 .. 1
-    GAME_HUD_HEAT,                                // 0 .. 1
-    GAME_HUD_JAMMED,                              // 0 or 1
-    GAME_HUD_WEAPON,                              // sim_weapon, or -1
-    GAME_HUD_AMMO,                                // one for each sim_weapon
+    GAME_HUD_SCREEN, // game_screen
+    GAME_HUD_MATCH,  // counts up with every match
+    GAME_HUD_PHASE,  // sim_phase
+    GAME_HUD_CLOCK,  // seconds left of it
+    GAME_HUD_ME,     // which car is mine
+    GAME_HUD_LEADER, // or -1
+    GAME_HUD_SKILL,  // of the bots
+    GAME_HUD_CAMERA, // follow_mode
+    GAME_HUD_HEALTH, // 0 .. 1
+    GAME_HUD_TURBO,  // 0 .. 1
+    GAME_HUD_HEAT,   // 0 .. 1
+    GAME_HUD_JAMMED, // 0 or 1
+    GAME_HUD_WEAPON, // sim_weapon, or -1
+    GAME_HUD_AMMO,   // one for each sim_weapon; less than 0: it is out there
     GAME_HUD_PARRY = GAME_HUD_AMMO + SIM_WEAPONS, // 0 .. 1: ready
     GAME_HUD_SHIELD,                              // seconds left
     GAME_HUD_WRECKED,                             // seconds until I am back

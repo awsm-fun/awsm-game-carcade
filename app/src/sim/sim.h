@@ -31,9 +31,10 @@
 enum {
     SIM_HZ = 60,
     SIM_CARS = 4,
-    SIM_WHEELS = 4, // front left, front right, rear left, rear right
-    SIM_PROPS = 96, // loose things, at most
-    SIM_SHOTS = 32, // in the air at once
+    SIM_WHEELS = 4,  // front left, front right, rear left, rear right
+    SIM_PROPS = 96,  // loose things, at most
+    SIM_SHOTS = 48,  // in the air, or lying around, at once
+    SIM_CARRIED = 3, // kinds of weapon in a car
     SIM_PICKUPS = 24,
     SIM_EVENTS = 64, // in one tick, at most; more are dropped, the same in every browser
 };
@@ -73,16 +74,20 @@ enum {
     SIM_BUTTON_PARRY = 1u << 6,
     SIM_BUTTON_NEXT = 1u << 7, // choose another weapon
     SIM_BUTTON_PREVIOUS = 1u << 8,
-    SIM_BUTTON_FIRST = 1u << 9, // choose one directly: << 0, 1, 2
+    SIM_BUTTON_FIRST = 1u << 9, // choose one directly: << 0, 1, 2 of those it carries
     SIM_BUTTON_HORN = 1u << 12, // does nothing
 };
 
 // ── Weapons and pickups ────────────────────────────────────────────────────
 
 typedef enum sim_weapon {
-    SIM_WEAPON_ROCKET,  // straight, fast, hurts most
-    SIM_WEAPON_SEEKER,  // follows, for less
-    SIM_WEAPON_PINBALL, // bounces off walls, and gains with each bounce
+    SIM_WEAPON_ROCKET,    // straight, fast, hurts most
+    SIM_WEAPON_SEEKER,    // follows, for less
+    SIM_WEAPON_PINBALL,   // bounces off walls, and gains with each bounce
+    SIM_WEAPON_GUM,       // a patch behind the car: wheels stick, then snap free
+    SIM_WEAPON_ZAPPER,    // lightning, from one car to the next
+    SIM_WEAPON_REMOTE,    // sticks to what it hits, and goes off at the next press
+    SIM_WEAPON_SKYROCKET, // a volley over the walls
     SIM_WEAPONS,
 } sim_weapon;
 
@@ -100,6 +105,10 @@ typedef enum sim_how {
     SIM_BY_ROCKET, // in the order of sim_weapon
     SIM_BY_SEEKER,
     SIM_BY_PINBALL,
+    SIM_BY_GUM,
+    SIM_BY_ZAPPER,
+    SIM_BY_REMOTE,
+    SIM_BY_SKYROCKET,
     SIM_BY_BLAST, // another car's wreck
     SIM_BY_RAM,
     SIM_BY_WALL, // thrown into the arena
@@ -131,6 +140,9 @@ typedef enum sim_event_type {
     SIM_EVENT_POINTS,  // value = how many, other = for a wreck: the multiplier; 0: for helping
     SIM_EVENT_PICKUP,  // other = SIM_PICKUP_*
     SIM_EVENT_PHASE,   // value = the new sim_phase
+    SIM_EVENT_ZAP,     // from `where` along `normal`, value = how far, other = car or -1
+    SIM_EVENT_STICK,   // value = the sim_weapon that sticks now, other = to which car or -1
+    SIM_EVENT_SNAP,    // a car comes loose from the gum
 } sim_event_type;
 
 typedef struct sim_event {
@@ -227,6 +239,7 @@ typedef struct sim_car {
     int8_t weapon; // the chosen one, or -1
     uint8_t parry; // ticks left of the flash
     uint8_t parry_wait;
+    uint8_t gummed;   // ticks its wheels still stick
     uint16_t shield;  // ticks left
     uint16_t wrecked; // ticks until it is back; 0: it drives
     uint8_t ram_wait[SIM_CARS];
@@ -254,9 +267,12 @@ typedef struct sim_shot {
     int8_t owner;
     int8_t target; // a seeker's, or -1
     uint8_t bounces;
+    bool stuck; // gum or a remote that lies still
+    int8_t on;  // the car it is stuck to, or -1
     uint16_t age;
     float damage;
     b3Vec3 position, velocity;
+    b3Vec3 normal; // of what it is stuck to; on a car: the place, as the car sees it
 } sim_shot;
 
 typedef struct sim_pickup {

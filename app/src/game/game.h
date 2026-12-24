@@ -40,7 +40,8 @@ enum {
     SLOT_GONDOLAS = SLOT_WHEEL + 1,
     GAME_GONDOLAS = 12,
     SLOT_CAROUSEL = SLOT_GONDOLAS + GAME_GONDOLAS, // its horses
-    SLOT_SKIDS = SLOT_CAROUSEL + 1,
+    SLOT_GUMMED = SLOT_CAROUSEL + 1,               // the gum that holds a car
+    SLOT_SKIDS = SLOT_GUMMED + SIM_CARS,
     GAME_SKIDS = 160, // two metres of rubber each
     SLOT_EFFECTS = SLOT_SKIDS + GAME_SKIDS,
     GAME_EFFECTS = 96, // blasts, puffs and tracers at once
@@ -89,7 +90,7 @@ typedef struct game_state {
     // What each slot shows now, or 0: a kind, plus one.
     uint8_t shown_shots[SIM_SHOTS], shown_pickups[SIM_PICKUPS], shown_wrecks[SIM_CARS];
     uint8_t shown_burns[SIM_CARS];
-    bool shown_shields[SIM_CARS], shown_turbos[SIM_CARS], shown_crown;
+    bool shown_shields[SIM_CARS], shown_turbos[SIM_CARS], shown_gummed[SIM_CARS], shown_crown;
     float shield_flare[SIM_CARS];             // 1 .. 0, bright when it comes up
     float wheel_angles[SIM_CARS][SIM_WHEELS]; // how far each has turned
 } game_state;

@@ -322,11 +322,18 @@ int main(void) {
     entry("points", SIM_EVENT_POINTS);
     entry("pickup", SIM_EVENT_PICKUP);
     entry("phase", SIM_EVENT_PHASE);
+    entry("zap", SIM_EVENT_ZAP);
+    entry("stick", SIM_EVENT_STICK);
+    entry("snap", SIM_EVENT_SNAP);
 
     group("sim_pickup");
     entry("rocket", SIM_WEAPON_ROCKET);
     entry("seeker", SIM_WEAPON_SEEKER);
     entry("pinball", SIM_WEAPON_PINBALL);
+    entry("gum", SIM_WEAPON_GUM);
+    entry("zapper", SIM_WEAPON_ZAPPER);
+    entry("remote", SIM_WEAPON_REMOTE);
+    entry("skyrocket", SIM_WEAPON_SKYROCKET);
     entry("repair", SIM_PICKUP_REPAIR);
     entry("turbo", SIM_PICKUP_TURBO);
     entry("shield", SIM_PICKUP_SHIELD);

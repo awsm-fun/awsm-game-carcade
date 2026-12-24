@@ -9,6 +9,8 @@ from layout import quat
 from pier import CORAL, CREAM, CYAN_GLOW, DARK, GOLD_GLOW, MUSTARD, NAVY, PINK_GLOW, RED_GLOW, STEEL, TEAL, WHITE
 
 RED, GREEN, SILVER, ORANGE, BLUE = (1.0, 0.10, 0.04), (0.16, 1.0, 0.22), (0.72, 0.80, 0.95), (1.0, 0.36, 0.03), (0.10, 0.55, 1.0)
+PINK, YELLOW, PURPLE, AQUA = (1.0, 0.16, 0.42), (1.0, 0.66, 0.20), (0.34, 0.14, 1.0), (0.20, 1.0, 0.80)
+GUM = (0.95, 0.20, 0.42)
 
 
 # ── Loose things: as big as their bodies in app/src/sim/arena.c ────────────
@@ -99,6 +101,119 @@ def pinball(r=0.42):
     art = Art(5)
     art.put("chrome", ball(r, (0.95, 0.95, 0.97), sides=28))
     return art
+
+
+def gum_ball(r=0.22):
+    art = Art(11)
+    art.put("bright", ball(r, GUM, sides=20))
+    return art
+
+
+def blob(radius, height, seed, color=GUM, sides=36, lobes=5):
+    """A sticky puddle: thick rounded edge, a dent in the middle, never quite round."""
+    dice, mesh = random.Random(seed), Mesh()
+    waves = [(k, dice.uniform(0.03, 0.13), dice.uniform(0, 6.28)) for k in range(2, 2 + lobes)]
+    edge = lambda a: radius * (0.82 + sum(s * math.sin(k * a + p) for k, s, p in waves) * 0.8)
+    profile = [(1.0, 0.0), (1.0, 0.55), (0.94, 0.95), (0.84, 1.0), (0.62, 0.62), (0.34, 0.55), (0.12, 0.9), (0.0, 0.95)]
+    at = lambda i, k: (edge(2 * math.pi * i / sides) * profile[k][0] * math.sin(2 * math.pi * i / sides), height * profile[k][1],
+                       edge(2 * math.pi * i / sides) * profile[k][0] * math.cos(2 * math.pi * i / sides))
+    for i in range(sides):
+        for k in range(len(profile) - 1):
+            corners = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)]
+            normals = [unit((p[0] * n, 1.0, p[2] * n)) for p, n in zip(corners, (3 / radius, 3 / radius, *(([1.2 / radius] * 2) if k < 3 else [-0.3 / radius] * 2)))]
+            if k == len(profile) - 2:
+                corners, normals = corners[:3], normals[:3]
+            mesh.face(corners, shade(color, 0.85 + 0.15 * profile[k][1]), normals)
+    return mesh
+
+
+def gum_patch():
+    art = Art(12)
+    art.put("bright", blob(2.1, 0.17, 3))
+    for x, z, r in ((0.7, 0.5, 0.50), (-0.8, 0.2, 0.65), (0.1, -0.9, 0.46), (0.3, 1.2, 0.34), (-0.4, 1.0, 0.30)):
+        art.put("bright", ball(r, GUM, sides=16), (x, 0.02 - r * 0.72, z))
+    return art
+
+
+def gum_on_wheels():
+    """Under a car that is stuck: a puddle at each wheel, and threads up to it."""
+    art = Art(13)
+    for i, (x, z) in enumerate(((0.86, 1.45), (-0.86, 1.45), (0.86, -1.40), (-0.86, -1.40))):
+        art.put("bright", blob(0.72, 0.10, 20 + i, sides=24), (x, 0.0, z))
+        for k in range(6):
+            a = k * 1.047 + i
+            foot = (x + 0.52 * math.sin(a), 0.03, z + 0.52 * math.cos(a))
+            top = (x + 0.10 * math.sin(a), 0.36, z + 0.26 * math.cos(a))
+            middle = tuple((p + q) / 2 for p, q in zip(foot, top))
+            art.put("bright", tube([foot, middle, top], [0.075, 0.022, 0.05], GUM, 7))
+    return art
+
+
+def zigzag():
+    """The sign for lightning, cut from a plate."""
+    art = Art(14)
+    outline = [(0.10, 0.44), (-0.24, -0.02), (-0.04, -0.02), (-0.12, -0.44), (0.24, 0.08), (0.04, 0.08), (0.24, 0.44)]
+    # Two halves without inward corners.
+    for part in ([(0.10, 0.44), (-0.24, -0.02), (0.04, 0.08), (0.24, 0.44)], [(-0.24, -0.02), (-0.04, -0.02), (0.04, 0.08)],
+                 [(-0.04, -0.02), (-0.12, -0.44), (0.24, 0.08), (0.04, 0.08)]):
+        mesh = Mesh()
+        mesh.face([(x, y, 0.06) for x, y in part], YELLOW)
+        mesh.face([(x, y, -0.06) for x, y in reversed(part)], YELLOW)
+        art.put("bright", mesh)
+    rim = Mesh()
+    for (ax, ay), (bx, by) in zip(outline, outline[1:] + outline[:1]):
+        rim.face([(ax, ay, -0.06), (bx, by, -0.06), (bx, by, 0.06), (ax, ay, 0.06)], shade(YELLOW, 0.55))
+    art.put("bright", rim)
+    return art
+
+
+def remote():
+    """A puck with a lamp on it. +Y points away from what it sticks to."""
+    art, dark = Art(15), (0.10, 0.10, 0.12)
+    art.put("metal", lathe([(0.0, -0.02), (0.30, -0.02), (0.33, 0.03), (0.30, 0.12), (0.20, 0.17), (0.0, 0.17)], dark, 24))
+    art.put("bright", lathe([(0.332, 0.035), (0.306, 0.11)], PURPLE, 24))
+    for i in range(3):
+        a = math.radians(i * 120)
+        art.put("metal", beam((0.05, 0.02, 0.09), 0.01, (0.7, 0.7, 0.72)), (0.34 * math.sin(a), 0.0, 0.34 * math.cos(a)), quat(i * 120))
+    art.put("glow", ball(0.115, (1.0, 0.03, 0.02), sides=14), (0, 0.19, 0))
+    return art
+
+
+def skyrocket(size=1.0):
+    """The kind one lights and runs away from. Flies towards +Z."""
+    art, k = Art(16), size
+    turn = quat(0, -90)
+    stripes = lambda b, i: AQUA if (i // 3) % 2 else (0.95, 0.94, 0.90)
+    art.put("bright", lathe([(0.0, -0.22 * k), (0.11 * k, -0.22 * k), (0.11 * k, 0.16 * k)], sides=18, colors=stripes), (0, 0, 0), turn)
+    art.put("bright", lathe([(0.15 * k, 0.15 * k), (0.0, 0.42 * k)], (0.95, 0.10, 0.10), 18), (0, 0, 0), turn)
+    art.put("metal", beam((0.014 * k, 0.014 * k, 0.42 * k), 0.003, (0.62, 0.45, 0.28)), (0, -0.12 * k, -0.36 * k))
+    return art
+
+
+def three(make):
+    """A bunch of them, nose up."""
+    art = Art(17)
+    for i in range(3):
+        a = math.radians(i * 120)
+        for name, mesh in make().surfaces.items():
+            art.put(name, mesh, (0.13 * math.sin(a), 0.04 * i, 0.13 * math.cos(a)), quat(0, -90))
+    return art
+
+
+def lightning(seed, long=3.0):
+    """One crooked piece from Z = 0 to `long`; the next one starts where it ends."""
+    dice, art = random.Random(seed), Art(18)
+    points = [(0.0, 0.0, 0.0)]
+    for i in range(1, 7):
+        points.append((dice.uniform(-0.26, 0.26), dice.uniform(-0.26, 0.26), long * i / 7))
+    points.append((0.0, 0.0, long))
+    art.put("glow", tube(points, 0.030, (0.72, 0.82, 1.0), 5, caps=False))
+    art.put("glow", tube(points, [0.030 + 0.02 * dice.random() for _ in points], (0.30, 0.42, 1.0), 5, caps=False), (0.03, 0.03, 0))
+    for i in (2, 4):
+        x, y, z = points[i]
+        way = (dice.uniform(-0.5, 0.5), dice.uniform(-0.5, 0.5))
+        art.put("glow", tube([(x, y, z), (x + way[0] * 0.6, y + way[1] * 0.4, z + 0.25), (x + way[0], y + way[1], z + 0.6)], [0.018, 0.012, 0.002], (0.45, 0.58, 1.0), 4))
+    return art["glow"]
 
 
 def pickup(color, thing, size=1.0):
@@ -227,6 +342,14 @@ EFFECTS = {
     "fx_dust": [(6, 1.5, {"up": 1.0, "flat": 0.35}, dict(size=0.30, size_end=1.2, burst=2.6, rise=0.5, alpha=0.5, spread=0.1, drift=0.5, tint=color3(0.62, 0.50, 0.38)))],
     # Into the sea.
     "fx_splash": [(30, 3.4, {"up": 1.0, "flat": 1.6}, dict(size=0.35, size_end=1.1, burst=2.0, rise=3.5, fall=7.0, alpha=0.75, spread=0.15, tint=color3(0.80, 0.82, 0.84)))],
+    "fx_gum": [(16, 1.0, {"up": 0.9, "start": 0.2}, dict(size=0.16, size_end=0.05, burst=2.4, rise=1.4, fall=2.6, alpha=1.0, spread=0.05, tint=color3(1.0, 0.25, 0.45)))],
+    "fx_zapped": [
+        (22, 1.7, {"start": 0.3}, dict(size=0.020, size_end=0.01, burst=2.0, rise=0.2, fall=0.6, stretch=8.0, heat=34.0, alpha=1.0, spread=0.2, spark=color3(0.35, 0.55, 1.0))),
+        (3, 0.10, {}, dict(size=0.35, size_end=0.55, burst=2.0, rise=0.1, alpha=0.25, spread=0.1, tint=color3(0.5, 0.6, 1.0))),
+    ],
+    # A skyrocket's stars, in three colours.
+    **{f"fx_stars_{i + 1}": [(60, 8.5, {"up": 0.8, "start": 0.75}, dict(size=0.13, size_end=0.05, burst=3.4, rise=2.2, fall=4.0, stretch=6.0, heat=44.0, alpha=1.0, spread=0.12, spark=color3(*color)))]
+       for i, color in enumerate(((1.0, 0.25, 0.55), (0.25, 0.85, 1.0), (1.0, 0.80, 0.20)))},
     # These run by themselves, on a car.
     "fx_fire": [
         (20, 1.7, {"flat": 0.3, "up": 1.0}, dict(size=0.46, size_end=0.20, loops=0.8, burst=0.7, rise=2.9, burn=0.85, heat=1.5, alpha=0.10)),
@@ -276,9 +399,22 @@ def add(scene, shader, surface):
         flame(art, color)
         show(name, art, 9.0)
     show("shot_pinball", pinball())
+    show("shot_gum", gum_ball())
+    show("gum_patch", gum_patch(), dark=False)
+    show("gum_on_wheels", gum_on_wheels(), dark=False)
+    show("shot_remote", remote())
+    fire = skyrocket(1.5)
+    flame(fire, AQUA)
+    show("shot_skyrocket", fire, 9.0)
+    for i in range(3):
+        scene.mesh(f"fx_zap_{i + 1}", lightning(31 + i), template=True, shader=shader["glow"], uniforms={"strength": ("f32", 22.0)}, shadow=False)
     show("pickup_rocket", pickup(RED, rocket(RED, 1.25)))
     show("pickup_seeker", pickup(GREEN, rocket(GREEN, 1.25)))
     show("pickup_pinball", pickup(SILVER, pinball(0.36)))
+    show("pickup_gum", pickup(PINK, gum_ball(0.32)))
+    show("pickup_zapper", pickup(YELLOW, zigzag()))
+    show("pickup_remote", pickup(PURPLE, remote()))
+    show("pickup_skyrocket", pickup(AQUA, three(skyrocket)))
     show("pickup_repair", pickup((1.0, 0.86, 0.80), bolt()))
     show("pickup_turbo", pickup(ORANGE, bottle()))
     show("pickup_shield", pickup(BLUE, badge()))

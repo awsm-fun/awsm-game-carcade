@@ -16,7 +16,7 @@ static constexpr double TICKS = 5.0 * 60.0 * (double)SIM_HZ;
 typedef struct tally {
     int matches;
     double wrecks, by[SIM_BY_FALL + 1], alone, damage[SIM_BY_FALL + 1];
-    double pickups, launches, parries, stuck, driven, best;
+    double pickups, launches, with[SIM_WEAPONS], parries, stuck, driven, best;
     double score[SIM_TEMPERS], won[SIM_TEMPERS];
 } tally;
 
@@ -37,7 +37,10 @@ static void play(tally *t, uint32_t seed, int skill) {
                 t->alone += e->other < 0 ? 1.0 : 0.0;
             }
             t->pickups += e->type == SIM_EVENT_PICKUP;
-            t->launches += e->type == SIM_EVENT_LAUNCH;
+            if (e->type == SIM_EVENT_LAUNCH) {
+                t->launches += 1.0;
+                t->with[e->other] += 1.0;
+            }
             t->parries += e->type == SIM_EVENT_PARRY && e->value > 0.0f;
         }
         for (int c = 0; c < SIM_CARS; ++c) {
@@ -58,8 +61,8 @@ static void play(tally *t, uint32_t seed, int skill) {
 }
 
 static void print(const tally *t, int skill) {
-    static const char *const HOW[] = {"gun",   "rocket", "seeker", "pinball",
-                                      "blast", "ram",    "wall",   "fall"};
+    static const char *const HOW[] = {"gun",    "rocket",    "seeker", "pinball", "gum",  "zapper",
+                                      "remote", "skyrocket", "blast",  "ram",     "wall", "fall"};
     double n = t->matches;
     printf("skill %d, %d matches: %.1f wrecks a match (%.1f without a rival's help):", skill,
            t->matches, t->wrecks / n, t->alone / n);
@@ -111,6 +114,9 @@ int main(int argc, char **argv) {
         alone += t.alone / n / 3.0;
         CHECK(t.stuck / n / TICKS < 0.15);
         CHECK(t.pickups / n > 20.0);
+        for (int w = 0; w < SIM_WEAPONS; ++w) {
+            CHECK(t.with[w] >= 1.0); // they know how to use each of them
+        }
     }
     // Over all of them: it differs a lot from match to match.
     printf("%.1f falls a match without a rival's help\n", alone);

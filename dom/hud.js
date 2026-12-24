@@ -11,14 +11,18 @@ export const SEATS = [
   { shape: 'M12 1.5L22.5 12L12 22.5L1.5 12z' }, // a diamond
 ];
 const BOT_NAMES = ['Rook', 'Mika', 'Tarn', 'Bruna']; // by temper
-const PICKUP_NAMES = ['Rocket', 'Seeker', 'Pinball', 'Repair', 'Turbo', 'Shield'];
+const PICKUP_NAMES = ['Rocket', 'Seeker', 'Pinball', 'Gum', 'Zapper', 'Remote', 'Skyrocket', 'Repair', 'Turbo', 'Shield'];
 const WEAPON_ICONS = [
   'M4 14l9-9c3-2 6-2 7-1s1 4-1 7l-9 9-2-4z M4 20l3-3',
   'M3 12h6m6 0h6M12 3v6m0 6v6 M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10',
   'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M9 10a3 3 0 0 1 3-2',
+  'M3 17c1-3 4-2 5-5s3-6 6-4s1 4 4 5s4 4 2 5s-18 2-17-1z',
+  'M14 2L5 13h6l-2 9l10-12h-6z',
+  'M5 19v-6h14v6z M12 13V9 M8 6a5.6 5.6 0 0 1 8 0 M12 16h.01',
+  'M12 21v-7 M9 14V7l3-4l3 4v7z M4 6l2 2 M20 6l-2 2 M3 12h2 M21 12h-2',
 ];
 // How a rival was wrecked (sim_how).
-const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'blown up', 'rammed', 'into the wall', 'into the sea'];
+const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the sea'];
 
 export const car = (hud, index, what) => hud[HUD.CARS + index * CAR.SIZE + what];
 
@@ -31,6 +35,15 @@ export function standings(hud) {
   return [0, 1, 2, 3].sort(
     (a, b) => car(hud, b, CAR.SCORE) - car(hud, a, CAR.SCORE) || car(hud, a, CAR.DEATHS) - car(hud, b, CAR.DEATHS) || a - b,
   );
+}
+
+/** The weapons in your car, in the order of the keys 1 to 3: which, and how many rounds.
+ * A remote that is out there comes with `out`: the next press sets it off. */
+export function carried(hud) {
+  return WEAPON_ICONS.map((_, weapon) => {
+    const count = hud[HUD.AMMO + weapon];
+    return { weapon, count: count < 0 ? -1 - count : count, out: count < 0 };
+  }).filter(({ count, out }) => count > 0 || out);
 }
 
 export function clockText(seconds) {
@@ -93,9 +106,8 @@ export class MatchHud {
     p.arms = make(
       root,
       'match-arms',
-      WEAPON_ICONS.map(
-        (d) => `<div class="arm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg><b></b></div>`,
-      ).join('') + '<div class="bar heat"><i></i><span>Gun</span></div>',
+      // Three kinds, and a remote that is out there.
+      '<div class="arm"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><b></b></div>'.repeat(4) + '<div class="bar heat"><i></i><span>Gun</span></div>',
     );
     p.arm = [...p.arms.querySelectorAll('.arm')];
   }
@@ -167,11 +179,18 @@ export class MatchHud {
     this.#fill(p.status.querySelector('.turbo'), hud[HUD.TURBO]);
     p.status.querySelector('.parry').classList.toggle('on', hud[HUD.PARRY] >= 1);
     p.status.querySelector('.shield').classList.toggle('on', hud[HUD.SHIELD] > 0);
-    p.arm.forEach((arm, w) => {
-      const count = hud[HUD.AMMO + w];
-      arm.classList.toggle('has', count > 0);
-      arm.classList.toggle('chosen', hud[HUD.WEAPON] === w);
-      this.#say(arm.querySelector('b'), count > 0 ? String(count) : '');
+    const arms = carried(hud);
+    p.arm.forEach((arm, i) => {
+      const held = arms[i];
+      arm.hidden = !held && i > 2;
+      arm.classList.toggle('has', !!held);
+      arm.classList.toggle('chosen', !!held && hud[HUD.WEAPON] === held.weapon);
+      arm.classList.toggle('out', !!held?.out);
+      if (arm.dataset.weapon !== String(held?.weapon)) {
+        arm.dataset.weapon = held?.weapon;
+        arm.querySelector('path').setAttribute('d', held ? WEAPON_ICONS[held.weapon] : '');
+      }
+      this.#say(arm.querySelector('b'), !held ? '' : held.out ? '!' : String(held.count));
     });
     const heat = p.arms.querySelector('.heat');
     this.#fill(heat, hud[HUD.HEAT]);
@@ -251,10 +270,15 @@ export class MatchHud {
         this.shout(value > 0 ? `+${value}` : `−${-value}`, value > 0 ? 'points' : 'bad', 1500, other > 1 ? `×${other}` : other === 0 && value > 0 ? 'for helping' : '');
         break;
       case EVENT.PICKUP:
-        if (who === me) this.shout(PICKUP_NAMES[other] ?? '', other <= PICKUP.PINBALL ? 'took' : 'took good', 1000);
+        if (who === me) this.shout(PICKUP_NAMES[other] ?? '', other < PICKUP.REPAIR ? 'took' : 'took good', 1000);
         break;
       case EVENT.JAM:
         if (who === me) this.shout('Overheated', 'took', 900);
+        break;
+      case EVENT.STICK:
+        // On your car, or passed on to someone.
+        if (value === PICKUP.REMOTE && other === me) this.shout('Bomb on board', 'bad', 1800, 'ram someone to pass it on');
+        if (value === PICKUP.GUM && other === me) this.shout('Stuck', 'bad', 1100, 'hop to get loose');
         break;
       case EVENT.PARRY:
         if (who === me && value > 0) this.shout('Return to sender', 'good', 1200);

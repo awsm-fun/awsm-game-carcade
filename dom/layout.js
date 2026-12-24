@@ -21,14 +21,14 @@ export const LAYOUT = {
     JAMMED: 11,
     WEAPON: 12,
     AMMO: 13,
-    PARRY: 16,
-    SHIELD: 17,
-    WRECKED: 18,
-    SPEED: 19,
-    CHAIN: 20,
-    THREAT: 21,
-    THREAT_AT: 22,
-    CARS: 23,
+    PARRY: 20,
+    SHIELD: 21,
+    WRECKED: 22,
+    SPEED: 23,
+    CHAIN: 24,
+    THREAT: 25,
+    THREAT_AT: 26,
+    CARS: 27,
   },
   // GAME_HUD_CAR_*: the same for each car
   game_hud_car: {
@@ -68,9 +68,12 @@ export const LAYOUT = {
     POINTS: 15,
     PICKUP: 16,
     PHASE: 17,
+    ZAP: 18,
+    STICK: 19,
+    SNAP: 20,
   },
-  // SIM_PICKUP_*: the first three are the weapons
-  sim_pickup: { ROCKET: 0, SEEKER: 1, PINBALL: 2, REPAIR: 3, TURBO: 4, SHIELD: 5 },
+  // SIM_PICKUP_*: the weapons, then the rest
+  sim_pickup: { ROCKET: 0, SEEKER: 1, PINBALL: 2, GUM: 3, ZAPPER: 4, REMOTE: 5, SKYROCKET: 6, REPAIR: 7, TURBO: 8, SHIELD: 9 },
 };
 
 export const SCREEN = LAYOUT.game_screen;

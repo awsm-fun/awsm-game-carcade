@@ -410,6 +410,44 @@ static void test_the_wheel_turns(void) {
 }
 
 // A minute of four bots, with a renderer that is always a tenth of a second behind.
+static void test_the_other_weapons_are_drawn(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    sim_car *car = &match->cars[0];
+    int first = GAME_HUD_AMMO + SIM_WEAPON_REMOTE;
+    // Gum lies on the road, and then under whoever drives into it.
+    car->ammo[SIM_WEAPON_GUM] = 1;
+    car->weapon = SIM_WEAPON_GUM;
+    headless_key(f->bridge, BRIDGE_KEY_WEAPON, true);
+    run(f, 1.0f);
+    headless_key(f->bridge, BRIDGE_KEY_WEAPON, false);
+    CHECK(shown(f, SLOT_SHOTS, SIM_SHOTS) == 1);
+    CHECK(shown(f, SLOT_GUMMED, SIM_CARS) == 0);
+    car->gummed = 60;
+    run(f, 0.1f);
+    CHECK(shown(f, SLOT_GUMMED, SIM_CARS) == 1);
+    run(f, 1.5f);
+    CHECK(shown(f, SLOT_GUMMED, SIM_CARS) == 0);
+    // The page can tell a remote that waits from one that is still in the car.
+    car->ammo[SIM_WEAPON_REMOTE] = 1;
+    car->weapon = SIM_WEAPON_REMOTE;
+    run(f, 0.1f);
+    CHECK_NEAR(hud(f, first), 1.0, 0.0);
+    headless_key(f->bridge, BRIDGE_KEY_WEAPON, true);
+    run(f, 0.1f);
+    CHECK_NEAR(hud(f, first), -1.0, 0.0);
+    headless_key(f->bridge, BRIDGE_KEY_WEAPON, false);
+    // Lightning is there at once, and soon gone.
+    run(f, 3.0f);
+    int before = shown(f, SLOT_EFFECTS, GAME_EFFECTS);
+    car->ammo[SIM_WEAPON_ZAPPER] = 1;
+    car->weapon = SIM_WEAPON_ZAPPER;
+    headless_key(f->bridge, BRIDGE_KEY_WEAPON, true);
+    run(f, 0.05f);
+    CHECK(shown(f, SLOT_EFFECTS, GAME_EFFECTS) >= before + 3);
+    fixture_free(f);
+}
+
 static void test_nothing_is_lost_on_the_way(void) {
     fixture *f = fixture_new();
     for (int i = 0; i < 600; ++i) {
@@ -433,6 +471,7 @@ int main(void) {
     test_damage_shows();
     test_the_shield_turns_with_the_car();
     test_the_wheel_turns();
+    test_the_other_weapons_are_drawn();
     test_nothing_is_lost_on_the_way();
     test_the_mouse_fights();
     test_settings();

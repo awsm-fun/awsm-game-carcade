@@ -118,7 +118,7 @@ let corner = material_uv(input, 0u) * 2.0 - 1.0;
 let far = length(corner);
 if (m.stretch > 0.0) {
     let body = smoothstep(1.0, 0.0, abs(corner.y)) * smoothstep(1.0, 0.2, abs(corner.x));
-    let hot = m.heat * (1.0 - age * 0.7) * mix(vec3<f32>(1.0, 0.30, 0.06), vec3<f32>(1.0, 0.78, 0.42), (1.0 - age) * body);
+    let hot = m.heat * (1.0 - age * 0.7) * m.spark * mix(vec3<f32>(1.0, 0.38, 0.14), vec3<f32>(1.0), (1.0 - age) * body);
     let left = body * m.alpha * (1.0 - age * age);
     return TransparentShadingOutput(vec4<f32>(hot * left, left));
 }
@@ -164,7 +164,7 @@ return TransparentShadingOutput(vec4<f32>(c * left * 0.40, 0.0));
 """
 
 FX_UNIFORMS = [
-    ("tint", "color3", [0.30, 0.28, 0.27]), ("age", "f32", 0.0), ("loops", "f32", 0.0), ("spread", "f32", 0.25),
+    ("tint", "color3", [0.30, 0.28, 0.27]), ("spark", "color3", [1.0, 0.78, 0.42]), ("age", "f32", 0.0), ("loops", "f32", 0.0), ("spread", "f32", 0.25),
     ("burst", "f32", 2.5), ("rise", "f32", 1.0), ("fall", "f32", 0.0), ("drift", "f32", 0.0),
     ("size", "f32", 0.5), ("size_end", "f32", 1.5), ("stretch", "f32", 0.0),
     ("burn", "f32", 0.0), ("heat", "f32", 10.0), ("alpha", "f32", 0.6),

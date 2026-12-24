@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "sim/cars.h"
+#include "sim/fight.h"
 #include "sim/tuning.h"
 
 static vec3 from_b3(b3Vec3 v) {
@@ -42,7 +43,8 @@ static const sim_shot *find_threat(const sim_match *match, int me) {
     float soonest = 1.6f; // seconds
     for (int i = 0; i < SIM_SHOTS; ++i) {
         const sim_shot *shot = &match->shots[i];
-        if (!shot->live || (shot->owner == me && shot->bounces == 0) || car->wrecked > 0) {
+        if (!shot->live || shot->stuck || (shot->owner == me && shot->bounces == 0) ||
+            car->wrecked > 0) {
             continue;
         }
         vec3 to = vec3_sub(from_b3(car->position), from_b3(shot->position));
@@ -89,6 +91,10 @@ void hud_step(runtime_state *runtime, const game_state *game) {
     };
     for (int w = 0; w < SIM_WEAPONS; ++w) {
         hud[GAME_HUD_AMMO + w] = (float)me->ammo[w];
+    }
+    if (fight_remote(match, game->me) != nullptr) {
+        // The next press sets it off, however many more there are.
+        hud[GAME_HUD_AMMO + SIM_WEAPON_REMOTE] = -1.0f - (float)me->ammo[SIM_WEAPON_REMOTE];
     }
     const sim_shot *threat = find_threat(match, game->me);
     if (threat != nullptr) {
