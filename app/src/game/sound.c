@@ -73,6 +73,7 @@ static void put_car(float *out, const sim_car *car) {
         out[GAME_SOUND_CAR_SUNK] = car->position.y < sea ? 1.0f : 0.0f;
         return; // it does nothing any more
     }
+    out[GAME_SOUND_CAR_WATER] = special_get_wave(car) - special_get_pool(car);
     out[GAME_SOUND_CAR_SPEED] = car->speed;
     out[GAME_SOUND_CAR_DRIVE] = car->drive;
     out[GAME_SOUND_CAR_BOOST] = car->boosting || special_burns(car) ? 1.0f : 0.0f;

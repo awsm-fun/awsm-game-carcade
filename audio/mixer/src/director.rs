@@ -91,6 +91,7 @@ mod level {
     pub const PLACE: f32 = 0.24;
     pub const WHEEL: f32 = 0.85;
     pub const TRAM: f32 = 0.9;
+    pub const WATER: f32 = 0.8;
     pub const INTERFACE: f32 = 0.8;
     pub const MUSIC: f32 = 0.7;
     pub const MUSIC_TITLE: f32 = 1.1;
@@ -112,6 +113,7 @@ const REACH_BLAST: Reach = Reach(30.0);
 const REACH_FLIGHT: Reach = Reach(11.0);
 const REACH_WHEEL: Reach = Reach(26.0);
 const REACH_TRAM: Reach = Reach(45.0);
+const REACH_WATER: Reach = Reach(16.0);
 /// Seconds before the tram comes in: the rails begin to sing.
 const RAILS_KNOW: f32 = 4.0;
 /// The Ferris wheel is big: so much nearer than its middle it begins, m.
@@ -221,6 +223,10 @@ pub struct Director {
     /// Whether each car still drove, and when it last fell into the sea.
     drove: [bool; CARS],
     splash: [f32; CARS],
+    /// Where each car's wave or whirlpool started.
+    water_at: [Option<V3>; CARS],
+    /// And how far it was.
+    water_was: [f32; CARS],
     /// Where the Ferris wheel is or was, and how often each of its news came.
     wheel_at: V3,
     wheel_news: [f32; 5],
@@ -287,6 +293,8 @@ impl Default for Director {
             bullet: [-1.0; CARS],
             drove: [false; CARS],
             splash: [-10.0; CARS],
+            water_at: [None; CARS],
+            water_was: [0.0; CARS],
             wheel_at: [0.0; 3],
             wheel_news: [0.0; 5],
             stills: 0.0,
@@ -483,6 +491,15 @@ impl Director {
         for param in ["bell", "comes", "rolls"] {
             stage.set(TRAM, param, 0.0);
         }
+        for index in 0..CARS {
+            let water = Voice {
+                family: Family::Water,
+                index,
+            };
+            stage.set(water, "still", self.stills);
+            stage.set(water, "wave", 0.0);
+            stage.set(water, "pool", 0.0);
+        }
         // The triggers go on counting: a worklet hears a change, not a number.
         for slot in self.impacts.iter_mut().chain(self.weapons.iter_mut()) {
             slot.until = 0.0;
@@ -531,6 +548,7 @@ impl Director {
     fn car(&mut self, stage: &mut impl Stage, index: usize, car: &[f32], health: f32) {
         let get = |i: u32| car[i as usize];
         let at = v3(car);
+        self.water(stage, index, get(game_sound_car::WATER), at);
         let velocity = v3(&car[game_sound_car::VELOCITY as usize..]);
         let mine = index == self.watched;
         let alive = health > 0.0;
@@ -744,6 +762,44 @@ impl Director {
         if news as u32 != sim_wheel_news::HURT {
             self.bows = self.bows.max(0.8);
         }
+    }
+
+    /// A car's wave: how far from its middle, m. Or its whirlpool: below 0, and -1 is when it
+    /// bursts.
+    fn water(&mut self, stage: &mut impl Stage, index: usize, water: f32, car: V3) {
+        let voice = Voice {
+            family: Family::Water,
+            index,
+        };
+        // Over, or already the next one: nobody may have seen the end of the last.
+        let goes_on = water.abs() >= 0.5 * self.water_was[index].abs();
+        if water == 0.0 || !goes_on {
+            self.water_at[index] = None;
+        }
+        self.water_was[index] = water;
+        let there = self.world > 0.0;
+        let (wave, pool) = (there && water > 0.0, there && water < 0.0);
+        if wave || pool {
+            // The ring around its middle is nearest to you where you look from the middle.
+            // The event says where it began. If that was lost, it was where the car is now.
+            let middle = *self.water_at[index].get_or_insert(car);
+            let to = sub(self.ear, middle);
+            let to = [to[0], 0.0, to[2]];
+            let far = length(to);
+            let at = if far > 0.1 {
+                add_scaled(middle, water.max(0.0) / far, to)
+            } else {
+                middle
+            };
+            let (gain, air, _) = self.hear(at, [0.0; 3], &REACH_WATER);
+            stage.place(voice, at);
+            stage.set(voice, "air", air);
+            stage.set(voice, "gain", gain * level::WATER * self.world);
+        }
+        // It runs flat on its way, as what it does to a car gets less.
+        let high = 1.0 - 0.5 * dsp::ramp(water, 0.0, 32.0);
+        stage.set(voice, "wave", if wave { high } else { 0.0 });
+        stage.set(voice, "pool", if pool { -water } else { 0.0 });
     }
 
     /// The tram, from its bell to its last axle. All of it follows from where it is: no
@@ -999,6 +1055,16 @@ impl Director {
                     Ok(car_special::PIPS) => Fire::Pips,
                     Ok(car_special::BALL) => Fire::Chain,
                     Ok(car_special::AFTERBURN) => Fire::Ignite,
+                    // The water has a voice of its own.
+                    Ok(car_special::WIPEOUT | car_special::UNDERTOW) => {
+                        if let Some(at) = usize::try_from(car)
+                            .ok()
+                            .and_then(|i| self.water_at.get_mut(i))
+                        {
+                            *at = Some(cue.at);
+                        }
+                        return;
+                    }
                     _ => return,
                 };
                 if let Some(chain) = usize::try_from(car)
@@ -1045,6 +1111,16 @@ impl Director {
                 self.fire(stage, Fire::Clang, power, cue.at, held, &REACH_BLAST);
             }
             sim_event::WHEEL => self.wheel(stage, cue),
+            sim_event::THROWN => {
+                self.fire(stage, Fire::Thrown, cue.value, cue.at, mine, &REACH_WEAPON)
+            }
+            sim_event::BURST => {
+                self.fire(stage, Fire::Burst, 1.0, cue.at, false, &REACH_BLAST);
+                let far = length(sub(cue.at, self.ear));
+                let press = 0.5 * (1.0 - far / 35.0).max(0.0);
+                self.pressed = self.pressed.max(press);
+                self.bows = self.bows.max(press);
+            }
             sim_event::REELS if self.screen == game_screen::PLAY => {
                 self.say(stage, Say::Reels, cue.value);
             }
@@ -1184,6 +1260,8 @@ impl Director {
             Fire::Snap => (0.6, 0.4),
             Fire::Harpoon | Fire::Ignite => (0.7, 0.6),
             Fire::Pips => (0.4, 0.7),
+            Fire::Thrown => (0.7, 0.5),
+            Fire::Burst => (1.0, 1.2),
             Fire::Chain => (0.6, 0.6),
             Fire::Bite if power > 0.5 => (0.7, 0.9),
             Fire::Part => (0.6, 0.4),
@@ -1366,8 +1444,8 @@ mod tests {
 
     #[test]
     fn every_car_has_an_engine_a_body_and_a_horn_of_its_own() {
-        // The last ones, from Big Kahuna on, still borrow the Marlin's.
-        const BORROWED: usize = 4;
+        // The last ones, Stretch and Mulch, still borrow the Marlin's.
+        const BORROWED: usize = 2;
         let kinds = crate::layout::car::KINDS as usize;
         assert_eq!(engine::CARS + BORROWED, kinds, "a row in SPECS");
         assert_eq!(road::CARS + BORROWED, kinds, "a row in BODIES");
@@ -1941,6 +2019,91 @@ mod tests {
         assert!(higher > 1.05 && get(&s, "doppler") < 0.95);
         is(&mut s, 0.0, 0.0, 0.0);
         assert_eq!((get(&s, "comes"), get(&s, "rolls")), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_wave_is_heard_where_it_is_nearest_and_a_whirlpool_in_its_middle() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let get = |s: &Heard, what| s.get(Family::Water, 2, what);
+        let place = |s: &Heard| s.places[&(Family::Water as usize, 2)];
+        let water = |x: f32| {
+            let mut h = hud(game_screen::PLAY);
+            h[car_at(2, game_sound_car::WATER)] = x;
+            h
+        };
+        d.frame(&mut s, &water(0.0), 1.0);
+        let ear = d.ear;
+        let at = add_scaled([ear[0], 0.0, ear[2]], 20.0, [1.0, 0.0, 0.0]);
+        let wave = car_special::WIPEOUT as i32;
+        d.cue(&mut s, &with(sim_event::SPECIAL, 2, wave, 0.0, at));
+        assert_eq!((get(&s, "wave"), get(&s, "pool")), (0.0, 0.0));
+        // It comes to me, and has passed me.
+        let mut gains = Vec::new();
+        for (i, front) in [5.0, 20.0, 30.0].into_iter().enumerate() {
+            d.frame(&mut s, &water(front), 1.1 + 0.1 * i as f32);
+            assert!((place(&s)[0] - (at[0] - front)).abs() < 0.01);
+            assert!(get(&s, "wave") > 0.4);
+            gains.push(get(&s, "gain"));
+        }
+        assert!(gains[1] > 1.5 * gains[0] && gains[1] > 1.3 * gains[2]);
+        // A whirlpool stays where it is.
+        d.frame(&mut s, &water(0.0), 1.4);
+        let pool = car_special::UNDERTOW as i32;
+        d.cue(&mut s, &with(sim_event::SPECIAL, 2, pool, 0.0, at));
+        d.frame(&mut s, &water(-0.7), 1.5);
+        assert_eq!((get(&s, "wave"), get(&s, "pool")), (0.0, 0.7));
+        assert_eq!(place(&s), at);
+        // A pause ends it.
+        let stills = get(&s, "still");
+        let mut paused = water(-0.7);
+        paused[game_hud::SCREEN as usize] = game_screen::PAUSED as f32;
+        d.frame(&mut s, &paused, 1.6);
+        assert!(get(&s, "still") > stills);
+        assert_eq!(get(&s, "pool"), 0.0);
+    }
+
+    #[test]
+    fn a_wave_is_heard_at_its_car_if_nobody_said_where() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut h = hud(game_screen::PLAY);
+        d.frame(&mut s, &h, 0.9);
+        // The first one was elsewhere, and is over.
+        let wave = car_special::WIPEOUT as i32;
+        d.cue(
+            &mut s,
+            &with(sim_event::SPECIAL, 2, wave, 0.0, [70.0, 0.0, 0.0]),
+        );
+        h[car_at(2, game_sound_car::WATER)] = -0.9;
+        d.frame(&mut s, &h, 1.0);
+        let place = |s: &Heard| s.places[&(Family::Water as usize, 2)];
+        assert_eq!(place(&s)[0], 70.0);
+        let at = car_at(2, game_sound_car::AT);
+        for (i, before) in [0.0, -0.9].into_iter().enumerate() {
+            h[at] = 5.0 + i as f32;
+            for water in [before, -0.1] {
+                h[car_at(2, game_sound_car::WATER)] = water;
+                d.frame(&mut s, &h, 2.0 + i as f32);
+            }
+            assert_eq!(place(&s)[..], h[at..at + 3], "after {before}");
+        }
+    }
+
+    #[test]
+    fn what_water_does_to_a_car_is_heard() {
+        let at = [6.0, 0.0, 0.0];
+        for (event, other, kind) in [
+            (sim_event::THROWN, 3, Fire::Thrown),
+            (sim_event::BURST, 0, Fire::Burst),
+        ] {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+            d.cue(&mut s, &with(event, 2, other, 1.0, at));
+            let heard = (GUNS..11).any(|i| {
+                s.get(Family::Weapon, i, "kind") == kind as u32 as f32
+                    && s.get(Family::Weapon, i, "trigger") > 0.0
+            });
+            assert!(heard, "{kind:?}");
+        }
     }
 
     #[test]

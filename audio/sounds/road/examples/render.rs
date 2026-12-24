@@ -70,7 +70,10 @@ fn main() {
     });
     save(&folder, "road-hop", &s);
 
-    for (car, name) in ["marlin", "zest", "repo", "comet"].iter().enumerate() {
+    for (car, name) in ["marlin", "zest", "repo", "comet", "kahuna", "riptide"]
+        .iter()
+        .enumerate()
+    {
         let s = run::<Road>(1.6, |t, v| {
             v[param::<Road>("car")] = car as f32;
             v[param::<Road>("surface")] = 1.0;

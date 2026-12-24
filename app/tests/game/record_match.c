@@ -1,7 +1,7 @@
-// record_match.c — a match of four bots, each in another car, as the page's sound is
-// told of it, written to a file: `record_match <file> <seconds> <seed> <arena>`, where the
-// arena is its number. `task audio:mix` makes the whole mix of it, without a browser. No test:
-// nothing here checks anything.
+// record_match.c — a match of four bots as the page's sound is told of it, written to a
+// file: `record_match <file> <seconds> <seed> <arena> <cars>`, where the arena is its
+// number, and the cars are four: 0123. `task audio:mix` makes the whole mix of it, without a
+// browser. No test: nothing here checks anything.
 //
 // The file: how many numbers a frame has; then for every step those numbers, how many
 // events it had, and eleven numbers for each (what, value, where, GAME_CUE_*).
@@ -32,8 +32,8 @@ static void step(runtime_state *runtime, bridge_header *bridge) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 5) {
-        fprintf(stderr, "usage: record_match <file> <seconds> <seed> <arena>\n");
+    if (argc != 6 || strlen(argv[5]) != SIM_CARS) {
+        fprintf(stderr, "usage: record_match <file> <seconds> <seed> <arena> <cars>\n");
         return 2;
     }
     FILE *file = fopen(argv[1], "wb");
@@ -48,8 +48,16 @@ int main(int argc, char **argv) {
     step(&runtime, bridge);
     headless_menu(bridge, GAME_MENU_PLAY, 2);
     step(&runtime, bridge);
-    sim_start(&(sim_setup){.arena = atoi(argv[4]),
-                           .cars = {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+    uint8_t kinds[SIM_CARS];
+    for (int i = 0; i < SIM_CARS; ++i) {
+        kinds[i] = (uint8_t)(argv[5][i] - '0');
+        if (kinds[i] >= CAR_KINDS) {
+            fprintf(stderr, "there is no car %c\n", argv[5][i]);
+            return 2;
+        }
+    }
+    sim_start(&(sim_setup){.arena = (uint8_t)atoi(argv[4]),
+                           .cars = {kinds[0], kinds[1], kinds[2], kinds[3]},
                            .seed = (uint32_t)strtoul(argv[3], nullptr, 10),
                            .bots = {3, 2, 3, 2},
                            .length = 2 * 60 * SIM_HZ}); // so that the last minute is in it

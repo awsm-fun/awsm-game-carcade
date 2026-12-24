@@ -58,7 +58,7 @@ struct Body {
     clank: f32,
 }
 
-pub const CARS: usize = 4;
+pub const CARS: usize = 6;
 const BODIES: [Body; CARS] = [
     // Marlin
     Body {
@@ -95,6 +95,24 @@ const BODIES: [Body; CARS] = [
         weight: 0.9,
         loose: 0.4,
         clank: 1.4,
+    },
+    // Big Kahuna: soft and tall, with boards on the roof and pans in the cupboards.
+    Body {
+        wheelbase: 2.76,
+        tyres: 0.9,
+        pitch: 0.88,
+        weight: 1.1,
+        loose: 1.8,
+        clank: 0.8,
+    },
+    // Riptide: hardly any body at all: a frame, four fat tyres and long springs.
+    Body {
+        wheelbase: 2.2,
+        tyres: 1.1,
+        pitch: 1.18,
+        weight: 0.8,
+        loose: 0.7,
+        clank: 1.1,
     },
 ];
 

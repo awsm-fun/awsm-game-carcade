@@ -5,6 +5,7 @@
 #   sounds/engine     a car's engine, with its gearbox and turbo
 #   sounds/road       what a car touches: tyres on each surface, landings, scraping, wind
 #   sounds/impact     blows: car on car, on walls, on loose things, bullets on metal
+#   sounds/water      a wave and a whirlpool, where no water should be
 #   sounds/weapon     what is fired and what blows up
 #   sounds/flight     what is in the air: rocket, seeker, pinball, remote, skyrocket
 #   sounds/interface  countdown, points, warnings, menus
@@ -19,7 +20,7 @@
 # `cargo build --release -p engine --features module`.
 #
 # It is one node and not one for each voice: a node with parameters costs the browser about
-# a third of a percent of a core even when it is silent, and there are 41 voices.
+# a third of a percent of a core even when it is silent, and there are 45 voices.
 [workspace]
 members = ["mixer", "sounds/*"]
 default-members = ["mixer"]
@@ -43,6 +44,7 @@ master = { path = "sounds/master" }
 place = { path = "sounds/place" }
 road = { path = "sounds/road" }
 tram = { path = "sounds/tram" }
+water = { path = "sounds/water" }
 weapon = { path = "sounds/weapon" }
 wheel = { path = "sounds/wheel" }
 

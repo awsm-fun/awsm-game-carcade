@@ -16,6 +16,8 @@
 //! Middle of the energy, pulling: Repo 130 .. 220 Hz, Marlin 290 .. 390, Zest and Comet
 //! 600 .. 1000. Those two differ in how it is spread: Zest rasps in a band around 1000 Hz
 //! that stays where it is, Comet sings a few clean lines that climb with the revs.
+//! Big Kahuna is as far down as the Marlin, but fires half as often and beats on tin around
+//! 640 Hz; Riptide barks around 1600 Hz, with its middle at 950 .. 1050.
 //!
 //! Aims, Marlin, at a gain of 1:
 //! * pulling: -20 dB rms, middle of the energy 250 .. 700 Hz, under -20 dB above 1600 Hz
@@ -99,7 +101,7 @@ struct Horn {
     loud: f32,
 }
 
-pub const CARS: usize = 4;
+pub const CARS: usize = 6;
 const SPECS: [Spec; CARS] = [
     // Marlin: a big old V8 (1-8-4-3-6-5-7-2, odd numbers on the left), an automatic with
     // three long gears, and mufflers that have seen better days.
@@ -266,6 +268,88 @@ const SPECS: [Spec; CARS] = [
             swell: 0.012,
             bell: 1700.0,
             loud: 2.2,
+        },
+        level: 0.68,
+    },
+    // Big Kahuna: a flat four with a fan instead of water, asthmatic and never in a hurry. It
+    // putters through two thin tailpipes, and its valves tick like a sewing machine.
+    Spec {
+        order: &[0, 1, 0, 1],
+        strength: &[1.0, 0.84, 1.1, 0.76],
+        idle: 800.0,
+        top: 4300.0,
+        slip: 1200.0,
+        gears: &[400.0, 225.0, 148.0, 105.0],
+        flywheel: 1.2,
+        shift: 1.5,
+        sigh: [0.020, 0.0075],
+        front: [700.0, 2300.0],
+        headers: 19,
+        loose: 14.0,
+        pipe: [216, 228],
+        joined: 0.8,
+        muffler: [600.0, 1100.0, 2200.0],
+        rasp: 1.1,
+        boom: [(330.0, 1.6, 0.4), (640.0, 2.4, 5.0), (980.0, 2.2, 2.5)],
+        intake: (260.0, 0.5),
+        clatter: Clatter {
+            hz: 2300.0,
+            loud: 0.16,
+            pulling: 0.5,
+            far: 0.3,
+        },
+        whine: 0.9,
+        whistle: 0.0,
+        crackle: 0.5,
+        lope: 1.4,
+        // Two that don't quite agree: hey there.
+        horn: Horn {
+            notes: [311.0, 392.0, 0.0],
+            swap: 0.34,
+            swell: 0.05,
+            bell: 900.0,
+            loud: 2.2,
+        },
+        level: 0.52,
+    },
+    // Riptide: three cylinders of a snowmobile, and nothing between them and the beach: short
+    // open pipes that bark, revs that fall as fast as they come, and pops whenever it lifts.
+    Spec {
+        order: &[0, 1, 0],
+        strength: &[1.0, 0.86, 1.08],
+        idle: 1000.0,
+        top: 8200.0,
+        slip: 2300.0,
+        gears: &[815.0, 454.0, 289.0, 197.0],
+        flywheel: 0.6,
+        shift: 0.6,
+        sigh: [0.012, 0.0035],
+        front: [1500.0, 5200.0],
+        headers: 15,
+        loose: 8.0,
+        pipe: [150, 140],
+        joined: 0.3,
+        muffler: [1500.0, 2800.0, 4600.0],
+        rasp: 2.2,
+        boom: [(750.0, 2.0, 0.5), (1600.0, 2.0, 5.0), (2900.0, 1.8, 3.4)],
+        intake: (340.0, 0.9),
+        clatter: Clatter {
+            hz: 3000.0,
+            loud: 0.05,
+            pulling: 0.3,
+            far: 0.0,
+        },
+        whine: 1.1,
+        whistle: 0.0,
+        crackle: 1.8,
+        lope: 1.2,
+        // A quick trill.
+        horn: Horn {
+            notes: [784.0, 988.0, 0.0],
+            swap: 0.09,
+            swell: 0.008,
+            bell: 2000.0,
+            loud: 1.7,
         },
         level: 0.68,
     },
@@ -888,7 +972,7 @@ mod tests {
     use dsp::measure::{db, report, Report, SR};
 
     /// `turbo_speed` in app/src/sim/cars.c, m/s.
-    const TURBO_SPEED: [f32; CARS] = [44.0, 43.0, 38.0, 52.0];
+    const TURBO_SPEED: [f32; CARS] = [44.0, 43.0, 38.0, 52.0, 39.5, 40.5];
 
     /// Two seconds of a car at one speed, and how often it fires.
     fn at(car: usize, set: &[(P, f32)]) -> (Report, f32) {

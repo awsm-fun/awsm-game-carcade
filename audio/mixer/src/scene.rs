@@ -56,6 +56,7 @@ pub fn busy(screen: u32) -> Vec<f32> {
         set(game_sound_car::SURFACE, far);
         set(game_sound_car::SCRAPE, 5.0 * far);
         set(game_sound_car::SCRAPE_ON, far);
+        set(game_sound_car::WATER, 10.0 * far - 0.5);
     }
     // The tram is beside me.
     let tram = (game_hud::SOUND + game_sound::TRAM) as usize;
