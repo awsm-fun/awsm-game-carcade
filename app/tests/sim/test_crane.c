@@ -115,7 +115,7 @@ static void test_it_warns(void) {
 static void test_every_ride_ends_where_it_should(void) {
     const arena_crane *crane = &arena_get_spec(ARENA_DRYDOCK)->crane;
     int rides = 0, docks = 0;
-    float worst = 0.0f;
+    float worst = 0.0f, fastest = 0.0f;
     for (int turn = 0; turn < crane->mark_count * crane->drop_count; ++turn) {
         for (int kind = 0; kind < CAR_KINDS; ++kind) {
             for (int way = 0; way < 3; ++way) {
@@ -126,17 +126,24 @@ static void test_every_ride_ends_where_it_should(void) {
                 if (way == 2) {
                     b3World_SetGravity(match()->world, (b3Vec3){0.0f, -0.28f * SIM_GRAVITY, 0.0f});
                 }
+                const float *to = drop_of(turn);
                 bool torn = false;
+                float swings = 0.0f; // sideways, when it opens
                 for (int t = 0; t < 780 && seen[SIM_EVENT_WRECK] == 0; ++t) {
                     run(1);
                     crane_now now;
                     crane_look(match(), &now);
                     torn = torn || (now.carries && !crane_holds(match(), 0));
-                    if (seen[SIM_EVENT_DROP] == 1 && car(0)->grounded >= 2) {
+                    if (now.carries) {
+                        b3Vec3 v = car(0)->velocity;
+                        swings = sqrtf(v.x * v.x + v.z * v.z);
+                    }
+                    // On its wheels, and not on a barrel that falls with it.
+                    if (seen[SIM_EVENT_DROP] == 1 && car(0)->grounded >= 2 &&
+                        car(0)->position.y < to[1] + 1.0f) {
                         break;
                     }
                 }
-                const float *to = drop_of(turn);
                 b3Vec3 at = car(0)->position;
                 float miss = b3Length((b3Vec3){at.x - to[0], 0.0f, at.z - to[2]});
                 bool good = !torn && seen[SIM_EVENT_GRAB] == 1 && seen[SIM_EVENT_DROP] == 1 &&
@@ -148,14 +155,17 @@ static void test_every_ride_ends_where_it_should(void) {
                            (double)miss, (double)at.y);
                 }
                 CHECK(good);
+                fastest = b3MaxFloat(fastest, swings);
                 worst = dock ? worst : b3MaxFloat(worst, miss);
                 rides += 1;
                 docks += dock;
             }
         }
     }
-    printf("%d rides, %d of them into the dock; the others came down %.1f m off at most\n", rides,
-           docks, (double)worst);
+    printf("%d rides, %d of them into the dock; the others came down %.1f m off at most, let go "
+           "at %.1f m/s sideways at most\n",
+           rides, docks, (double)worst, (double)fastest);
+    CHECK(fastest < 2.5f); // it hangs nearly still by then, in low gravity too
     CHECK(docks > 0 && docks < rides / 2);
 }
 
@@ -393,13 +403,14 @@ static void test_it_rewinds(void) {
 static void test_not_the_one_inside(void) {
     int turn = a_turn_over(false);
     begin(turn, CAR_MULCH, 0);
-    match()->tick -= 40;
-    put_on_mark(turn, 0, 0.0f, -2.6f, 0.0f);
-    put_on_mark(turn, 1, 0.0f, 2.2f, 0.0f);
+    match()->tick += 40; // it chews for longer than the crane still needs
+    put_on_mark(turn, 0, 0.0f, -3.0f, 0.0f);
+    put_on_mark(turn, 1, 0.0f, 2.9f, 0.0f);
     car(0)->special = 1.0f;
     in[0].buttons = SIM_BUTTON_SPECIAL;
-    run(1);
+    run(1); // the mouth opens
     in[0].buttons = 0;
+    run(1); // and bites
     CHECK(seen[SIM_EVENT_SWALLOW] == 1 && car(1)->inside == 0);
     float ground = car(0)->position.y, highest = 0.0f;
     while (seen[SIM_EVENT_GRAB] == 0) {

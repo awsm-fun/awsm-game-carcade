@@ -544,9 +544,9 @@ static void gulp(sim_match *m, int index, sim_events *events) {
         const car_spec *its = car_get_spec(other->kind);
         float half = b3LerpFloat(its->half_width, its->half_length, along);
         if (i == index || sim_is_out(other) || other->meal >= 0 || other->shield > 0 ||
-            claw_holds(m, i) || crane_holds(m, i) || to.z < 0.0f || to.z > spec->half_length + half + GULP_REACH ||
-            b3AbsFloat(to.x) > GULP_WIDE || b3AbsFloat(to.y) > 1.6f ||
-            wall_between(car_middle(car), car_middle(other))) {
+            claw_holds(m, i) || crane_holds(m, i) || to.z < 0.0f ||
+            to.z > spec->half_length + half + GULP_REACH || b3AbsFloat(to.x) > GULP_WIDE ||
+            b3AbsFloat(to.y) > 1.6f || wall_between(car_middle(car), car_middle(other))) {
             continue;
         }
         if (other->parry > 0) {

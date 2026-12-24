@@ -210,8 +210,9 @@ void crane_move(sim_match *m, sim_events *events) {
         b3DistanceJoint_SetLengthRange(held->joint, 0.0f, held->rope);
         b3BodyId body = b3Joint_GetBodyB(held->joint);
         b3Vec3 v = b3Body_GetLinearVelocity(body);
-        v.x += (went.x - v.x) * CRANE_CALM * SIM_DT;
-        v.z += (went.z - v.z) * CRANE_CALM * SIM_DT;
+        // Down too: in low gravity it falls slower than the magnet comes down, and the
+        // slack rope would throw it about.
+        v = b3MulAdd(v, CRANE_CALM * SIM_DT, b3Sub(went, v));
         b3Body_SetLinearVelocity(body, v);
         // Whoever got it onto the mark still gets the points when it lands in the dock.
         if (car && m->cars[index].last_by >= 0 && m->tick - m->cars[index].last_tick < BLAME) {
