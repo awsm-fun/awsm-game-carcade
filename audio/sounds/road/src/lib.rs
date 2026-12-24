@@ -42,10 +42,10 @@ enum P {
 }
 
 /// ARENA_SURFACE_* in app/src/sim/arena.h.
-const WOOD: usize = 0;
-const CONCRETE: usize = 1;
-const METAL: usize = 2;
-const SAND: usize = 3;
+pub const WOOD: usize = 0;
+pub const CONCRETE: usize = 1;
+pub const METAL: usize = 2;
+pub const SAND: usize = 3;
 
 /// Metres from one board to the next, and from the front wheels to the back ones.
 const BOARD: f32 = 0.23;
@@ -379,7 +379,7 @@ impl Road {
 
         let quick = toward(0.035, n, sr);
         for (now, want) in self.slide.iter_mut().zip(slip) {
-            *now += (want - *now) * quick;
+            *now = settle(*now + (want - *now) * quick);
         }
         let (squeals, scrubs, high) = RUBBER[on];
         let slides = self.slide;
@@ -408,7 +408,7 @@ impl Road {
         ];
         let quick_k = OnePole::k(95.0, sr);
 
-        self.rattle *= 1.0 - dt / 0.11;
+        self.rattle = settle(self.rattle * (1.0 - dt / 0.11));
         let slap_k = SvfK::new(310.0, 0.7, sr);
         self.spring += dt;
 

@@ -74,7 +74,8 @@ sweep for explosions; FM or physical models for the interface and music.
 - **Voices are persistent.** To play, set the parameters and change `trigger` last.
 - Silence is free: an idle voice returns at once.
 - In `process`: no allocation, no locks, no panics, nothing that can become NaN. Work out
-  slow things (coefficients, envelopes) once every 16 samples.
+  slow things (coefficients, envelopes) once every 16 samples. What dies away has to end at
+  exactly 0: the parts in `dsp` do, and `dsp::settle` is for your own.
 - Optimize for speed, not size.
 - The C game says what happened, with how much force and where. The page passes it on. The
   sound decides what that sounds like. Nothing in the audio ever feeds back into the

@@ -164,7 +164,7 @@ impl Drive {
         } else {
             self.rpm > s.top
         };
-        self.rpm = self.rpm.clamp(0.0, 1.06 * s.top);
+        self.rpm = settle(self.rpm.clamp(0.0, 1.06 * s.top));
 
         // Load: the gas that burns. Standing it needs a little; coasting it gets none.
         let standing = 0.24 * (1.0 - ramp(self.rpm, s.idle, 2.0 * s.idle));
@@ -388,7 +388,7 @@ impl Engine {
         }
         self.was_turbo = on;
         let time = if on { 0.42 } else { 0.55 };
-        self.spool += (f32::from(on) - self.spool) * (1.0 - (-dt / time).exp());
+        self.spool = settle(self.spool + (f32::from(on) - self.spool) * (1.0 - (-dt / time).exp()));
         self.kick += dt;
         self.vent_time += dt;
     }
@@ -416,7 +416,7 @@ impl Engine {
             self.crackle = self.crackle.max(0.45 * revs);
         }
         self.was_load = load;
-        self.crackle *= 1.0 - dt / 0.45;
+        self.crackle = settle(self.crackle * (1.0 - dt / 0.45));
         if load > 0.6 && !self.vent_alive() {
             self.crackle *= 0.9;
         }
@@ -500,7 +500,7 @@ impl Engine {
             let mut heard = [0.0f32; 2];
             for (b, pipe) in self.pipes.iter_mut().enumerate() {
                 let slot = &mut pipe.coming[self.at];
-                pipe.gas = pipe.gas * sigh + *slot;
+                pipe.gas = settle(pipe.gas * sigh + *slot);
                 *slot = 0.0;
                 let gas = pipe.gas * (1.0 + hiss * self.rng.bi());
                 let x = pipe.front.low(gas, front) * bite;
@@ -528,7 +528,7 @@ impl Engine {
 
             // ── The rest of it ──
             let noise = self.rng.bi();
-            self.suck *= gulp;
+            self.suck = settle(self.suck * gulp);
             let gulped = self.suck * open;
             let air = self.intake[0].run(gulped, &breath[0]).band * 0.9
                 + self.intake[1]
@@ -536,7 +536,7 @@ impl Engine {
                     .band
                     * 0.45
                 + self.intake[2].run(gulped * noise, &breath[2]).band * 0.22;
-            self.ticks *= tick;
+            self.ticks = settle(self.ticks * tick);
             let taps = self.valves.run(noise * self.ticks, &tappet).band * tapping;
             let knock = self.clunk.push(self.pushed) * 1.3;
             self.pushed = 0.0;

@@ -100,6 +100,19 @@ pub fn turn(phase: &mut f32, step: f32) {
         *phase -= 1.0;
     }
 }
+/// What is quieter than this (-300 dB) is over.
+const GONE: f32 = 1.0e-15;
+/// Everything that dies away goes through here, so that it ends at exactly 0. By itself it
+/// would shrink for ever, and with numbers under 1e-38 some processors take a hundred
+/// times as long: enough to make the sound drop out.
+#[inline]
+pub fn settle(x: f32) -> f32 {
+    if x.abs() < GONE {
+        0.0
+    } else {
+        x
+    }
+}
 /// A ceiling at ±1 that is reached softly; nearly nothing changes below ±0.4.
 #[inline]
 pub fn soft(x: f32) -> f32 {
@@ -120,6 +133,12 @@ impl OnePole {
     }
     #[inline]
     pub fn low(&mut self, x: f32, k: f32) -> f32 {
+        self.0 = settle(self.quick(x, k));
+        self.0
+    }
+    /// `low` for who calls `settle` on it now and then, once a block or more often.
+    #[inline]
+    fn quick(&mut self, x: f32, k: f32) -> f32 {
         self.0 += k * (x - self.0);
         self.0
     }
@@ -172,6 +191,10 @@ impl Svf {
         let v2 = self.b + k.a2 * self.a + k.a3 * v3;
         self.a = 2.0 * v1 - self.a;
         self.b = 2.0 * v2 - self.b;
+        // Together: while it rings, each of them goes through 0 again and again.
+        if self.a.abs() + self.b.abs() < GONE {
+            *self = Svf::default();
+        }
         Bands {
             low: v2,
             band: k.k * v1,
@@ -191,6 +214,10 @@ pub struct Modes<const N: usize> {
     a1: [f32; N],
     a2: [f32; N],
     gain: [f32; N],
+    /// Counts the pushes: whether it still rings is looked up every 16th.
+    pushes: u32,
+    /// Nothing moves, so that without a push there is nothing to do.
+    rests: bool,
 }
 
 impl<const N: usize> Default for Modes<N> {
@@ -201,6 +228,8 @@ impl<const N: usize> Default for Modes<N> {
             a1: [0.0; N],
             a2: [0.0; N],
             gain: [0.0; N],
+            pushes: 0,
+            rests: true,
         }
     }
 }
@@ -223,6 +252,10 @@ impl<const N: usize> Modes<N> {
     }
     #[inline]
     pub fn push(&mut self, force: f32) -> f32 {
+        if self.rests && force == 0.0 {
+            return 0.0;
+        }
+        self.rests = false;
         let mut sum = 0.0;
         for i in 0..N {
             let y = self.a1[i] * self.y1[i] + self.a2[i] * self.y2[i] + self.gain[i] * force;
@@ -230,11 +263,26 @@ impl<const N: usize> Modes<N> {
             self.y1[i] = y;
             sum += y;
         }
+        self.pushes = self.pushes.wrapping_add(1);
+        if self.pushes.is_multiple_of(SLICE as u32) {
+            self.settle();
+        }
         sum
+    }
+    fn settle(&mut self) {
+        self.rests = true;
+        for (y1, y2) in self.y1.iter_mut().zip(self.y2.iter_mut()) {
+            if y1.abs() + y2.abs() < GONE {
+                (*y1, *y2) = (0.0, 0.0);
+            } else {
+                self.rests = false;
+            }
+        }
     }
     pub fn still(&mut self) {
         self.y1 = [0.0; N];
         self.y2 = [0.0; N];
+        self.rests = true;
     }
 }
 
@@ -316,7 +364,7 @@ impl Fade {
     #[inline]
     pub fn step(&mut self) -> f32 {
         let y = self.level;
-        self.level *= self.factor;
+        self.level = settle(self.level * self.factor);
         y
     }
 }
@@ -343,6 +391,14 @@ impl Out {
         self.deep = OnePole::k(38.0, sr);
         self.k = OnePole::k(glide(19_000.0, 900.0, air.clamp(0.0, 1.0)), sr);
         let gain = gain.clamp(0.0, 4.0);
+        self.gain = settle(self.gain);
+        for pole in [&mut self.left, &mut self.right]
+            .into_iter()
+            .chain(&mut self.floor)
+            .flatten()
+        {
+            pole.0 = settle(pole.0);
+        }
         if !self.fresh {
             self.fresh = true;
             self.gain = gain;
@@ -361,14 +417,14 @@ impl Out {
         self.gain += self.step;
         let (k, deep) = (self.k, self.deep);
         let [fl, fr] = &mut self.floor;
-        let l = fl[0].high(l, deep);
-        let l = fl[1].high(l, deep);
-        let r = fr[0].high(r, deep);
-        let r = fr[1].high(r, deep);
-        let a = self.left[0].low(l, k);
-        let l = self.left[1].low(a, k);
-        let b = self.right[0].low(r, k);
-        let r = self.right[1].low(b, k);
+        let l = l - fl[0].quick(l, deep);
+        let l = l - fl[1].quick(l, deep);
+        let r = r - fr[0].quick(r, deep);
+        let r = r - fr[1].quick(r, deep);
+        let a = self.left[0].quick(l, k);
+        let l = self.left[1].quick(a, k);
+        let b = self.right[0].quick(r, k);
+        let r = self.right[1].quick(b, k);
         (soft(l * self.gain), soft(r * self.gain))
     }
 }
@@ -418,5 +474,76 @@ mod tests {
         let top = |a: usize| out[a..a + 480].iter().fold(0.0f32, |m, x| m.max(x.abs()));
         let fall = 20.0 * (top(24_000) / top(0)).log10();
         assert!((-62.0..-57.0).contains(&fall), "{fall}");
+    }
+
+    /// Pushes it once and then leaves it alone for ten seconds.
+    fn left_alone(mut step: impl FnMut(f32)) {
+        for i in 0..480_000 {
+            step(if i < 40 { 1.0 } else { 0.0 });
+        }
+    }
+
+    #[test]
+    fn what_dies_away_ends_at_exactly_nothing() {
+        let sr = 48_000.0;
+        // Slow and quick ones: what is left has to be 0, and not a number so small that
+        // counting with it is slow.
+        for hz in [8.0, 60.0, 900.0, 19_000.0] {
+            let mut p = OnePole::default();
+            left_alone(|x| {
+                p.low(x, OnePole::k(hz, sr));
+            });
+            assert_eq!(p.0, 0.0, "one pole, {hz} Hz");
+        }
+        for (hz, q) in [(27.0, 0.5), (210.0, 0.5), (1050.0, 6.0), (15_000.0, 0.7)] {
+            let mut f = Svf::default();
+            left_alone(|x| {
+                f.run(x, &SvfK::new(hz, q, sr));
+            });
+            assert_eq!((f.a, f.b), (0.0, 0.0), "filter, {hz} Hz");
+        }
+        let mut m = Modes::<4>::default();
+        for (i, (hz, seconds)) in [(61.0, 0.7), (440.0, 0.3), (3800.0, 0.02), (9000.0, 0.001)]
+            .into_iter()
+            .enumerate()
+        {
+            m.set(i, hz, seconds, 1.0, sr);
+        }
+        left_alone(|x| {
+            m.push(x);
+        });
+        assert_eq!((m.y1, m.y2), ([0.0; 4], [0.0; 4]), "modes");
+        for air in [0.0, 1.0] {
+            let (mut out, mut i) = (Out::default(), 0);
+            left_alone(|x| {
+                if i % MAX_FRAMES == 0 {
+                    out.set(air, 1.0, MAX_FRAMES, sr);
+                }
+                i += 1;
+                out.run(x, x);
+            });
+            let poles = [out.left, out.right, out.floor[0], out.floor[1]];
+            assert!(poles.iter().flatten().all(|p| p.0 == 0.0), "out, {air}");
+        }
+        for seconds in [0.004, 0.75] {
+            let mut f = Fade::new(1.0, seconds, sr);
+            left_alone(|_| {
+                f.step();
+            });
+            assert_eq!(f.level, 0.0, "fade, {seconds} s");
+        }
+    }
+
+    #[test]
+    fn what_rests_can_be_pushed_again() {
+        let mut m = Modes::<1>::default();
+        m.set(0, 440.0, 0.02, 1.0, 48_000.0);
+        let mut ring = || {
+            let first = m.push(1.0);
+            (0..24_000).fold(first.abs(), |most, _| most.max(m.push(0.0).abs()))
+        };
+        let once = ring();
+        assert!(once > 0.0);
+        assert_eq!(once, ring());
     }
 }
