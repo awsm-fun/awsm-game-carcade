@@ -11,15 +11,20 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
+import coach  # noqa: E402
+import comet  # noqa: E402
 import golden_hour  # noqa: E402
 import kit  # noqa: E402
 import marlin  # noqa: E402
 import pier  # noqa: E402
+import repo  # noqa: E402
 import shaders  # noqa: E402
 import things  # noqa: E402
+import zest  # noqa: E402
 from bundle import Mesh, Scene  # noqa: E402
 
 TEXTURES = pathlib.Path(__file__).parent / "../../media/original/textures"
+CARS = (marlin, zest, repo, comet)
 MATTE = ("plain", "cloth", "leaves", "bark", "sand", "rubber")
 
 
@@ -50,33 +55,39 @@ def picture(scene, name, kind):
 
 
 def cars(scene, shader):
-    """Four Marlins in their paint, a burnt one, and a wheel."""
-    art = marlin.finish(marlin.car())
+    """Every car: four in their seats' paint, a burnt one, a wheel, and the turbo's flames."""
     glow = lambda strength: {"shader": shader["glow"], "uniforms": {"strength": ("f32", strength)}, "shadow": False}
     parts = {
         "trim": {"roughness": 0.55},
         "metal": {"metallic": 1.0, "roughness": 0.24},
         "glass": {"base": (0.012, 0.016, 0.022), "roughness": 0.05},
         "lamp": glow(5.0), "tail": glow(1.7),
+        "rust": surface(scene, "paint", 1.6, 0.8, worn=False),
     }
-    for seat in range(4):
-        name = f"car_marlin_{seat + 1}"
-        scene.group(name, template=True)
-        scene.mesh("paint", art["paint"], group=name, metallic=1.0, roughness=1.0, normal_scale=0.8,
-                   base_color_texture=picture(scene, f"livery_{seat + 1}_color", "albedo"),
-                   normal_texture=picture(scene, "livery_normal", "normal"),
-                   metallic_roughness_texture=picture(scene, "livery_surface", "metallic_roughness"),
-                   occlusion_texture=picture(scene, "livery_surface", "metallic_roughness"),
-                   extensions={"clearcoat": {"factor": 1.0, "roughness_factor": 0.05}})
-        for part, look in parts.items():
-            scene.mesh(part, art[part], group=name, **look)
-    scene.mesh("wreck_marlin", marlin.wreck(art), roughness=0.9, template=True)
-    wheel = marlin.wheel()
-    scene.group("wheel_marlin", template=True)
-    scene.mesh("tyre", wheel["tyre"], group="wheel_marlin", roughness=0.86)
-    scene.mesh("rim", wheel["metal"], group="wheel_marlin", metallic=1.0, roughness=0.3)
-    for name, one in (("car", art), ("wheel", wheel)):
-        print(name, sum(len(m.indices) // 3 for m in one.surfaces.values()), "triangles")
+    for model in CARS:
+        kind = model.__name__
+        art = coach.finish(model.car(), getattr(model, "LAY", None))
+        for seat in range(4):
+            name = f"car_{kind}_{seat + 1}"
+            scene.group(name, template=True)
+            # The four liveries fit every car: each says how they lie on it (LAY).
+            scene.mesh("paint", art["paint"], group=name, metallic=1.0, roughness=1.0, normal_scale=0.8,
+                       base_color_texture=picture(scene, f"livery_{seat + 1}_color", "albedo"),
+                       normal_texture=picture(scene, "livery_normal", "normal"),
+                       metallic_roughness_texture=picture(scene, "livery_surface", "metallic_roughness"),
+                       occlusion_texture=picture(scene, "livery_surface", "metallic_roughness"),
+                       extensions={"clearcoat": {"factor": 1.0, "roughness_factor": 0.05}})
+            for part, look in parts.items():
+                if part in art.surfaces:
+                    scene.mesh(part, art[part], group=name, **look)
+        scene.mesh(f"wreck_{kind}", coach.wreck(art), roughness=0.9, template=True)
+        wheel = model.wheel()
+        scene.group(f"wheel_{kind}", template=True)
+        scene.mesh("tyre", wheel["tyre"], group=f"wheel_{kind}", roughness=0.86)
+        scene.mesh("rim", wheel["metal"], group=f"wheel_{kind}", metallic=1.0, roughness=0.3)
+        scene.mesh(f"fx_turbo_{kind}", things.turbo(model.PIPES, **getattr(model, "FLAMES", {})), template=True, **glow(9.0))
+        for name, one in (("car", art), ("wheel", wheel)):
+            print(kind, name, sum(len(m.indices) // 3 for m in one.surfaces.values()), "triangles")
 
 
 def wheel(scene, shader):
