@@ -383,6 +383,11 @@ uint64_t sim_hash(void) {
         if (B3_IS_NON_NULL(car->ball)) {
             mix_body(&hash, car->ball);
         }
+        if (car->special_met != 0) {
+            float wave[] = {car->special_at.x, car->special_at.y, car->special_at.z,
+                            (float)car->special_met};
+            mix(&hash, wave, sizeof wave);
+        }
     }
     for (int i = 0; i < SIM_SHOTS; ++i) {
         const sim_shot *shot = &match->shots[i];

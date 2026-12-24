@@ -217,6 +217,23 @@ static bool good_moment(const sim_match *m, int index, int seen) {
     }
 }
 
+// Whether something that starts here and runs along the ground would catch a rival who
+// is near, or two that are further off.
+static bool would_catch(const sim_match *m, int index, float one, float two) {
+    int near = 0, far = 0;
+    for (int i = 0; i < SIM_CARS; ++i) {
+        const sim_car *other = &m->cars[i];
+        b3Vec3 to = b3Sub(other->position, m->cars[index].position);
+        if (i == index || other->wrecked > 0 || other->grounded == 0 ||
+            b3AbsFloat(to.y) > 0.8f * WAVE_HIGH) {
+            continue;
+        }
+        near += b3Length(to) < one ? 1 : 0;
+        far += b3Length(to) < two ? 1 : 0;
+    }
+    return near > 0 || far > 1;
+}
+
 // Whether now is the moment for its special move.
 static bool special_moment(const sim_match *m, int index) {
     const sim_car *car = &m->cars[index];
@@ -230,6 +247,11 @@ static bool special_moment(const sim_match *m, int index) {
     case CAR_SPECIAL_BALL:
         return rival_there(m, index, 0.0f, 16.0f, 1.0f) ||
                rival_there(m, index, 0.0f, 12.0f, -1.0f);
+    case CAR_SPECIAL_WIPEOUT:
+        // Whoever stands on the ground nearby, and best before they are out of the way.
+        return car->grounded > 0 && would_catch(m, index, 13.0f, 24.0f);
+    case CAR_SPECIAL_UNDERTOW:
+        return car->grounded > 0 && would_catch(m, index, 0.6f * POOL_REACH, 0.95f * POOL_REACH);
     default:
         // Straight at someone, further off once it is fast, or away from whoever is right
         // behind and gets the fire.

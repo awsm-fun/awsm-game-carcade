@@ -217,6 +217,8 @@ def lightning(seed, long=3.0):
 
 
 ROPE_LONG, CHAIN_LONG = 48.0, 6.0  # m, as the game's greatest distances
+WAVE_FAR = 32.5  # as far as it rolls, and how far the whirlpool pulls: app/src/sim/tuning.h
+POOL_REACH = 16.0
 
 
 def rope():
@@ -263,6 +265,45 @@ def harpoon():
         art.put("metal", tube([(0.06 * x, 0.06 * y, 0.46), (0.22 * x, 0.22 * y, 0.20), (0.27 * x, 0.27 * y, 0.05)], [0.045, 0.035, 0.008], steel, 7))
     art.put("bright", lathe([(0.055, -0.62), (0.075, -0.60), (0.075, -0.44), (0.055, -0.42)], (0.0, 0.42, 0.85), 12), (0, 0, 0), quat(0, -90))
     return art
+
+
+def wave(whole):
+    """A breaking wave in a ring, `whole` metres from its middle, rolling outwards."""
+    side = [(-5.6, 0.02), (-4.0, 0.10), (-2.7, 0.34), (-1.6, 0.80), (-0.8, 1.32), (-0.2, 1.66), (0.3, 1.74), (0.68, 1.56), (0.74, 1.28), (0.48, 1.12), (0.24, 0.76), (0.28, 0.32), (0.70, 0.0)]
+    mesh, sides, n = Mesh(), 72, len(side)
+    for k in range(sides + 1):
+        a = 2 * math.pi * k / sides
+        for i, (out, y) in enumerate(side):
+            before, after = side[max(i - 1, 0)], side[min(i + 1, n - 1)]
+            slope = unit((before[1] - after[1], after[0] - before[0], 0))
+            mesh.positions.append(((whole + out) * math.sin(a), y, (whole + out) * math.cos(a)))
+            mesh.normals.append((slope[0] * math.sin(a), slope[1], slope[0] * math.cos(a)))
+            mesh.uvs.append((k / sides, i / (n - 1))), mesh.colors.append((1, 1, 1))
+    for k in range(sides):
+        for i in range(n - 1):
+            a, b = k * n + i, (k + 1) * n + i
+            mesh.indices += [a, b, b + 1, a, b + 1, a + 1]
+    return mesh
+
+
+def pool(reach):
+    """A whirlpool: a bank of water around a hollow, `reach` metres wide. uv: around, and
+    outwards."""
+    side = [(0.0, 0.05), (0.05, 0.05), (0.12, 0.09), (0.22, 0.19), (0.34, 0.33), (0.47, 0.46), (0.60, 0.53), (0.73, 0.47), (0.86, 0.26), (1.0, 0.02)]
+    mesh, sides, n = Mesh(), 48, len(side)
+    for k in range(sides + 1):
+        a = 2 * math.pi * k / sides
+        for i, (out, y) in enumerate(side):
+            before, after = side[max(i - 1, 0)], side[min(i + 1, n - 1)]
+            slope = unit((before[1] - after[1], (after[0] - before[0]) * reach, 0))
+            mesh.positions.append((out * reach * math.sin(a), y, out * reach * math.cos(a)))
+            mesh.normals.append((slope[0] * math.sin(a), slope[1], slope[0] * math.cos(a)))
+            mesh.uvs.append((k / sides, out)), mesh.colors.append((1, 1, 1))
+    for k in range(sides):
+        for i in range(n - 1):
+            a, b = k * n + i, (k + 1) * n + i
+            mesh.indices += [a, a + 1, b + 1, a, b + 1, b]
+    return mesh
 
 
 def pip():
@@ -414,6 +455,11 @@ EFFECTS = {
     "fx_dust": [(6, 1.5, {"up": 1.0, "flat": 0.35}, dict(size=0.30, size_end=1.2, burst=2.6, rise=0.5, alpha=0.5, spread=0.1, drift=0.5, tint=color3(0.62, 0.50, 0.38)))],
     # Into the sea.
     "fx_splash": [(30, 3.4, {"up": 1.0, "flat": 1.6}, dict(size=0.35, size_end=1.1, burst=2.0, rise=3.5, fall=7.0, alpha=0.75, spread=0.15, tint=color3(0.80, 0.82, 0.84)))],
+    # The whirlpool bursts: a spout, and drops all around.
+    "fx_spout": [
+        (26, 3.0, {"up": 2.2, "flat": 0.7}, dict(size=0.45, size_end=1.7, burst=2.0, rise=7.5, fall=9.0, alpha=0.75, spread=0.12, tint=color3(0.42, 0.78, 0.84))),
+        (60, 6.5, {"up": 1.2, "flat": 0.8}, dict(size=0.16, size_end=0.07, burst=2.2, rise=6.0, fall=9.0, alpha=0.95, spread=0.10, tint=color3(0.55, 0.90, 0.95))),
+    ],
     "fx_gum": [(16, 1.0, {"up": 0.9, "start": 0.2}, dict(size=0.16, size_end=0.05, burst=2.4, rise=1.4, fall=2.6, alpha=1.0, spread=0.05, tint=color3(1.0, 0.25, 0.45)))],
     "fx_zapped": [
         (22, 1.7, {"start": 0.3}, dict(size=0.020, size_end=0.01, burst=2.0, rise=0.2, fall=0.6, stretch=8.0, heat=34.0, alpha=1.0, spread=0.2, spark=color3(0.35, 0.55, 1.0))),
@@ -490,6 +536,8 @@ def add(scene, shader, surface, smoke=None):
     show("wrecking_ball", wrecking_ball())
     for name, mesh, whole in (("rope", rope(), ROPE_LONG), ("chain", chain(), CHAIN_LONG)):
         scene.mesh(name, mesh, template=True, shader=shader["rope"], uniforms={"whole": ("f32", whole), "long": ("f32", whole)})
+    scene.mesh("fx_wave", wave(WAVE_FAR), template=True, shader=shader["wave"], uniforms={"whole": ("f32", WAVE_FAR)}, shadow=False)
+    scene.mesh("fx_pool", pool(POOL_REACH), template=True, shader=shader["pool"], shadow=False)
     for i in range(3):
         scene.mesh(f"fx_zap_{i + 1}", lightning(31 + i), template=True, shader=shader["glow"], uniforms={"strength": ("f32", 22.0)}, shadow=False)
     show("pickup_rocket", pickup(RED, rocket(RED, 1.25)))

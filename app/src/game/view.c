@@ -21,24 +21,21 @@ static const char *const CAR_NODES[CAR_KINDS][SIM_CARS] = {
     [CAR_ZEST] = {"car_zest_1", "car_zest_2", "car_zest_3", "car_zest_4"},
     [CAR_REPO] = {"car_repo_1", "car_repo_2", "car_repo_3", "car_repo_4"},
     [CAR_COMET] = {"car_comet_1", "car_comet_2", "car_comet_3", "car_comet_4"},
+    [CAR_KAHUNA] = {"car_kahuna_1", "car_kahuna_2", "car_kahuna_3", "car_kahuna_4"},
+    [CAR_RIPTIDE] = {"car_riptide_1", "car_riptide_2", "car_riptide_3", "car_riptide_4"},
 };
 static const char *const WRECK_NODES[CAR_KINDS] = {
-    [CAR_MARLIN] = "wreck_marlin",
-    [CAR_ZEST] = "wreck_zest",
-    [CAR_REPO] = "wreck_repo",
-    [CAR_COMET] = "wreck_comet",
+    [CAR_MARLIN] = "wreck_marlin", [CAR_ZEST] = "wreck_zest",     [CAR_REPO] = "wreck_repo",
+    [CAR_COMET] = "wreck_comet",   [CAR_KAHUNA] = "wreck_kahuna", [CAR_RIPTIDE] = "wreck_riptide",
 };
 static const char *const WHEEL_NODES[CAR_KINDS] = {
-    [CAR_MARLIN] = "wheel_marlin",
-    [CAR_ZEST] = "wheel_zest",
-    [CAR_REPO] = "wheel_repo",
-    [CAR_COMET] = "wheel_comet",
+    [CAR_MARLIN] = "wheel_marlin", [CAR_ZEST] = "wheel_zest",     [CAR_REPO] = "wheel_repo",
+    [CAR_COMET] = "wheel_comet",   [CAR_KAHUNA] = "wheel_kahuna", [CAR_RIPTIDE] = "wheel_riptide",
 };
 static const char *const TURBO_NODES[CAR_KINDS] = {
-    [CAR_MARLIN] = "fx_turbo_marlin",
-    [CAR_ZEST] = "fx_turbo_zest",
-    [CAR_REPO] = "fx_turbo_repo",
-    [CAR_COMET] = "fx_turbo_comet",
+    [CAR_MARLIN] = "fx_turbo_marlin", [CAR_ZEST] = "fx_turbo_zest",
+    [CAR_REPO] = "fx_turbo_repo",     [CAR_COMET] = "fx_turbo_comet",
+    [CAR_KAHUNA] = "fx_turbo_kahuna", [CAR_RIPTIDE] = "fx_turbo_riptide",
 };
 static const char *const PROP_NODES[ARENA_PROP_KINDS] = {
     [ARENA_PROP_CRATE] = "prop_crate",
@@ -258,9 +255,11 @@ void view_begin(runtime_state *runtime, game_state *game) {
         game->shown_gummed[c] = false;
         game->shown_ropes[c] = 0;
         game->shown_balls[c] = false;
+        game->shown_water[c] = false;
         runtime_release_slot(runtime, (uint32_t)(SLOT_GUMMED + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_ROPES + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_BALLS + c));
+        runtime_release_slot(runtime, (uint32_t)(SLOT_WATER + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_BURNS + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_TURBOS + c));
         for (int w = 0; w < SIM_WHEELS; ++w) {
@@ -477,6 +476,29 @@ static void draw_ball(runtime_state *runtime, game_state *game, int index, b3Bod
     game->shown_balls[index] = there;
 }
 
+// The water of car `index`: a wave rises, rolls out and sinks away; a whirlpool turns
+// faster and faster until it bursts. No car has both.
+static void draw_water(runtime_state *runtime, game_state *game, int index) {
+    const sim_car *car = &sim_get()->cars[index];
+    uint32_t slot = (uint32_t)(SLOT_WATER + index);
+    float reach = special_get_wave(car), age = special_get_pool(car);
+    bool there = reach > 0.0f || age > 0.0f;
+    if (there != game->shown_water[index]) {
+        game->shown_water[index] = there;
+        show(runtime, slot, !there ? nullptr : (reach > 0.0f ? "fx_wave" : "fx_pool"),
+             to_vec3(car->special_at), quat_identity());
+    }
+    if (reach > 0.0f) {
+        float left = (float)car->special_left / (float)WAVE_TICKS;
+        runtime_set_slot_uniform(runtime, slot, "reach", reach);
+        runtime_set_slot_uniform(runtime, slot, "high",
+                                 fminf((1.0f - left) * 8.0f, 0.6f + 0.5f * left));
+        runtime_set_slot_uniform(runtime, slot, "left", fminf(left * 4.0f, 1.0f));
+    } else if (there) {
+        runtime_set_slot_uniform(runtime, slot, "age", age);
+    }
+}
+
 static void step_specials(runtime_state *runtime, game_state *game) {
     const sim_match *match = sim_get();
     b3Vec3 ends[SIM_CARS]; // of the ropes
@@ -492,6 +514,7 @@ static void step_specials(runtime_state *runtime, game_state *game) {
         const sim_car *car = &match->cars[c];
         const car_spec *spec = car_get_spec(car->kind);
         draw_ball(runtime, game, c, car->ball);
+        draw_water(runtime, game, c);
         b3Vec3 from = car_muzzle(car);
         if (car->hooked >= 0) {
             kinds[c] = 1;
@@ -572,6 +595,20 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
             add_puff(runtime, game, event->other >= 0 ? "fx_spark" : "fx_dust",
                      to_vec3(event->where), clampf(event->value / 8.0f, 0.5f, 1.5f), 26);
             shake = mine || event->other == game->me ? event->value * 0.012f : 0.0f;
+            break;
+        case SIM_EVENT_THROWN:
+            add_puff(runtime, game, "fx_splash", to_vec3(event->where), 0.8f, 50);
+            shake = mine ? 0.9f : 0.0f;
+            break;
+        case SIM_EVENT_BURST:
+            add_puff(runtime, game, "fx_spout", to_vec3(event->where), 1.3f, 75);
+            shake = mine ? 0.3f : 0.0f;
+            break;
+        case SIM_EVENT_SPECIAL:
+            if (event->other == CAR_SPECIAL_WIPEOUT) {
+                add_puff(runtime, game, "fx_splash", to_vec3(event->where), 1.0f, 60);
+                shake = mine ? 0.5f : 0.0f;
+            }
             break;
         case SIM_EVENT_WHEEL: {
             static const struct {

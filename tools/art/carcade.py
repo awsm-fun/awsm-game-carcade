@@ -16,10 +16,12 @@ import blue_hour  # noqa: E402
 import coach  # noqa: E402
 import comet  # noqa: E402
 import golden_hour  # noqa: E402
+import kahuna  # noqa: E402
 import kit  # noqa: E402
 import marlin  # noqa: E402
 import pier  # noqa: E402
 import repo  # noqa: E402
+import riptide  # noqa: E402
 import shaders  # noqa: E402
 import strip  # noqa: E402
 import things  # noqa: E402
@@ -27,7 +29,7 @@ import zest  # noqa: E402
 from bundle import Mesh, Scene  # noqa: E402
 
 TEXTURES = pathlib.Path(__file__).parent / "../../media/original/textures"
-CARS = (marlin, zest, repo, comet)
+CARS = (marlin, zest, repo, comet, kahuna, riptide)
 MATTE = ("plain", "cloth", "leaves", "bark", "sand", "rubber")
 
 
@@ -83,7 +85,10 @@ def cars(scene, shader):
             for part, look in parts.items():
                 if part in art.surfaces:
                     scene.mesh(part, art[part], group=name, **look)
-        scene.mesh(f"wreck_{kind}", coach.wreck(art), roughness=0.9, template=True)
+        wreck = coach.wreck(art)
+        if hasattr(model, "COARSE"):
+            wreck = coach.coarse(wreck, model.COARSE)
+        scene.mesh(f"wreck_{kind}", wreck, roughness=0.9, template=True)
         wheel = model.wheel()
         scene.group(f"wheel_{kind}", template=True)
         scene.mesh("tyre", wheel["tyre"], group=f"wheel_{kind}", roughness=0.86)

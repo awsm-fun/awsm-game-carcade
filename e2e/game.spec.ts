@@ -378,7 +378,7 @@ test('the garage: another car, and it is remembered', async ({ page }) => {
   await expect(name).toHaveText('Marlin');
   await expect(page.getByRole('img', { name: 'Armour: 3 of 5' })).toBeVisible();
   await page.keyboard.press('ArrowLeft'); // round to the last one
-  await expect(name).toHaveText('Comet');
+  await expect(name).toHaveText('Riptide');
   await page.keyboard.press('KeyD');
   await expect(name).toHaveText('Marlin');
   await page.getByRole('button', { name: 'Next car' }).click();

@@ -5,8 +5,8 @@ server is in [MULTIPLAYER.md](MULTIPLAYER.md). The runtime's finer points are in
 [TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
 
 **What exists today:** everything on this page except what is marked *planned*. The
-game itself is a match against three bots, with four cars and two arenas. The game can
-also run a match with three other browsers, but nothing connects them to it yet.
+game itself is a match against three bots, with six cars and two arenas. The game can also
+run a match with three other browsers, but nothing connects them to it yet.
 
 ## The idea
 
@@ -48,7 +48,7 @@ same memory. Nothing is turned into JSON.
 | In it | From → to | What for |
 | --- | --- | --- |
 | Input state | page → app | What the player holds, pointer, canvas size |
-| Snapshots | app → renderer | The camera and up to 512 poses for each of the last 32 steps |
+| Snapshots | app → renderer | The camera and up to 1024 poses for each of the last 32 steps |
 | Four queues | between all three | Things that happen once: a key press, a new object, a sound |
 | Two rings of bytes | page → app, app → page | Messages of any length: packets, signatures |
 | Counters | all → page | The Stats panel |
@@ -201,6 +201,8 @@ away from where it is comes back somewhere else, like one that fell in the sea.
   | Zest | Six pips that each look for somebody to hit |
   | Repo | A wrecking ball on a chain. How hard it hits is up to your driving |
   | Comet | Afterburn: a burst of speed that leaves the road on fire |
+  | Big Kahuna | Wipeout: a wave rolls out all around and throws every car it meets. Hop over it |
+  | Riptide | Undertow: a whirlpool that pulls everyone in, and then bursts. A turbo gets out in time |
 
 - **The slot machine** turns up among the good things. Whoever takes it pulls the lever for
   all four: low gravity, endless turbo, a full rack each, everyone's weapons swapped, or
@@ -220,8 +222,9 @@ away from where it is comes back somewhere else, like one that fell in the sea.
 
 `test_bots` plays twelve whole matches and fails if the bots stop wrecking each other,
 stand around, or drive into the sea by themselves too often. Each bot drives another car,
-and the test also fails if one of the cars wins far too often or never. `test_bots 200`
-plays enough of them to balance the cars by: no car should win more than 35%.
+and the test also fails if one of the cars wins far too often, or gets far fewer points
+than the others. `test_bots 200` plays enough of them to balance the cars by: no car
+should win more than 35%.
 
 ## Between the game and the page
 

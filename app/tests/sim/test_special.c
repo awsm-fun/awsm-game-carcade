@@ -1,5 +1,6 @@
 // test_special.c — the special moves, on the flat proving ground: the harpoon,
-// the pips, the wrecking ball and the burning road.
+// the pips, the wrecking ball, the burning road, the wave
+// and the whirlpool.
 
 #include <stdio.h>
 
@@ -183,6 +184,36 @@ static void test_harpoon_round_a_corner(void) {
     CHECK(car(0)->hooked == -1 && B3_IS_NULL(car(0)->rope));
     CHECK(seen[SIM_EVENT_LOOSE] == 1);
     CHECK(car(0)->special_left == 0);
+}
+
+// Both are held by columns that are too close together for a car, but not for the rope:
+// it doesn't pull harder and harder until one of them shoots out.
+static void test_harpoon_holds_back(void) {
+    hook();
+    float half = 0.5f * car(0)->rope_length;
+    b3BodyDef def = b3DefaultBodyDef();
+    b3BodyId columns = b3CreateBody(match()->world, &def);
+    b3ShapeDef shape = b3DefaultShapeDef();
+    shape.filter.categoryBits = SIM_CATEGORY_WORLD;
+    for (int side = -1; side <= 1; side += 2) {
+        for (int end = -1; end <= 1; end += 2) {
+            b3BoxHull box = b3MakeOffsetBoxHull(
+                0.4f, 2.0f, 0.4f, (b3Vec3){0.8f * (float)side, 2.0f, (half - 2.9f) * (float)end});
+            b3CreateHullShape(columns, &shape, &box.base);
+        }
+    }
+    put(0, 0.0f, -half, 0.0f);
+    put(1, 0.0f, half, 3.14f);
+    float fastest = 0.0f;
+    int held = 0;
+    for (int t = 0; t < ROPE_LASTS + 60; ++t) {
+        run(1);
+        held += car(0)->hooked == 1 ? 1 : 0;
+        fastest =
+            b3MaxFloat(fastest, b3MaxFloat(b3Length(car(0)->velocity), b3Length(car(1)->velocity)));
+    }
+    printf("held by columns: at most %.0f m/s\n", (double)fastest);
+    CHECK(held > 250 && fastest < 20.0f);
 }
 
 // Nobody can get away, and is put somewhere else without a wreck.
@@ -373,12 +404,164 @@ static void test_afterburn_rams(void) {
     CHECK(taken[1] < taken[0]);
 }
 
+// Up it goes, and away from the wave's middle.
+static void test_undertow(void) {
+    // Three stand around it. Two are pulled in and thrown out again, one is too far off.
+    duel(CAR_RIPTIDE, -11.0f);
+    put(2, -13.0f, 0.0f, 0.0f);
+    put(3, POOL_REACH + 4.0f, 0.0f, 0.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    CHECK(seen[SIM_EVENT_SPECIAL] == 1 && last[SIM_EVENT_SPECIAL].other == CAR_SPECIAL_UNDERTOW);
+    float before = special_get_pool(car(0)), highest = 0.0f;
+    int came = 0;
+    in[0].drive = 127; // it stays where it began, and leaves its own car alone
+    for (int t = 0; t < POOL_TICKS - 1; ++t) {
+        run(1);
+        came += special_get_pool(car(0)) > before ? 1 : 0;
+        before = special_get_pool(car(0));
+    }
+    CHECK(came == POOL_TICKS - 1);
+    CHECK(car(0)->position.z > 15.0f);
+    b3Vec3 middle = car(0)->special_at;
+    printf("the whirlpool: %.1f and %.1f m from its middle",
+           (double)b3Distance(car(1)->position, middle),
+           (double)b3Distance(car(2)->position, middle));
+    CHECK(b3Distance(car(1)->position, middle) < 0.8f * POOL_BURST);
+    CHECK(b3Distance(car(2)->position, middle) < 0.8f * POOL_BURST);
+    CHECK(seen[SIM_EVENT_THROWN] == 0);
+    for (int t = 0; t < 60; ++t) {
+        run(1);
+        highest = b3MaxFloat(highest, car(1)->position.y);
+    }
+    printf(", %.0f and %.0f, up to %.1f m\n", (double)hurt[1], (double)hurt[2], (double)highest);
+    CHECK(seen[SIM_EVENT_BURST] == 1 && last[SIM_EVENT_BURST].car == 0);
+    CHECK(seen[SIM_EVENT_THROWN] == 2);
+    CHECK(hurt[1] >= 0.5f * POOL_DAMAGE && hurt[2] >= 0.5f * POOL_DAMAGE);
+    CHECK(hurt[0] == 0.0f && hurt[3] == 0.0f && highest > 2.0f);
+    CHECK(car(1)->last_by == 0);
+    CHECK(b3Distance(car(3)->position, (b3Vec3){POOL_REACH + 4.0f, 0.0f, 0.0f}) < 0.5f);
+    CHECK(special_get_pool(car(0)) == 0.0f && car(0)->special_left == 0);
+
+    // Whoever floors it at once, away from its edge, gets out.
+    duel(CAR_RIPTIDE, 10.0f);
+    in[1].drive = 127;
+    in[1].buttons = SIM_BUTTON_TURBO;
+    press(0, SIM_BUTTON_SPECIAL);
+    run(POOL_TICKS + 30);
+    CHECK(seen[SIM_EVENT_BURST] == 1 && seen[SIM_EVENT_THROWN] == 0 && hurt[1] == 0.0f);
+
+    // Wrecking the buggy ends it, without a burst.
+    duel(CAR_RIPTIDE, 10.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(20);
+    fight_wreck(match(), 0, -1, SIM_BY_FALL, nullptr);
+    run(POOL_TICKS + 30);
+    CHECK(seen[SIM_EVENT_BURST] == 0 && seen[SIM_EVENT_THROWN] == 0);
+
+    // A wreck lies where it is: nobody pulls it in, nobody throws it.
+    duel(CAR_RIPTIDE, 10.0f);
+    fight_wreck(match(), 1, -1, SIM_BY_FALL, nullptr);
+    run(30);
+    b3Vec3 lies = car(1)->position;
+    press(0, SIM_BUTTON_SPECIAL);
+    run(POOL_TICKS + 5);
+    CHECK(car(1)->wrecked > 0 && b3Distance(car(1)->position, lies) < 0.5f);
+    CHECK(seen[SIM_EVENT_BURST] == 1 && seen[SIM_EVENT_THROWN] == 0);
+
+    // A hook that it sent back gives the buggy a rope, and no whirlpool.
+    meet(CAR_MARLIN, CAR_RIPTIDE, 40.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(12);
+    press(1, SIM_BUTTON_PARRY);
+    run(40);
+    CHECK(car(1)->hooked == 0);
+    run(ROPE_LASTS);
+    CHECK(seen[SIM_EVENT_BURST] == 0);
+}
+
+static void test_wipeout(void) {
+    duel(CAR_KAHUNA, 12.0f);
+    put(2, -20.0f, 0.0f, 0.0f);
+    put(3, 60.0f, 0.0f, 0.0f); // it doesn't get that far
+    press(0, SIM_BUTTON_SPECIAL);
+    CHECK(seen[SIM_EVENT_SPECIAL] == 1 && last[SIM_EVENT_SPECIAL].other == CAR_SPECIAL_WIPEOUT);
+    run(20);
+    CHECK(hurt[1] == 0.0f); // it is on its way
+    float reach = special_get_wave(car(0)), highest = 0.0f;
+    CHECK(reach > 6.0f && reach < 12.0f);
+    float left = special_get_left(car(0));
+    in[0].drive = 127; // the wave stays where it began, whatever the car does
+    in[0].steer = 127;
+    for (int t = 0; t < 90; ++t) {
+        run(1);
+        highest = b3MaxFloat(highest, car(1)->position.y);
+        CHECK(special_get_left(car(0)) <= left);
+        left = special_get_left(car(0));
+    }
+    printf("the wave: %.0f and %.0f, up to %.1f m\n", (double)hurt[1], (double)hurt[2],
+           (double)highest);
+    CHECK(seen[SIM_EVENT_THROWN] == 2); // each of them once
+    CHECK(hurt[1] > hurt[2] && hurt[2] > 0.4f * WAVE_DAMAGE);
+    CHECK(hurt[0] == 0.0f && hurt[3] == 0.0f);
+    CHECK(highest > 1.2f);
+    CHECK(car(1)->position.z > 14.0f && car(2)->position.x < -22.0f);
+    CHECK(car(1)->last_by == 0); // off the pier, that counts
+    CHECK(special_get_wave(car(0)) == 0.0f && car(0)->special_left == 0);
+
+    // Whoever hops at the right moment lets it roll through underneath.
+    duel(CAR_KAHUNA, 15.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(22);
+    press(1, SIM_BUTTON_HOP);
+    run(80);
+    CHECK(seen[SIM_EVENT_THROWN] == 0 && hurt[1] == 0.0f);
+
+    // A hook that it sent back gives the van a rope, and no wave.
+    meet(CAR_MARLIN, CAR_KAHUNA, 40.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(12);
+    press(1, SIM_BUTTON_PARRY);
+    run(40);
+    CHECK(car(1)->hooked == 0);
+    for (int t = 0; t < ROPE_LASTS; ++t) {
+        run(1);
+        CHECK(special_get_wave(car(1)) == 0.0f);
+    }
+    CHECK(seen[SIM_EVENT_THROWN] == 0);
+
+    // It rolls past a wreck in its way.
+    duel(CAR_KAHUNA, 12.0f);
+    fight_wreck(match(), 1, -1, SIM_BY_FALL, nullptr);
+    run(30);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(WAVE_TICKS + 5);
+    CHECK(car(1)->wrecked > 0 && seen[SIM_EVENT_THROWN] == 0);
+
+    // A wreck's wave is gone, and the next one throws everybody again.
+    duel(CAR_KAHUNA, 15.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    fight_wreck(match(), 0, -1, SIM_BY_FALL, nullptr);
+    CHECK(special_get_wave(car(0)) == 0.0f);
+    run(60);
+    CHECK(seen[SIM_EVENT_THROWN] == 0);
+    duel(CAR_KAHUNA, 15.0f);
+    for (int n = 1; n <= 2; ++n) {
+        put(1, 0.0f, 15.0f, 0.0f);
+        car(0)->special = 1.0f;
+        run(30);
+        press(0, SIM_BUTTON_SPECIAL);
+        run(WAVE_TICKS + 60);
+        CHECK(seen[SIM_EVENT_THROWN] == n);
+    }
+}
+
 int main(void) {
     test_ready_again();
     test_harpoon();
     test_harpoon_misses();
     test_harpoon_takes_the_blame();
     test_harpoon_round_a_corner();
+    test_harpoon_holds_back();
     test_harpoon_and_the_end();
     test_placed_back();
     test_parry_with_a_ball();
@@ -386,5 +569,7 @@ int main(void) {
     test_ball();
     test_afterburn();
     test_afterburn_rams();
+    test_wipeout();
+    test_undertow();
     return check_report();
 }

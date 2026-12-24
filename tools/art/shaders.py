@@ -212,6 +212,99 @@ return OpaqueShadingOutput(c * (sample_ibl_diffuse(n) + vec3<f32>(3.3, 2.0, 1.05
 """
 
 
+# Water that stands up in a ring and rolls outwards. The mesh is as wide as it gets (`whole`);
+# the game says how far it has come (`reach`), how high it stands and how much is left of it.
+WAVE_VERTEX = """
+let m = input.material;
+let far = length(input.position.xz);
+let out = input.position.xz / far;
+let around = input.uv[0].x * 6.2832;
+let uneven = 1.0 + 0.10 * sin(around * 9.0 + m.reach * 0.35) + 0.08 * sin(around * 23.0 - m.reach * 0.6);
+let reach = max(m.reach + (far - m.whole) * clamp(m.reach / 5.0, 0.1, 1.0), 0.05);
+return VertexDisplaceOutput(vec3<f32>(out.x * reach, input.position.y * m.high * uneven, out.y * reach), input.normal, input.tangent);
+"""
+
+WAVE = """
+let m = input.material;
+let uv = material_uv(input, 0u);
+let n = normalize(input.world_normal);
+let v = input.surface_to_camera;
+let p = input.world_position;
+// Noise in three sizes, drawn out along the way the water climbs, and closed in a ring.
+var rough = vec3<f32>(0.0);
+for (var i = 0; i < 3; i++) {
+    let count = array<f32, 3>(90.0, 250.0, 640.0)[i];
+    let q = vec2<f32>(uv.x * count, uv.y * array<f32, 3>(4.0, 9.0, 24.0)[i] - m.reach * 0.25 + sin(uv.x * 113.0) * 0.6);
+    let cell = floor(q);
+    var f = q - cell;
+    f = f * f * (3.0 - 2.0 * f);
+    let x = vec2<f32>(cell.x, (cell.x + 1.0) % count);
+    let k = vec2<f32>(127.1, 311.7);
+    let h = fract(sin(vec4<f32>(dot(vec2<f32>(x.x, cell.y), k), dot(vec2<f32>(x.y, cell.y), k), dot(vec2<f32>(x.x, cell.y + 1.0), k), dot(vec2<f32>(x.y, cell.y + 1.0), k))) * 43758.5453);
+    rough[i] = mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+let streak = rough.x * 0.6 + rough.y * 0.4;
+let fizz = rough.y * 0.45 + rough.z * 0.55;
+let lace = 0.5 + 0.5 * sin(p.x * 3.1 + sin(p.z * 2.3) * 2.0) * sin(p.z * 2.7 + sin(p.x * 1.9) * 2.0);
+// Foam: ragged along the crest, running down the back in streaks, and churning at the foot.
+let crest = smoothstep(0.42, 0.62, uv.y + (streak - 0.5) * 0.42) * (1.0 - smoothstep(0.66, 0.84, uv.y - (streak - 0.5) * 0.3));
+let foot = smoothstep(0.86, 0.97, uv.y + (fizz - 0.5) * 0.25);
+let trail = smoothstep(0.35, 0.05, uv.y) * smoothstep(0.45, 0.8, lace * 0.6 + streak * 0.5);
+let foam = clamp(crest * (0.45 + 0.9 * fizz) + foot + trail * 0.6, 0.0, 1.0);
+let sun = max(dot(n, vec3<f32>(0.595, 0.259, 0.761)), 0.0);
+let sky = vec3<f32>(0.40, 0.40, 0.48); // what is see-through can't ask for the sky's light
+let rim = pow(1.0 - abs(dot(n, v)), 3.0);
+let water = vec3<f32>(0.012, 0.13, 0.15) * (sky + vec3<f32>(2.4, 1.5, 0.9) * sun) + vec3<f32>(0.01, 0.13, 0.12) * smoothstep(0.2, 0.6, uv.y) * (0.6 + 0.8 * streak) + sky * rim * 0.35;
+let white = vec3<f32>(0.70) * (0.55 + 0.6 * fizz) * (sky + vec3<f32>(1.15, 0.78, 0.52) * (0.25 + sun));
+// Not in the way when it rolls out under one's own camera.
+let away = length(camera_from_raw(camera_raw).position - p);
+let alpha = mix(0.80, 0.96, foam) * smoothstep(0.0, 0.22, uv.y + foam * 0.12) * m.left * smoothstep(3.0, 9.0, away);
+return TransparentShadingOutput(vec4<f32>(mix(water, white, foam) * alpha, alpha));
+"""
+
+
+# A whirlpool. `age` goes from 0 to 1 while it pulls: it opens, turns faster, and closes
+# just before it bursts.
+POOL_VERTEX = """
+let m = input.material;
+let open = smoothstep(0.0, 0.14, m.age) * (1.0 - 0.55 * smoothstep(0.88, 1.0, m.age));
+let high = 1.0 + 0.8 * m.age + 0.25 * sin(input.uv[0].x * 6.2832 * 3.0 + input.uv[0].y * 9.0 + m.age * 30.0);
+return VertexDisplaceOutput(vec3<f32>(input.position.x * open, input.position.y * high * open, input.position.z * open), input.normal, input.tangent);
+"""
+
+POOL = """
+let m = input.material;
+let uv = material_uv(input, 0u);
+let n = normalize(input.world_normal);
+let v = input.surface_to_camera;
+let out = max(uv.y, 0.02);
+// Everything winds inwards, and faster near the middle.
+let turn = m.age * (2.2 + 2.6 * m.age);
+let wound = uv.x + turn + 0.42 * log(out);
+var rough = vec2<f32>(0.0);
+for (var i = 0; i < 2; i++) {
+    let count = array<f32, 2>(14.0, 44.0)[i];
+    let q = vec2<f32>(fract(wound) * count, log(out) * array<f32, 2>(3.0, 8.0)[i] + m.age * 9.0);
+    let cell = floor(q);
+    var f = q - cell;
+    f = f * f * (3.0 - 2.0 * f);
+    let x = vec2<f32>(cell.x, (cell.x + 1.0) % count);
+    let k = vec2<f32>(127.1, 311.7);
+    let h = fract(sin(vec4<f32>(dot(vec2<f32>(x.x, cell.y), k), dot(vec2<f32>(x.y, cell.y), k), dot(vec2<f32>(x.x, cell.y + 1.0), k), dot(vec2<f32>(x.y, cell.y + 1.0), k))) * 43758.5453);
+    rough[i] = mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+let arms = 0.5 + 0.5 * sin(wound * 6.2832 * 4.0 + (rough.x - 0.5) * 2.4);
+let foam = clamp(smoothstep(0.62, 0.95, arms * 0.75 + rough.y * 0.4) + smoothstep(0.16, 0.05, out) * 0.9 + smoothstep(0.80, 0.95, out + (rough.y - 0.5) * 0.2) * 0.35, 0.0, 1.0);
+let sun = max(dot(n, vec3<f32>(0.595, 0.259, 0.761)), 0.0);
+let sky = vec3<f32>(0.40, 0.40, 0.48);
+let rim = pow(1.0 - abs(dot(n, v)), 3.0);
+let water = mix(vec3<f32>(0.004, 0.06, 0.08), vec3<f32>(0.014, 0.17, 0.18), smoothstep(0.05, 0.6, out)) * (sky + vec3<f32>(2.2, 1.4, 0.9) * sun) + sky * rim * 0.3;
+let white = vec3<f32>(0.70) * (0.55 + 0.6 * rough.y) * (sky + vec3<f32>(1.15, 0.78, 0.52) * (0.25 + sun));
+let alpha = mix(0.80, 0.95, foam) * (1.0 - smoothstep(0.80, 1.0, out + (rough.x - 0.5) * 0.16)) * smoothstep(0.0, 0.08, m.age);
+return TransparentShadingOutput(vec4<f32>(mix(water, white, foam) * alpha, alpha));
+"""
+
+
 def add(scene):
     lit = ["vertex_color", "textures", "camera", "frame_globals"]
     return {
@@ -224,5 +317,8 @@ def add(scene):
         "shield": scene.shader("shield", SHIELD, [("color", "color3", [0.10, 0.75, 1.0]), ("strength", "f32", 3.0)], lit,
                                ["normals", "view_dir"], alpha="blend", double_sided=True),
         "beam": scene.shader("beam", BEAM, [], lit, ["normals", "view_dir"], alpha="blend", double_sided=True),
+        "wave": scene.shader("wave", WAVE, [("whole", "f32", 1.0), ("reach", "f32", 1.0), ("high", "f32", 1.0), ("left", "f32", 1.0)],
+                             lit, ["normals", "view_dir"], alpha="blend", double_sided=True, vertex=WAVE_VERTEX),
+        "pool": scene.shader("pool", POOL, [("age", "f32", 0.5)], lit, ["normals", "view_dir"], alpha="blend", double_sided=True, vertex=POOL_VERTEX),
         "skid": scene.shader("skid", SKID, [("age", "f32", 0.0)], lit, alpha="blend"),
     }

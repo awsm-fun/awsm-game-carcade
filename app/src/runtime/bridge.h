@@ -130,7 +130,7 @@
 #define BRIDGE_SNAPSHOT_COUNT 32u
 
 // Maximum number of simultaneously posed things (one pose "slot" each).
-#define BRIDGE_POSE_CAPACITY 512u
+#define BRIDGE_POSE_CAPACITY 1024u
 
 // Records per event ring. Must be a power of two.
 #define BRIDGE_RING_CAPACITY 1024u

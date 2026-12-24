@@ -1150,6 +1150,7 @@ void fight_move(sim_match *m, sim_events *events) {
         }
     }
     special_burn(m, events);
+    special_roll(m, events);
     jackpot_step(m, events);
     hand_out(m, events);
 }

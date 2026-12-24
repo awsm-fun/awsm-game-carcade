@@ -94,8 +94,11 @@ static void test_nobody_gets_out(const walls *w) {
                             // The middle of its floor: on end against a wall it is a
                             // little further than the wall's face.
                             constexpr float FACE = 1.0f;
-                            left[c] = left[c] || at.x < w->west - FACE || at.x > w->east + FACE ||
-                                      at.z < w->south - FACE || at.z > w->north + FACE;
+                            // A wreck that sank into the canal drifts on under the walls.
+                            left[c] =
+                                left[c] || (m->cars[c].wrecked == 0 &&
+                                            (at.x < w->west - FACE || at.x > w->east + FACE ||
+                                             at.z < w->south - FACE || at.z > w->north + FACE));
                         }
                     }
                     for (int c = 0; c < SIM_CARS; ++c) {
