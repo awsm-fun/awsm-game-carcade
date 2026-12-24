@@ -3,7 +3,7 @@
 // on. Works with a mouse, a keyboard and a gamepad.
 import { BUTTON } from './audio.js';
 import { HUD, CAR, MENU, SCREEN } from './layout.js';
-import { car, mark, nameOf, standings } from './hud.js';
+import { SPECIALS, car, mark, nameOf, standings } from './hud.js';
 import { isFullscreen, toggleFullscreen } from './runtime/kit/fullscreen.js';
 import { addScore, readScores } from './scores.js';
 import { ARENAS, arenaName } from './settings.js';
@@ -246,6 +246,7 @@ export class Screens {
     pick.children[1].setAttribute('aria-live', 'polite');
     this.#add('p', 'tag');
     this.#add('div', 'marks');
+    this.#add('p', 'special-move').append(document.createElement('b'), document.createElement('span'));
     const list = this.#add('nav', 'choices');
     list.append(
       button('Drive it', () => this.#play(), 'main'),
@@ -264,6 +265,9 @@ export class Screens {
     this.#garageShows = kind;
     this.#root.querySelector('.heading').textContent = CARS[kind].name;
     this.#root.querySelector('.tag').textContent = CARS[kind].line;
+    const special = SPECIALS[hud[HUD.SPECIAL_KIND]];
+    this.#root.querySelector('.special-move b').textContent = special?.name ?? '';
+    this.#root.querySelector('.special-move span').textContent = special?.does ?? '';
     const marks = [['Speed', HUD.SPEED_MARKS], ['Armour', HUD.ARMOUR_MARKS], ['Grip', HUD.GRIP_MARKS]];
     this.#root.querySelector('.marks').innerHTML = marks
       .map(([name, at]) => {

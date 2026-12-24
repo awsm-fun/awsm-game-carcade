@@ -4,16 +4,23 @@
 //
 // The loading screen is in the static HTML, so it shows the moment the page
 // arrives, while the wasm modules are still downloading. Progress lines from
-// this page and from the render worker are appended to it, and it fades out
+// this page and from the render worker move its bar, and it fades out
 // once the first frames are on screen. It comes back whenever the renderer
 // loads the scene again (the app asked for a reload).
 
 import { GAME_NAME } from '../game.js';
+import { shareAfter } from './progress.js';
 
-// The newest loading lines kept on screen (older ones fade out at the top).
-const MAX_LOADING_LINES = 14;
+let share = 0;
 
-// Adds a line to the loading screen, and to the console. Every line is stamped
+function show(value) {
+  share = value;
+  const bar = document.getElementById('loading-bar');
+  bar.setAttribute('aria-valuenow', String(Math.round(100 * share)));
+  bar.firstElementChild.style.transform = `scaleX(${share})`;
+}
+
+// Moves the bar, and writes the line to the console. Every line is stamped
 // with the seconds since the page started loading: the gaps between stamps
 // show where a slow start spends its time, in a form a user can copy into a
 // report.
@@ -21,18 +28,12 @@ export function loadingLog(message) {
   const seconds = (performance.now() / 1000).toFixed(2).padStart(6);
   const line = `[${seconds}s] ${message}`;
   console.log(`loading: ${line}`);
-  const log = document.getElementById('loading-log');
-  const row = document.createElement('div');
-  row.textContent = line;
-  log.append(row);
-  while (log.childElementCount > MAX_LOADING_LINES) {
-    log.firstElementChild.remove();
-  }
+  show(shareAfter(message, share));
 }
 
-// Shows the loading screen again, with an empty log: a new load is starting.
+// Shows the loading screen again, with an empty bar: a new load is starting.
 export function loadingStart() {
-  document.getElementById('loading-log').replaceChildren();
+  show(0);
   document.getElementById('loading').classList.remove('done');
 }
 

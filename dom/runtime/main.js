@@ -105,7 +105,7 @@ function renderHud() {
 
 // Messages by source ('page', 'renderer', 'app'), so replacing the app worker
 // can clear the old app's errors without hiding the renderer's. The latest one
-// also shows on the HUD's status line and in the loading log; the panel at the
+// also shows on the HUD's status line and in the console; the panel at the
 // bottom has them all in full.
 const errors = new Map();
 
