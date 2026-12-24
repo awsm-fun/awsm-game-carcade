@@ -30,7 +30,7 @@ static const struct {
     // And with one of each car.
     {ARENA_BOARDWALK,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0xe42a51bc5a5170deull,
+     0xd66d096cc3613588ull,
      SIM_BOSS_NONE},
     // The other cars.
     {ARENA_BOARDWALK,
@@ -52,7 +52,7 @@ static const struct {
     // And with a boss there. No match with others has one, but the promise is for all.
     {ARENA_BOARDWALK,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0xd6f5ce2f9552cab5ull,
+     0x19d544fa2c088d60ull,
      SIM_BOSS_CLAW},
     {ARENA_NEON_MILE,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},

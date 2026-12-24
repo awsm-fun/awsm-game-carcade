@@ -261,10 +261,12 @@ static bool special_moment(const sim_match *m, int index) {
     case CAR_SPECIAL_UNDERTOW:
         return car->grounded > 0 && would_catch(m, index, 0.6f * POOL_REACH, 0.95f * POOL_REACH);
     default:
-        // Straight at someone, further off once it is fast, or away from whoever is right
-        // behind and gets the fire.
+        // Straight at someone, further off once it is fast, away from whoever is right
+        // behind and gets the fire, or only to get along where the way is long and free.
+        way = b3MulAdd(car->position, 50.0f, b3RotateVector(car->rotation, b3Vec3_axisZ));
         return car->grounded == SIM_WHEELS && b3AbsFloat(car->steer) < 0.35f &&
-               (fight_aim(m, index, car->speed > 12.0f ? 60.0f : 35.0f, 0.95f, &way) >= 0 ||
+               ((car->speed > 10.0f && nav_straight(car->position, way)) ||
+                fight_aim(m, index, car->speed > 12.0f ? 60.0f : 35.0f, 0.95f, &way) >= 0 ||
                 (car->speed > 10.0f && rival_there(m, index, 6.0f, 25.0f, -1.0f)));
     }
 }
