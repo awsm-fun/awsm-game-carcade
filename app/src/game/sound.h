@@ -49,7 +49,7 @@ enum {
 };
 
 enum {
-    GAME_SOUND_SHOTS = 6,                                               // the nearest
+    GAME_SOUND_SHOTS = 6, // the nearest that make a sound
     GAME_SOUND_SHOT = GAME_SOUND_CARS + SIM_CARS * GAME_SOUND_CAR_SIZE, // the first one's
     GAME_SOUND_COUNT = GAME_SOUND_SHOT + GAME_SOUND_SHOTS * GAME_SOUND_SHOT_SIZE,
 };

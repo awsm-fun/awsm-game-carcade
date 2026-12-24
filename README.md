@@ -5,8 +5,8 @@ browser, played straight between the players.
 
 **It is early.** So far it is you against three bots, all in the same car, for five
 minutes on a pier at golden hour. There is a machine gun, seven weapons to pick up, and
-the sea to push each other into. You hear all of it, and there is no music and no other
-player yet. Under it is what the rest needs: C game code, WebGPU drawing in a thread of
+the sea to push each other into. You hear it, but there is no music and no other player
+yet. Under it is what the rest needs: C game code, WebGPU drawing in a thread of
 its own, sound made while you play, and physics that every browser computes the same way
 and can rewind.
 

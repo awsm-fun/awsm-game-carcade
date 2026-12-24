@@ -549,6 +549,29 @@ static void test_sound_knows_what_was_hit(void) {
     fixture_free(f);
 }
 
+// Gum lies around, and a volley is many: none of that takes a rocket's place.
+static void test_sound_hears_the_rocket_behind_the_gum(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    for (int i = 0; i <= GAME_SOUND_SHOTS; ++i) {
+        bool rocket = i == GAME_SOUND_SHOTS;
+        b3Vec3 at = me(f)->position;
+        at.y += rocket ? 30.0f : 0.05f;
+        at.x += rocket ? 0.0f : (float)i - 12.0f;
+        match->shots[i] = (sim_shot){.live = true,
+                                     .stuck = !rocket,
+                                     .kind = rocket ? SIM_WEAPON_ROCKET : SIM_WEAPON_GUM,
+                                     .target = -1,
+                                     .on = -1,
+                                     .position = at};
+    }
+    run(f, 1.0f / 60.0f);
+    CHECK(match->shots[GAME_SOUND_SHOTS].live && match->shots[0].live);
+    const int first = GAME_HUD_SOUND + GAME_SOUND_SHOT;
+    CHECK_NEAR(hud(f, first + GAME_SOUND_SHOT_KIND), (int)SIM_WEAPON_ROCKET + 1, 0.0);
+    fixture_free(f);
+}
+
 int main(void) {
     test_a_slide_leaves_rubber();
     test_damage_shows();
@@ -569,5 +592,6 @@ int main(void) {
     test_sound_hears_the_car();
     test_sound_hears_a_car_fall_into_the_sea();
     test_sound_knows_what_was_hit();
+    test_sound_hears_the_rocket_behind_the_gum();
     return check_report();
 }

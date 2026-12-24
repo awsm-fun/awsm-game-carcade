@@ -96,6 +96,14 @@ static void put_shot(float *out, const sim_match *match, int slot) {
     }
 }
 
+// What is heard while it flies. The rest must not take the place of one of these: gum lies
+// around for a long time.
+static bool is_heard(const sim_shot *shot) {
+    return shot->live && !shot->stuck &&
+           (shot->kind == SIM_WEAPON_ROCKET || shot->kind == SIM_WEAPON_SEEKER ||
+            shot->kind == SIM_WEAPON_PINBALL);
+}
+
 void sound_step(float *out, const game_state *game, const view_camera *camera) {
     const sim_match *match = sim_get();
     for (int i = 0; i < GAME_SOUND_COUNT; ++i) {
@@ -114,7 +122,7 @@ void sound_step(float *out, const game_state *game, const view_camera *camera) {
         float least = INFINITY;
         for (int i = 0; i < SIM_SHOTS; ++i) {
             float far = b3DistanceSquared(match->shots[i].position, eye);
-            if (match->shots[i].live && !taken[i] && far < least) {
+            if (is_heard(&match->shots[i]) && !taken[i] && far < least) {
                 least = far;
                 nearest = i;
             }
