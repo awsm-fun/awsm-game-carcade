@@ -34,6 +34,9 @@ pub mod game_cue {
     pub const NORMAL: u32 = 2;
     pub const MADE_OF: u32 = 5;
 }
+pub mod sim_points {
+    pub const DOUBLE_FOR: u32 = 60;
+}
 pub mod sim_phase {
     pub const FREE: u32 = 0;
     pub const COUNTDOWN: u32 = 1;

@@ -14,6 +14,7 @@ pub enum Family {
     Flight,
     Place,
     Interface,
+    Music,
 }
 
 /// What a volume in the settings belongs to.
@@ -53,7 +54,7 @@ const fn spec<P: Processor>(
     }
 }
 
-pub const FAMILIES: [FamilySpec; 7] = [
+pub const FAMILIES: [FamilySpec; 8] = [
     // One for each car.
     spec::<engine::Engine>(Family::Engine, "engine", 4, Bus::Engines, true),
     spec::<road::Road>(Family::Road, "road", 4, Bus::Effects, true),
@@ -64,6 +65,7 @@ pub const FAMILIES: [FamilySpec; 7] = [
     spec::<flight::Flight>(Family::Flight, "flight", 7, Bus::Effects, true),
     spec::<place::Place>(Family::Place, "place", 1, Bus::Effects, false),
     spec::<interface::Interface>(Family::Interface, "interface", 3, Bus::Effects, false),
+    spec::<music::Music>(Family::Music, "music", 1, Bus::Music, false),
 ];
 
 /// One voice.

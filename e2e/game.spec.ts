@@ -306,6 +306,10 @@ test('sound starts with the first key, and its volume stays', async ({ page }) =
   await expect(everything).toContainText('80%');
   await everything.click();
   await expect(everything).toContainText('100%');
+  const music = page.getByRole('button', { name: 'Music' });
+  await expect(music).toContainText('100%');
+  await music.click();
+  await expect(music).toContainText('Off');
   await page.keyboard.press('Escape'); // closes that one only
   await screen('settings');
 
@@ -314,6 +318,7 @@ test('sound starts with the first key, and its volume stays', async ({ page }) =
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Sound' }).click();
   await expect(everything).toContainText('100%');
+  await expect(music).toContainText('Off');
   expect(problems).toEqual([]);
 });
 

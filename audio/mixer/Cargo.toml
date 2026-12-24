@@ -20,6 +20,7 @@ flight.workspace = true
 impact.workspace = true
 interface.workspace = true
 master.workspace = true
+music.workspace = true
 place.workspace = true
 road.workspace = true
 weapon.workspace = true

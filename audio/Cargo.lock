@@ -66,9 +66,18 @@ dependencies = [
  "impact",
  "interface",
  "master",
+ "music",
  "place",
  "road",
  "weapon",
+]
+
+[[package]]
+name = "music"
+version = "0.1.0"
+dependencies = [
+ "awsm-audio-worklet",
+ "dsp",
 ]
 
 [[package]]

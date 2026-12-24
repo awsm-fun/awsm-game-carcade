@@ -16,7 +16,7 @@ const DEFAULTS = {
   large: 0,
   initials: 'AAA',
   rumble: 1,
-  // Percent. There is no music yet, so no screen shows its volume.
+  // Percent.
   volume: 80,
   effects: 100,
   engines: 100,

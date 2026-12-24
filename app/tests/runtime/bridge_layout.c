@@ -15,6 +15,7 @@
 #include "game/online.h"
 #include "runtime/bridge.h"
 #include "sim/arena.h"
+#include "sim/tuning.h"
 
 static bool first_group = true;
 static bool first_entry = true;
@@ -410,6 +411,9 @@ int main(void) {
     OFFSET(online_setup, arena);
     OFFSET(online_setup, cars);
     entry("size", sizeof(online_setup));
+
+    group("sim_points");
+    entry("double_for", DOUBLE_POINTS / SIM_HZ);
 
     group("sim_phase");
     entry("free", SIM_PHASE_FREE);
