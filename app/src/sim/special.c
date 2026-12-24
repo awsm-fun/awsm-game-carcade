@@ -224,11 +224,21 @@ void special_ball_hit(sim_match *m, const sim_event *hit, sim_events *events) {
 
 // ── Afterburn ──────────────────────────────────────────────────────────────
 
+// Wheels find a wall too, when the car climbs it. Nothing pushes it up there.
+static bool on_the_ground(const sim_car *car) {
+    for (int i = 0; i < SIM_WHEELS; ++i) {
+        if (B3_IS_NON_NULL(car->wheels[i].joint) && car->wheels[i].normal.y < 0.6f) {
+            return false;
+        }
+    }
+    return car->grounded > 0;
+}
+
 static void burn(sim_match *m, int index) {
     sim_car *car = &m->cars[index];
     car->special_left -= 1;
     b3Vec3 ahead = car_nose(car);
-    if (car->speed < BURN_SPEED && car->grounded > 0) {
+    if (car->speed < BURN_SPEED && on_the_ground(car)) {
         b3Body_SetLinearVelocity(car->body, b3MulAdd(car->velocity, BURN_ACCEL * SIM_DT, ahead));
     }
     if (car->grounded < 3) {

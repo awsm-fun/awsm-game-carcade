@@ -329,8 +329,9 @@ static sim_input try_everything(int tick) {
 }
 
 // Drives into a place that holds a car, then tries to get out of it.
-static void gets_out(float x, float y, float z, float yaw, uint16_t buttons, int ticks) {
-    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 1});
+static void gets_out(uint8_t arena, float x, float y, float z, float yaw, uint16_t buttons,
+                     int ticks) {
+    sim_start(&(sim_setup){.arena = arena, .seed = 1});
     for (int i = 0; i < SIM_CARS; ++i) {
         in[i] = (sim_input){0};
     }
@@ -355,9 +356,9 @@ static void gets_out(float x, float y, float z, float yaw, uint16_t buttons, int
 
 // Four cars driven at random for ten minutes. Whoever has got nowhere for ten
 // seconds tries everything, and always gets away.
-static void test_nobody_is_stuck_for_good(void) {
+static void test_nobody_is_stuck_for_good(uint8_t arena) {
     enum { MINUTES = 10, WAIT = 600, TRYING = 1200 };
-    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 7});
+    sim_start(&(sim_setup){.arena = arena, .seed = 7});
     const sim_match *m = sim_get();
     b3Vec3 from[SIM_CARS];
     int still[SIM_CARS] = {0};
@@ -389,7 +390,8 @@ static void test_nobody_is_stuck_for_good(void) {
             worst = still[c] > worst ? still[c] : worst;
         }
     }
-    printf("ten minutes at random: never more than %.1f s in one place\n", worst / 60.0);
+    printf("ten minutes at random in %s: never more than %.1f s in one place\n",
+           arena_get_spec(arena)->name, worst / 60.0);
     CHECK(worst < WAIT + TRYING);
 }
 
@@ -428,9 +430,9 @@ static void test_pushing_is_not_stuck(void) {
 }
 
 // Nobody starts a match, or comes back into one, facing a wall.
-static void test_every_start_has_open_road(void) {
-    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 1});
-    const arena_spec *arena = arena_get_spec(ARENA_BOARDWALK);
+static void test_every_start_has_open_road(uint8_t which) {
+    sim_start(&(sim_setup){.arena = which, .seed = 1});
+    const arena_spec *arena = arena_get_spec(which);
     for (int i = 0; i < arena->start_count; ++i) {
         const arena_place *start = &arena->starts[i];
         b3Quat turn = arena_yaw(start->yaw);
@@ -441,7 +443,7 @@ static void test_every_start_has_open_road(void) {
             float fraction = 1.0f;
             b3Vec3 normal;
             if (sim_look(from, along, &fraction, &normal) && normal.y < 0.7f) {
-                fprintf(stderr, "start %d: something is %.1f m ahead\n", i,
+                fprintf(stderr, "%s, start %d: something is %.1f m ahead\n", arena->name, i,
                         26.0 * (double)fraction);
                 CHECK(false);
             }
@@ -474,9 +476,11 @@ static void test_no_two_are_alike(void) {
 }
 
 int main(void) {
-    gets_out(-61.0f, 3.1f, -57.0f, 195.0f, 0, 60);                // off the end of the west bank
-    gets_out(4.0f, 0.05f, -46.0f, 180.0f, SIM_BUTTON_TURBO, 120); // under the roof ramp
-    test_nobody_is_stuck_for_good();
+    gets_out(ARENA_BOARDWALK, -61.0f, 3.1f, -57.0f, 195.0f, 0, 60); // off the end of the west bank
+    // Under the roof ramp.
+    gets_out(ARENA_BOARDWALK, 4.0f, 0.05f, -46.0f, 180.0f, SIM_BUTTON_TURBO, 120);
+    test_nobody_is_stuck_for_good(ARENA_BOARDWALK);
+    test_nobody_is_stuck_for_good(ARENA_NEON_MILE);
     test_pushing_is_not_stuck();
     for (int kind = 0; kind < CAR_KINDS; ++kind) {
         const car_spec *spec = car_get_spec(kind);
@@ -490,6 +494,7 @@ int main(void) {
         test_stuck(spec, kind);
     }
     test_no_two_are_alike();
-    test_every_start_has_open_road();
+    test_every_start_has_open_road(ARENA_BOARDWALK);
+    test_every_start_has_open_road(ARENA_NEON_MILE);
     return check_report();
 }

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bestText, carried, clockText, JACKPOTS, reel, specialOf, standings } from '../hud.js';
-import { CAR, CUE, EVENT, HUD, MENU, PHASE, PICKUP, SCREEN } from '../layout.js';
+import { ARENA, CAR, CUE, EVENT, HUD, MENU, PHASE, PICKUP, SCREEN } from '../layout.js';
 import { Lessons } from '../lessons.js';
 import { addScore, readScores } from '../scores.js';
 import { ARENAS, GameSettings } from '../settings.js';
@@ -92,6 +92,9 @@ test('the arena is remembered and told to the game, and one that is gone is forg
   settings.apply();
   assert.equal(sent.get(MENU.ARENA), ARENAS[0].id);
   assert.equal(ARENAS[0].scene, 'scene'); // what the page loads first
+  settings.set('arena', ARENA.NEON_MILE);
+  assert.equal(sent.get(MENU.ARENA), ARENA.NEON_MILE);
+  assert.equal(new GameSettings(s, () => {}).get('arena'), ARENA.NEON_MILE);
   assert.equal(new Set(ARENAS.map((a) => a.scene)).size, ARENAS.length);
 });
 

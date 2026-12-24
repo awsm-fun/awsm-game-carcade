@@ -445,8 +445,9 @@ def turbo(pipes, size=1.0, pitch=90):
     return mesh
 
 
-def add(scene, shader, surface):
-    """`surface(name)`: a material of carcade.py's."""
+def add(scene, shader, surface, smoke=None):
+    """`surface(name)`: a material of carcade.py's. `smoke`: the colours of its dark and
+    its light side, if this isn't golden hour."""
     flat = {
         "planks": surface("planks", 4.0), "paint": surface("paint", 3.0, 0.6), "metal": {"metallic": 0.85, "roughness": 0.3},
         "bright": {"roughness": 0.25, "extensions": {"clearcoat": {"factor": 1.0, "roughness_factor": 0.08}}},
@@ -508,6 +509,8 @@ def add(scene, shader, surface):
         scene.group(name, template=True)
         for i, (count, reach, how, values) in enumerate(layers):
             typed = {k: v if isinstance(v, tuple) else ("f32", float(v)) for k, v in values.items()}
+            if smoke:
+                typed |= {"dark_side": color3(*smoke[0]), "light_side": color3(*smoke[1])}
             scene.mesh(f"layer{i}", particles(count, reach, i + len(name), **how), group=name, shader=shader["fx"], uniforms=typed, shadow=False)
     scene.mesh("fx_tracer", tube([(0, 0, -1.7), (0, 0, 1.0), (0, 0, 1.7)], [0.004, 0.028, 0.006], (1.0, 0.62, 0.22), 6), template=True,
                shader=shader["glow"], uniforms={"strength": ("f32", 14.0)}, shadow=False)

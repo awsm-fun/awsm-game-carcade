@@ -1,0 +1,128 @@
+// test_walls.c — nobody gets out of an arena over its walls: from every high place and
+// every ramp near them, with a hop and a special move at any moment, and with as little
+// gravity as the slot machine gives.
+
+#include <stdio.h>
+#include <string.h>
+
+#include "runtime/check.h"
+#include "sim/cars.h"
+#include "sim/drive.h"
+#include "sim/sim.h"
+#include "sim/tuning.h"
+
+typedef struct place {
+    float x, y, z, yaw; // degrees
+} place;
+
+// Four cars at a time, far enough from each other.
+typedef struct walls {
+    uint8_t arena;
+    float west, east, south, north;
+    int count;
+    place from[16];
+} walls;
+
+static const walls WALLS[] = {
+    {
+        .arena = ARENA_NEON_MILE,
+        .west = -74.0f,
+        .east = 88.0f,
+        .south = -58.0f,
+        .north = 58.0f,
+        .count = 16,
+        .from =
+            {
+                {-36.0f, 8.05f, -34.0f, -90.0f}, // the car park's roof, west
+                {-10.0f, 6.05f, -46.0f, 90.0f},  // the skyway, off its end
+                {-46.0f, 5.05f, 18.0f, 0.0f},    // the casino's roof, north
+                {55.0f, 0.05f, -48.0f, 90.0f},   // up the bank in the east
+                {-46.0f, 8.05f, -26.0f, 180.0f}, // the car park's roof, south
+                {-40.0f, 0.05f, 46.0f, -90.0f},  // up the bank in the west
+                {5.0f, 0.05f, -37.0f, 90.0f},    // the kicker
+                {-46.0f, 5.05f, 34.0f, -90.0f},  // the casino's roof, west
+                {-46.0f, 8.05f, -48.0f, 0.0f},   // the big ramp
+                {-40.0f, 8.05f, -23.0f, -90.0f}, // the roof's west arm
+                {60.0f, 0.05f, 0.0f, 0.0f},      // the street
+                {-20.0f, 6.5f, -46.0f, 90.0f},   // the whole skyway
+                {56.0f, 0.05f, 51.0f, 90.0f},    // the bank in the north-east
+                {-45.0f, 0.05f, 40.0f, -90.0f},  // the bank in the west, from further off
+                {56.0f, 0.05f, -20.0f, 90.0f},   // flat into the wall
+                {70.0f, 0.05f, 0.0f, 0.0f},      // and into the one in the north
+            },
+    },
+};
+
+static void test_nobody_gets_out(const walls *w) {
+    static const float GRAVITY[] = {1.0f, MOON_GRAVITY};
+    int tries = 0, out = 0;
+    float highest[2] = {0};
+    for (int g = 0; g < 2; ++g) {
+        for (int first = 0; first < w->count; first += SIM_CARS) {
+            for (int kinds = 0; kinds < CAR_KINDS; ++kinds) {
+                for (int hop = 0; hop <= 150; hop += 3) { // 0: none
+                    sim_setup setup = {.arena = w->arena, .seed = 3};
+                    for (int c = 0; c < SIM_CARS; ++c) {
+                        setup.cars[c] = (uint8_t)((c + kinds) % CAR_KINDS);
+                    }
+                    sim_start(&setup);
+                    sim_match *m = (sim_match *)(uintptr_t)sim_get();
+                    b3World_SetGravity(m->world, (b3Vec3){0.0f, -SIM_GRAVITY * GRAVITY[g], 0.0f});
+                    bool left[SIM_CARS] = {0};
+                    int special = 1 + hop * 13 % 120; // not always as long before the hop
+                    for (int c = 0; c < SIM_CARS; ++c) {
+                        const place *from = &w->from[first + c];
+                        car_place(&m->cars[c], (b3Vec3){from->x, from->y, from->z},
+                                  arena_yaw(from->yaw * B3_PI / 180.0f));
+                        m->cars[c].special = 1.0f;
+                    }
+                    for (int t = 1; t <= (g == 0 ? 300 : 540); ++t) {
+                        sim_input in[SIM_CARS];
+                        sim_events events;
+                        for (int c = 0; c < SIM_CARS; ++c) {
+                            in[c] = (sim_input){
+                                .drive = 127,
+                                .buttons =
+                                    (uint16_t)(SIM_BUTTON_TURBO | (t == hop ? SIM_BUTTON_HOP : 0) |
+                                               (t == special ? SIM_BUTTON_SPECIAL : 0)),
+                            };
+                        }
+                        sim_step(in, &events);
+                        for (int c = 0; c < SIM_CARS; ++c) {
+                            b3Vec3 at = m->cars[c].position;
+                            highest[g] = b3MaxFloat(highest[g], at.y);
+                            // The middle of its floor: on end against a wall it is a
+                            // little further than the wall's face.
+                            constexpr float FACE = 1.0f;
+                            left[c] = left[c] || at.x < w->west - FACE || at.x > w->east + FACE ||
+                                      at.z < w->south - FACE || at.z > w->north + FACE;
+                        }
+                    }
+                    for (int c = 0; c < SIM_CARS; ++c) {
+                        const place *from = &w->from[first + c];
+                        tries += 1;
+                        out += left[c];
+                        if (left[c]) {
+                            printf("%s from %.0f %.0f, hop at %d, gravity %.2f: out\n",
+                                   car_get_spec(setup.cars[c])->name, (double)from->x,
+                                   (double)from->z, hop, (double)GRAVITY[g]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    printf("%s: %d of %d jumps ended outside; the highest reached %.0f m, and %.0f m with "
+           "little gravity\n",
+           arena_get_spec(w->arena)->name, out, tries, (double)highest[0], (double)highest[1]);
+    CHECK(out == 0);
+    // That is how high a jump goes. Whoever is higher has driven up a wall.
+    CHECK(highest[0] < 45.0f && highest[1] < 130.0f);
+}
+
+int main(void) {
+    for (size_t i = 0; i < sizeof WALLS / sizeof WALLS[0]; ++i) {
+        test_nobody_gets_out(&WALLS[i]);
+    }
+    return check_report();
+}

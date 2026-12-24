@@ -1,0 +1,291 @@
+// Written by tools/art/neon_mile.py. Change that, not this.
+
+static const arena_piece NEON_MILE_PIECES[] = {
+    // street
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-16.75f, -5.2f, -8.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {57.25f, 5.2f, 50.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-30.0f, -5.2f, 50.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {44.0f, 5.2f, 8.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {38.25f, -5.2f, 50.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {2.25f, 5.2f, 8.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {25.0f, -5.2f, 56.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {11.0f, 5.2f, 2.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {69.5f, -5.2f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {18.5f, 5.2f, 58.0f}},
+    // strip_bridge
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {45.75f, -0.5f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {5.25f, 0.5f, 13.0f}},
+    // footbridge
+    {ARENA_BOX, ARENA_SURFACE_WOOD, {45.75f, -0.4f, 34.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {5.25f, 0.4f, 3.5f}},
+    // edge
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {7.0f, -0.7f, -59.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {83.0f, 9.7f, 1.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {7.0f, -0.7f, 59.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {83.0f, 9.7f, 1.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-75.0f, -0.7f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 9.7f, 58.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {89.0f, -0.7f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 9.7f, 58.0f}},
+    // sky
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {7.0f, 179.5f, -59.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {83.0f, 170.5f, 1.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {7.0f, 179.5f, 59.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {83.0f, 170.5f, 1.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-75.0f, 179.5f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 170.5f, 58.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {89.0f, 179.5f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 170.5f, 58.0f}},
+    // parapet
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {40.2f, 0.5f, -16.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 0.5f, 3.5f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {40.2f, 0.5f, 18.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 0.5f, 5.5f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {51.3f, 0.5f, -16.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 0.5f, 3.5f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {51.3f, 0.5f, 18.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 0.5f, 5.5f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {45.75f, 0.5f, -12.75f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.25f, 0.5f, 5.25f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {45.75f, 0.5f, 12.75f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.25f, 0.5f, 5.25f}},
+    // pool
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {25.0f, -6.2f, 48.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {11.0f, 4.2f, 6.0f}},
+    // pool_end
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {17.5f, -1.0f, 48.0f}, {0.0f, -0.707107f, 0.0f, 0.707107f}, {6.0f, 1.0f, 3.5f}},
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {32.5f, -1.0f, 48.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {6.0f, 1.0f, 3.5f}},
+    // park_floor
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-46.0f, 3.75f, -36.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {16.0f, 0.25f, 16.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-46.0f, 7.75f, -36.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {16.0f, 0.25f, 16.0f}},
+    // park_column
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-61.4f, 1.75f, -51.4f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-61.4f, 5.75f, -51.4f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-61.4f, 1.75f, -41.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-61.4f, 5.75f, -41.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-61.4f, 1.75f, -31.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-61.4f, 5.75f, -31.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-61.4f, 1.75f, -20.6f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-61.4f, 5.75f, -20.6f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-51.0f, 1.75f, -51.4f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-51.0f, 5.75f, -51.4f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-51.0f, 1.75f, -41.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-51.0f, 5.75f, -41.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-51.0f, 1.75f, -31.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-51.0f, 5.75f, -31.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-51.0f, 1.75f, -20.6f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-51.0f, 5.75f, -20.6f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-41.0f, 1.75f, -51.4f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-41.0f, 5.75f, -51.4f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-41.0f, 1.75f, -41.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-41.0f, 5.75f, -41.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-41.0f, 1.75f, -31.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-41.0f, 5.75f, -31.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-41.0f, 1.75f, -20.6f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-41.0f, 5.75f, -20.6f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-30.6f, 1.75f, -51.4f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-30.6f, 5.75f, -51.4f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-30.6f, 1.75f, -41.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-30.6f, 5.75f, -41.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-30.6f, 1.75f, -31.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-30.6f, 5.75f, -31.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-30.6f, 1.75f, -20.6f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-30.6f, 5.75f, -20.6f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.45f, 1.75f, 0.45f}},
+    // park_ramp
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-26.0f, 1.75463f, -25.7979f}, {-5.89064e-18f, 0.995362f, 0.0962014f, 6.09483e-17f}, {4.0f, 0.25f, 10.4433f}},
+    // ramp_foot
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {-26.0f, 1.55f, -23.5f}, {0.0f, 1.0f, 0.0f, 6.12323e-17f}, {3.8f, 1.55f, 8.0f}},
+    // park_rail
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-29.8f, 2.30739f, -26.3265f}, {-5.88329e-18f, 0.995373f, 0.0960814f, 6.0949e-17f}, {0.15f, 0.4f, 9.9334f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-22.2f, 2.30739f, -26.3265f}, {-5.88329e-18f, 0.995373f, 0.0960814f, 6.0949e-17f}, {0.15f, 0.4f, 9.9334f}},
+    // park_floor
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-26.0f, 3.75f, -39.95f}, {0.0f, 0.0f, 0.0f, 1.0f}, {4.0f, 0.25f, 4.05f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-66.0f, 3.75f, -48.95f}, {0.0f, 0.0f, 0.0f, 1.0f}, {4.0f, 0.25f, 3.05f}},
+    // park_ramp
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-66.0f, 5.75485f, -35.951f}, {-0.0985376f, 0.0f, 0.0f, 0.995133f}, {4.0f, 0.25f, 10.198f}},
+    // park_rail
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-69.75f, 6.3081f, -35.6199f}, {-0.100593f, 0.0f, 0.0f, 0.994928f}, {0.15f, 0.4f, 9.4921f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-62.15f, 6.3081f, -35.6199f}, {-0.100593f, 0.0f, 0.0f, 0.994928f}, {0.15f, 0.4f, 9.4921f}},
+    // park_floor
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-66.0f, 7.75f, -23.05f}, {0.0f, 0.0f, 0.0f, 1.0f}, {4.0f, 0.25f, 3.05f}},
+    // park_column
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-22.5f, 1.75f, -43.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.35f, 1.75f, 0.35f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-22.5f, 1.75f, -36.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.35f, 1.75f, 0.35f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-69.5f, 1.75f, -51.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.35f, 1.75f, 0.35f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-69.5f, 1.75f, -46.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.35f, 1.75f, 0.35f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-69.5f, 3.75f, -26.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.35f, 3.75f, 0.35f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-69.5f, 3.75f, -20.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.35f, 3.75f, 0.35f}},
+    // park_rail
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-46.0f, 4.45f, -51.75f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.45f, 15.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-46.0f, 8.45f, -51.75f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.45f, 15.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-61.75f, 4.45f, -32.95f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.15f, 0.45f, 12.55f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-61.75f, 8.45f, -39.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.15f, 0.45f, 12.6f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-30.25f, 4.45f, -27.95f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.15f, 0.45f, 7.55f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-30.25f, 8.45f, -36.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.15f, 0.45f, 6.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-22.25f, 4.45f, -40.1f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.15f, 0.45f, 3.9f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-26.0f, 4.45f, -43.75f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.45f, 3.6f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-69.75f, 4.45f, -49.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.15f, 0.45f, 2.8f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-69.75f, 8.45f, -23.1f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.15f, 0.45f, 2.9f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-56.75f, 8.45f, -20.25f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.45f, 4.75f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-35.5f, 8.45f, -20.25f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.45f, 4.5f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-66.15f, 8.45f, -20.25f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.45f, 3.65f}},
+    // big_ramp
+    {ARENA_WEDGE, ARENA_SURFACE_METAL, {-46.0f, 8.85f, -23.6f}, {0.0f, 0.0f, 0.0f, 1.0f}, {4.5f, 0.85f, 3.5f}},
+    // skyway
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-19.077f, 6.70122f, -46.0f}, {0.031898f, 0.706387f, -0.031898f, 0.706387f}, {3.5f, 0.3f, 11.0952f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {11.4f, 5.7f, -46.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {3.5f, 0.3f, 19.6f}},
+    // skyway_end
+    {ARENA_BOX, ARENA_SURFACE_METAL, {34.1986f, 6.25396f, -46.0f}, {-0.0574694f, 0.704768f, 0.0574694f, 0.704768f}, {3.5f, 0.3f, 3.39485f}},
+    // skyway_down
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {14.0f, 2.70896f, -31.0728f}, {0.122183f, 0.0f, 0.0f, 0.992508f}, {3.5f, 0.3f, 12.3693f}},
+    // ramp_foot
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {14.0f, 1.55f, -25.5f}, {0.0f, 1.0f, 0.0f, 6.12323e-17f}, {3.3f, 1.55f, 6.5f}},
+    // pillar
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-18.0f, 2.7f, -46.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.6f, 2.7f, 0.6f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-6.0f, 2.7f, -46.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.6f, 2.7f, 0.6f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {8.0f, 2.7f, -46.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.6f, 2.7f, 0.6f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {20.0f, 2.7f, -46.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.6f, 2.7f, 0.6f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {32.0f, 2.7f, -46.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.6f, 2.7f, 0.6f}},
+    // skyway_rail
+    {ARENA_BOX, ARENA_SURFACE_METAL, {-18.5317f, 7.30598f, -49.35f}, {0.0320421f, 0.70638f, -0.0320421f, 0.70638f}, {0.15f, 0.35f, 10.5433f}},
+    {ARENA_BOX, ARENA_SURFACE_METAL, {-18.5317f, 7.30598f, -42.65f}, {0.0320421f, 0.70638f, -0.0320421f, 0.70638f}, {0.15f, 0.35f, 10.5433f}},
+    {ARENA_BOX, ARENA_SURFACE_METAL, {1.0f, 6.35f, -49.35f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.35f, 8.0f}},
+    {ARENA_BOX, ARENA_SURFACE_METAL, {1.0f, 6.35f, -42.65f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.35f, 8.0f}},
+    {ARENA_BOX, ARENA_SURFACE_METAL, {24.5f, 6.35f, -49.35f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.35f, 5.5f}},
+    {ARENA_BOX, ARENA_SURFACE_METAL, {24.5f, 6.35f, -42.65f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.35f, 5.5f}},
+    {ARENA_BOX, ARENA_SURFACE_METAL, {14.0f, 6.35f, -49.35f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.35f, 4.0f}},
+    // diner
+    {ARENA_BOX, ARENA_SURFACE_METAL, {-4.0f, 2.2f, -30.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {8.0f, 2.2f, 5.0f}},
+    // canopy
+    {ARENA_BOX, ARENA_SURFACE_METAL, {29.0f, 4.6f, -27.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {6.0f, 0.4f, 5.0f}},
+    // pumps
+    {ARENA_BOX, ARENA_SURFACE_METAL, {25.0f, 2.1f, -27.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.5f, 2.1f, 2.5f}},
+    {ARENA_BOX, ARENA_SURFACE_METAL, {32.0f, 2.1f, -27.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.5f, 2.1f, 2.5f}},
+    // casino_roof
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-46.0f, 4.7f, 26.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {14.0f, 0.3f, 10.0f}},
+    // casino_wall
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-57.0f, 2.2f, 16.4f}, {0.0f, 0.0f, 0.0f, 1.0f}, {3.0f, 2.2f, 0.4f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-35.0f, 2.2f, 16.4f}, {0.0f, 0.0f, 0.0f, 1.0f}, {3.0f, 2.2f, 0.4f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-59.25f, 2.2f, 35.6f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.75f, 2.2f, 0.4f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-41.0f, 2.2f, 35.6f}, {0.0f, 0.0f, 0.0f, 1.0f}, {9.0f, 2.2f, 0.4f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-59.6f, 2.2f, 26.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.4f, 2.2f, 9.2f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-32.4f, 2.2f, 18.9f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.4f, 2.2f, 2.1f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-32.4f, 2.2f, 32.6f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.4f, 2.2f, 2.6f}},
+    // casino_column
+    {ARENA_CYLINDER, ARENA_SURFACE_METAL, {-50.5f, 2.2f, 16.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.5f, 2.2f, 0.5f}},
+    {ARENA_CYLINDER, ARENA_SURFACE_METAL, {-41.5f, 2.2f, 16.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.5f, 2.2f, 0.5f}},
+    // casino_ramp
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-38.0f, 2.25823f, 45.4364f}, {-7.85655e-18f, 0.991734f, 0.128307f, 6.07262e-17f}, {3.5f, 0.25f, 9.82344f}},
+    // ramp_foot
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {-38.0f, 1.55f, 48.8f}, {0.0f, 1.0f, 0.0f, 6.12323e-17f}, {3.3f, 1.55f, 6.2f}},
+    // kicker
+    {ARENA_WEDGE, ARENA_SURFACE_METAL, {-34.5f, 5.6f, 26.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {4.0f, 0.6f, 2.5f}},
+    // tower
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-2.0f, 6.0f, 32.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {12.0f, 6.0f, 8.0f}},
+    // fountain
+    {ARENA_CYLINDER, ARENA_SURFACE_CONCRETE, {-2.0f, 0.45f, 18.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {2.6f, 0.45f, 2.6f}},
+    // motel
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {26.0f, 3.3f, 26.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {8.0f, 3.3f, 8.0f}},
+    // chapel_roof
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {70.0f, 4.7f, 29.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {8.0f, 0.3f, 9.0f}},
+    // chapel_wall
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {62.4f, 2.2f, 29.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.4f, 2.2f, 9.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {77.6f, 2.2f, 29.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.4f, 2.2f, 9.0f}},
+    // kicker
+    {ARENA_WEDGE, ARENA_SURFACE_METAL, {36.5f, 0.85f, -37.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {3.5f, 0.85f, 4.0f}},
+    {ARENA_WEDGE, ARENA_SURFACE_METAL, {55.0f, 0.85f, 47.0f}, {0.0f, -0.707107f, 0.0f, 0.707107f}, {3.5f, 0.85f, 4.0f}},
+    // bank
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {84.5f, 1.5f, -48.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {10.0f, 1.5f, 3.5f}},
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {84.5f, 1.5f, 49.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {9.0f, 1.5f, 3.5f}},
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {-70.5f, 1.5f, 46.0f}, {0.0f, -0.707107f, 0.0f, 0.707107f}, {12.0f, 1.5f, 3.5f}},
+    // planter
+    {ARENA_CYLINDER, ARENA_SURFACE_CONCRETE, {-56.0f, 0.45f, -9.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.1f, 0.45f, 1.1f}},
+    {ARENA_CYLINDER, ARENA_SURFACE_CONCRETE, {-56.0f, 0.45f, 9.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.1f, 0.45f, 1.1f}},
+    {ARENA_CYLINDER, ARENA_SURFACE_CONCRETE, {-28.0f, 0.45f, -9.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.1f, 0.45f, 1.1f}},
+    {ARENA_CYLINDER, ARENA_SURFACE_CONCRETE, {-28.0f, 0.45f, 9.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.1f, 0.45f, 1.1f}},
+    {ARENA_CYLINDER, ARENA_SURFACE_CONCRETE, {20.0f, 0.45f, -9.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.1f, 0.45f, 1.1f}},
+    {ARENA_CYLINDER, ARENA_SURFACE_CONCRETE, {20.0f, 0.45f, 9.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.1f, 0.45f, 1.1f}},
+    // die
+    {ARENA_BOX, ARENA_SURFACE_WOOD, {67.5f, 1.5f, -20.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.5f, 1.5f, 1.5f}},
+    {ARENA_BOX, ARENA_SURFACE_WOOD, {-18.5f, 1.5f, 46.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.5f, 1.5f, 1.5f}},
+};
+
+static const arena_prop NEON_MILE_PROPS[] = {
+    {ARENA_PROP_CRATE, {{-10.0f, 0.56f, -20.0f}, 0.0f}},
+    {ARENA_PROP_CRATE, {{-8.7f, 0.56f, -19.8f}, 0.0f}},
+    {ARENA_PROP_CRATE, {{-9.4f, 1.67f, -19.9f}, 0.0f}},
+    {ARENA_PROP_CRATE, {{-9.8f, 0.56f, -18.6f}, 0.0f}},
+    {ARENA_PROP_CRATE, {{-68.0f, 0.56f, 8.0f}, 0.174533f}},
+    {ARENA_PROP_CRATE, {{-66.7f, 0.56f, 8.2f}, 0.436332f}},
+    {ARENA_PROP_CRATE, {{-67.4f, 1.67f, 8.1f}, 0.698132f}},
+    {ARENA_PROP_CRATE, {{-67.8f, 0.56f, 9.4f}, 0.261799f}},
+    {ARENA_PROP_CRATE, {{30.0f, 0.56f, 38.0f}, 0.349066f}},
+    {ARENA_PROP_CRATE, {{31.3f, 0.56f, 38.2f}, 0.872665f}},
+    {ARENA_PROP_CRATE, {{30.6f, 1.67f, 38.1f}, 1.39626f}},
+    {ARENA_PROP_CRATE, {{30.2f, 0.56f, 39.4f}, 0.523599f}},
+    {ARENA_PROP_CRATE, {{62.0f, 0.56f, 52.0f}, 0.523599f}},
+    {ARENA_PROP_CRATE, {{63.3f, 0.56f, 52.2f}, 1.309f}},
+    {ARENA_PROP_CRATE, {{62.6f, 1.67f, 52.1f}, 2.0944f}},
+    {ARENA_PROP_CRATE, {{62.2f, 0.56f, 53.4f}, 0.785398f}},
+    {ARENA_PROP_CRATE, {{-24.0f, 0.56f, 30.0f}, 0.698132f}},
+    {ARENA_PROP_CRATE, {{-22.7f, 0.56f, 30.2f}, 1.74533f}},
+    {ARENA_PROP_CRATE, {{-23.4f, 1.67f, 30.1f}, 2.79253f}},
+    {ARENA_PROP_CRATE, {{-23.8f, 0.56f, 31.4f}, 1.0472f}},
+    {ARENA_PROP_CRATE, {{74.0f, 0.56f, -32.0f}, 0.872665f}},
+    {ARENA_PROP_CRATE, {{75.3f, 0.56f, -31.8f}, 2.18166f}},
+    {ARENA_PROP_CRATE, {{74.6f, 1.67f, -31.9f}, 3.49066f}},
+    {ARENA_PROP_CRATE, {{74.2f, 0.56f, -30.6f}, 1.309f}},
+    {ARENA_PROP_BARREL, {{-34.0f, 4.56f, -26.0f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-33.1f, 4.56f, -25.7f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-33.7f, 4.56f, -25.05f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-57.0f, 4.56f, -30.0f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-56.1f, 4.56f, -29.7f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-56.7f, 4.56f, -29.05f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-54.0f, 0.56f, -44.0f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-53.1f, 0.56f, -43.7f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-53.7f, 0.56f, -43.05f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{6.0f, 0.56f, -52.0f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{6.9f, 0.56f, -51.7f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{6.3f, 0.56f, -51.05f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{56.0f, 0.56f, 10.0f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{56.9f, 0.56f, 10.3f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{56.3f, 0.56f, 10.95f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-30.0f, 0.56f, 42.0f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-29.1f, 0.56f, 42.3f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-29.7f, 0.56f, 42.95f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-58.0f, 8.56f, -48.0f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-57.1f, 8.56f, -47.7f}, 0.0f}},
+    {ARENA_PROP_BARREL, {{-57.7f, 8.56f, -47.05f}, 0.0f}},
+    {ARENA_PROP_BALL, {{25.0f, -1.19f, 45.0f}, 0.0f}},
+    {ARENA_PROP_BALL, {{22.0f, -1.19f, 51.0f}, 0.0f}},
+    {ARENA_PROP_BALL, {{28.0f, -1.19f, 50.0f}, 0.0f}},
+    {ARENA_PROP_BALL, {{-52.0f, 5.81f, 31.0f}, 0.0f}},
+    {ARENA_PROP_BALL, {{-6.0f, 0.81f, 48.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{-46.0f, 0.51f, -12.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{-22.0f, 0.51f, -12.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{2.0f, 0.51f, -12.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{30.0f, 0.51f, -12.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{-66.0f, 0.51f, 12.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{-28.0f, 0.51f, 12.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{12.0f, 0.51f, 12.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{36.0f, 0.51f, 12.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{54.0f, 0.51f, -12.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{54.0f, 0.51f, 14.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{80.0f, 0.51f, 12.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{-10.0f, 0.51f, -38.0f}, 0.0f}},
+    {ARENA_PROP_BIN, {{2.0f, 0.51f, -38.0f}, 0.0f}},
+};
+
+static const arena_place NEON_MILE_STARTS[] = {
+    {{-66.0f, 0.0f, -5.5f}, 1.5708f},
+    {{78.0f, 0.0f, 8.0f}, -1.5708f},
+    {{-24.0f, 0.0f, 50.0f}, 1.5708f},
+    {{20.0f, 0.0f, -14.0f}, -1.5708f},
+    {{58.0f, 0.0f, -50.0f}, 0.0f},
+    {{-2.0f, 0.0f, -54.0f}, -1.5708f},
+    {{-66.0f, 0.0f, 24.0f}, 0.0f},
+    {{-34.0f, 8.0f, -34.0f}, -1.5708f},
+};
+
+static const arena_pickup NEON_MILE_PICKUPS[] = {
+    {{-50.0f, 0.0f, -8.0f}, false},
+    {{28.0f, 0.0f, 7.0f}, false},
+    {{-24.0f, 0.0f, -8.0f}, false},
+    {{-24.0f, 0.0f, 20.0f}, false},
+    {{-46.0f, 0.0f, 26.0f}, false},
+    {{-2.0f, 0.0f, 46.0f}, false},
+    {{-62.0f, 0.0f, 48.0f}, false},
+    {{66.0f, 0.0f, -8.0f}, false},
+    {{55.0f, 0.0f, 26.0f}, false},
+    {{70.0f, 0.0f, 29.0f}, false},
+    {{-6.0f, 0.0f, -16.0f}, false},
+    {{-46.0f, 0.0f, -36.0f}, false},
+    {{24.0f, 0.0f, -38.0f}, false},
+    {{68.0f, 0.0f, -46.0f}, false},
+    {{-46.0f, 4.0f, -36.0f}, false},
+    {{2.0f, 0.0f, 0.0f}, true},
+    {{-50.0f, 8.0f, -42.0f}, true},
+    {{-46.0f, 5.0f, 26.0f}, true},
+    {{26.0f, 6.0f, -46.0f}, true},
+    {{45.0f, 0.0f, 34.0f}, true},
+    {{25.0f, -2.0f, 48.0f}, true},
+    {{37.0f, 0.0f, -54.0f}, true},
+};

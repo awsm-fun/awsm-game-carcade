@@ -143,9 +143,9 @@ var heat = burn * smoothstep(0.15, 0.85, thick * (0.35 + 0.9 * cloud) + burn * 0
 if (m.loops > 0.0) { heat *= 0.14 + 0.52 * smoothstep(0.25, 0.75, cloud); }
 let fire = m.heat * (vec3<f32>(1.0, 0.16, 0.02) * smoothstep(0.02, 0.45, heat) + vec3<f32>(0.8, 0.55, 0.12) * smoothstep(0.35, 0.8, heat)
     + vec3<f32>(0.5, 0.6, 0.55) * smoothstep(0.75, 1.0, heat));
-// Smoke is lit by the low sun from one side, and by the sky.
+// Smoke is lit from one side, and by the sky from the other.
 let side = clamp(0.5 + 0.38 * corner.y + 0.30 * corner.x + (cloud - 0.5) * 0.9, 0.0, 1.0);
-let smoke = m.tint * mix(vec3<f32>(0.20, 0.18, 0.23), vec3<f32>(1.10, 0.76, 0.52), side);
+let smoke = m.tint * mix(m.dark_side, m.light_side, side);
 let fade = smoothstep(0.0, 0.06, age) * pow(1.0 - age, 1.3);
 let glow = clamp(heat * 1.6, 0.0, 1.0);
 let alpha = thick * mix(m.alpha * fade, clamp(thick * 1.3, 0.0, 1.0), glow);
@@ -168,6 +168,7 @@ FX_UNIFORMS = [
     ("burst", "f32", 2.5), ("rise", "f32", 1.0), ("fall", "f32", 0.0), ("drift", "f32", 0.0),
     ("size", "f32", 0.5), ("size_end", "f32", 1.5), ("stretch", "f32", 0.0),
     ("burn", "f32", 0.0), ("heat", "f32", 10.0), ("alpha", "f32", 0.6),
+    ("dark_side", "color3", [0.20, 0.18, 0.23]), ("light_side", "color3", [1.10, 0.76, 0.52]),  # smoke at golden hour
 ]
 
 # A bubble of light: brightest at its rim, with cells running over it.

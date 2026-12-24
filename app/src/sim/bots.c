@@ -5,6 +5,7 @@
 
 #include "sim/fight.h"
 #include "sim/nav.h"
+#include "sim/tram.h"
 #include "sim/tuning.h"
 #include "sim/wheel.h"
 
@@ -16,11 +17,12 @@ static const struct {
     float wander; // how badly it steers, rad
     float cone;   // how well it must be lined up to shoot: cosine
     float parry;  // chance to parry, each tick that it could
+    float rails;  // how long before the tram it leaves the rails, s
 } SKILLS[4] = {
     {0},
-    {34, 42, 330, 0.34f, 0.955f, 0.0f},
-    {22, 22, 190, 0.18f, 0.970f, 0.025f},
-    {13, 9, 110, 0.06f, 0.978f, 0.075f},
+    {34, 42, 330, 0.34f, 0.955f, 0.0f, 1.3f},
+    {22, 22, 190, 0.18f, 0.970f, 0.025f, 1.8f},
+    {13, 9, 110, 0.06f, 0.978f, 0.075f, 2.3f},
 };
 
 // What it counts on when it stops: twice the braking, m/s².
@@ -237,6 +239,45 @@ static bool special_moment(const sim_match *m, int index) {
     }
 }
 
+// Off the rails when the tram comes, and not onto them. True: it does something else
+// than it wanted.
+static bool mind_the_tram(const sim_match *m, int index, float *steer, float *drive) {
+    constexpr float CLEAR = 3.6f; // m from the middle of the rails
+    const sim_car *car = &m->cars[index];
+    float early = SKILLS[car->bot.skill].rails;
+    b3Vec3 at = car->position, v = car->velocity;
+    if (at.y > 3.0f || at.y < -1.0f) {
+        return false; // over it, or under
+    }
+    if (b3AbsFloat(at.z) < CLEAR) {
+        if (!tram_comes_by(m, at.x + 0.5f * v.x, 0.0f, early)) {
+            return false;
+        }
+        // To the side it is going to, or else the nearer one.
+        float side = b3AbsFloat(v.z) > 3.0f ? v.z : at.z;
+        b3Vec3 out = {0.5f * v.x, 0.0f, side < 0.0f ? -7.0f : 7.0f};
+        b3Vec3 to = b3InvRotateVector(car->rotation, out);
+        float right = b3Atan2(-to.x, to.z);
+        bool behind = b3AbsFloat(right) > 1.9f && car->speed < 6.0f;
+        *drive = behind ? -1.0f : 1.0f;
+        *steer = b3ClampFloat(right * 2.2f, -1.0f, 1.0f) * (behind ? -1.0f : 1.0f);
+        return true;
+    }
+    // Where it is by the time it could stop.
+    float moving = b3Length(v);
+    float after = 0.25f + moving / BOT_BRAKES;
+    float then = at.z + v.z * after;
+    bool enters = at.z * then < 0.0f || b3AbsFloat(then) < CLEAR;
+    if (!enters || !tram_comes_by(m, at.x + v.x * after, after, 0.9f)) {
+        return false;
+    }
+    *drive = car->speed > 0.0f ? -1.0f : 1.0f;
+    if (moving < 2.0f) {
+        *drive = 0.0f;
+    }
+    return true;
+}
+
 sim_input bots_drive(sim_match *m, int index) {
     sim_car *car = &m->cars[index];
     sim_bot *bot = &car->bot;
@@ -321,6 +362,12 @@ sim_input bots_drive(sim_match *m, int index) {
         if (forwards && left != right_side) {
             steer = left ? b3MinFloat(steer, -0.6f) : b3MaxFloat(steer, 0.6f);
         }
+    }
+
+    if (mind_the_tram(m, index, &steer, &drive)) {
+        bot->stuck = 0; // it waits
+        input.buttons &= (uint16_t)~SIM_BUTTON_HANDBRAKE;
+        off = 1.0f; // no turbo
     }
 
     // ── Turbo: to ram, or on a long way ──

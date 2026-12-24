@@ -40,8 +40,12 @@ enum {
     SLOT_GONDOLAS = SLOT_WHEEL + 1,
     GAME_GONDOLAS = 12,
     SLOT_CAROUSEL = SLOT_GONDOLAS + GAME_GONDOLAS, // its horses
-    SLOT_GUMMED = SLOT_CAROUSEL + 1,               // the gum that holds a car
-    SLOT_ROPES = SLOT_GUMMED + SIM_CARS,           // the rope or chain at each car
+    // Another arena, other things: Neon Mile's tram uses the same slots.
+    SLOT_TRAM = SLOT_WHEEL,
+    SLOT_SIGNALS,
+    SLOT_GATES,                          // one at each end of the rails
+    SLOT_GUMMED = SLOT_CAROUSEL + 1,     // the gum that holds a car
+    SLOT_ROPES = SLOT_GUMMED + SIM_CARS, // the rope or chain at each car
     SLOT_BALLS = SLOT_ROPES + SIM_CARS,
     SLOT_FLAMES = SLOT_BALLS + SIM_CARS,
     SLOT_SKIDS = SLOT_FLAMES + SIM_FLAMES,
@@ -109,6 +113,7 @@ typedef struct game_state {
     uint8_t shown_ropes[SIM_CARS]; // 1: a rope, 2: a chain
     bool shown_balls[SIM_CARS], shown_flames[SIM_FLAMES];
     float shield_flare[SIM_CARS];             // 1 .. 0, bright when it comes up
+    float gates;                              // how far the tram's gates are open: 0 .. 1
     float wheel_angles[SIM_CARS][SIM_WHEELS]; // how far each has turned
     float ferris_turned;                      // and the Ferris wheel
     bool ferris_rolls;                        // when it was last drawn

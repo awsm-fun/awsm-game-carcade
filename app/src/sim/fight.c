@@ -84,7 +84,7 @@ static void add_points(sim_match *m, int index, int points, int chain, sim_event
 // Worth more than a shot: these take driving.
 static bool is_driven(sim_how how) {
     return how == SIM_BY_RAM || how == SIM_BY_WALL || how == SIM_BY_FALL || how == SIM_BY_BALL ||
-           how == SIM_BY_WHEEL;
+           how == SIM_BY_WHEEL || how == SIM_BY_TRAM;
 }
 
 static void count_wreck(sim_match *m, int victim, int by, sim_how how, sim_events *events) {
@@ -438,7 +438,9 @@ static void end_shot(sim_match *m, sim_shot *shot, b3Vec3 at, int direct, sim_ev
         fight_hurt(m, direct, shot->owner, shot->damage, how, events);
     }
     if (shot->kind == SIM_WEAPON_PINBALL) {
-        explode(m, at, 2.5f, 0.0f, 4.0f + 0.12f * shot->damage, shot->owner, -1, how, events);
+        // Parried back and forth it does ever more harm, but it doesn't push ever harder.
+        float gained = b3MinFloat(shot->damage, PINBALL_DAMAGE + PINBALL_BOUNCES * PINBALL_GAIN);
+        explode(m, at, 2.5f, 0.0f, 4.0f + 0.12f * gained, shot->owner, -1, how, events);
     } else {
         // Whoever was hit has had its damage; the others get a part. A remote does all
         // of its harm this way: it hits nobody, it waits.
@@ -659,7 +661,8 @@ static void move_shot(sim_match *m, sim_shot *shot, sim_events *events) {
 
     b3QueryFilter filter = b3DefaultQueryFilter();
     bool through = size > 0.0f || shot->kind == SIM_WEAPON_GUM; // loose things don't stop it
-    filter.maskBits = SIM_CATEGORY_WORLD | (through ? 0 : SIM_CATEGORY_PROP);
+    filter.maskBits = SIM_CATEGORY_WORLD | (through ? 0 : SIM_CATEGORY_PROP) |
+                      (shot->kind == SIM_WEAPON_GUM ? 0 : SIM_CATEGORY_TRAM);
     b3RayResult ray = b3World_CastRayClosest(m->world, b3ToPos(shot->position), reach, filter);
     float part = ray.hit ? ray.fraction : 1.0f;
     int car = shot->kind == SIM_WEAPON_GUM ? -1 : car_in_the_way(m, shot, step, &part);
@@ -692,7 +695,9 @@ static void move_shot(sim_match *m, sim_shot *shot, sim_events *events) {
         shot->position = b3MulAdd(b3ToVec3(ray.point), 0.1f, ray.normal);
         return;
     }
-    if (ray.hit && (shot->kind == SIM_WEAPON_GUM || shot->kind == SIM_WEAPON_REMOTE)) {
+    // A remote would stay behind in the air when the tram goes on, so there it goes off.
+    bool moves = ray.hit && (b3Shape_GetFilter(ray.shapeId).categoryBits & SIM_CATEGORY_TRAM) != 0;
+    if (ray.hit && !moves && (shot->kind == SIM_WEAPON_GUM || shot->kind == SIM_WEAPON_REMOTE)) {
         stick(m, shot, b3ToVec3(ray.point), ray.normal, -1, events);
         return;
     }

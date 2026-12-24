@@ -18,9 +18,15 @@
 
 // Changes whenever the game step does. If you meant to change the game, put in
 // the new one that the test prints; native and wasm must agree on it.
-static constexpr uint64_t EXPECTED = 0xc71d7be0a05fdd48ull;
-// And with one of each car.
-static constexpr uint64_t EXPECTED_FOUR = 0x63dc60f7b05df4a9ull;
+static const struct {
+    uint8_t arena, cars[SIM_CARS];
+    uint64_t hash;
+} EXPECTED[] = {
+    {ARENA_BOARDWALK, {0}, 0xc71d7be0a05fdd48ull},
+    // And with one of each car.
+    {ARENA_BOARDWALK, {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, 0x63dc60f7b05df4a9ull},
+    {ARENA_NEON_MILE, {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, 0x96b98647447f1eeeull},
+};
 
 enum {
     TICKS = 60 * 90,
@@ -58,11 +64,10 @@ static void play(int tick, bool guess) {
     sim_step(in, &events);
 }
 
-static void test_match(const uint8_t cars[SIM_CARS], uint64_t expected) {
+static void test_match(uint8_t arena, const uint8_t cars[SIM_CARS], uint64_t expected) {
     static uint64_t truth[TICKS + 1];
     // Two of them bots, and a clock: everything there is takes part.
-    sim_setup setup = {
-        .arena = ARENA_BOARDWALK, .seed = 7, .bots = {0, 0, 2, 3}, .length = TICKS - 400};
+    sim_setup setup = {.arena = arena, .seed = 7, .bots = {0, 0, 2, 3}, .length = TICKS - 400};
     memcpy(setup.cars, cars, sizeof setup.cars);
 
     sim_start(&setup);
@@ -104,14 +109,16 @@ static void test_match(const uint8_t cars[SIM_CARS], uint64_t expected) {
     printf("%d ticks, %d rewinds, %d different; the cars drove %.0f m; a save is %.2f MB\n", TICKS,
            rewinds, wrong, driven, (double)sim_save_size() / 1048576.0);
     if (sim_hash() != expected) {
-        printf("the match now ends in 0x%016llxull\n", (unsigned long long)sim_hash());
+        printf("the match in arena %d now ends in 0x%016llxull\n", arena,
+               (unsigned long long)sim_hash());
         CHECK(sim_hash() == expected);
     }
     free(saved);
 }
 
 int main(void) {
-    test_match((const uint8_t[SIM_CARS]){0}, EXPECTED);
-    test_match((const uint8_t[SIM_CARS]){CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, EXPECTED_FOUR);
+    for (size_t i = 0; i < sizeof EXPECTED / sizeof EXPECTED[0]; ++i) {
+        test_match(EXPECTED[i].arena, EXPECTED[i].cars, EXPECTED[i].hash);
+    }
     return check_report();
 }

@@ -3,7 +3,10 @@
 import { ARENA, MENU } from './layout.js';
 
 // The arenas one can choose. `scene`: the name of its file in the bundle.
-export const ARENAS = [{ id: ARENA.BOARDWALK, name: 'The Boardwalk', scene: 'scene' }];
+export const ARENAS = [
+  { id: ARENA.BOARDWALK, name: 'The Boardwalk', scene: 'scene' },
+  { id: ARENA.NEON_MILE, name: 'Neon Mile', scene: 'neon_mile' },
+];
 
 const DEFAULTS = {
   skill: 2,

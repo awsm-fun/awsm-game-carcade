@@ -2,7 +2,7 @@
 # Universal transcoder (used by the renderer to decode the scene's KTX2
 # textures).
 #
-#   media/live/bundle/     → dist/bundle/          scene.toml + assets/
+#   media/live/bundle/     → dist/bundle/          a scene file for each arena + assets/
 #   renderer/vendored/basis/    → dist/vendor/basis/   basis_transcoder.{js,wasm}
 #   renderer/vendored/workers/  → dist/workers/        basis-worker.js
 version: '3'
@@ -11,20 +11,21 @@ tasks:
   # What the scene is made from, in the order it is needed. Only media/original and
   # media/live change, and neither is in git: keep a copy of what you like.
   surfaces:
-    desc: Work out the textures (wood, concrete, paint, the cars' liveries) into media/original/textures/
+    desc: Work out the textures (wood, concrete, asphalt, paint, the cars' liveries) into media/original/textures/
     dir: '{{.ROOT_DIR}}'
     cmds:
       - blender -b --python-exit-code 1 --python tools/art/textures.py
       - blender -b --python-exit-code 1 --python tools/art/livery.py
 
   sky:
-    desc: Work out the sky, its reflections and its light into media/original/sky/
+    desc: Work out each arena's sky, its reflections and its light into media/original/sky/
     dir: '{{.ROOT_DIR}}'
     cmds:
       - sh tools/art/bake_sky.sh
+      - sh tools/art/bake_sky.sh blue
 
   scene:
-    desc: Build the scene the game loads into media/live/bundle/ (needs Blender, and media:surfaces and media:sky once)
+    desc: Build the scenes the game loads into media/live/bundle/ (needs Blender, and media:surfaces and media:sky once)
     dir: '{{.ROOT_DIR}}'
     cmds:
       - blender -b --python-exit-code 1 --python tools/art/carcade.py -- media/live/bundle

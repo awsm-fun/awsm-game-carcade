@@ -10,6 +10,7 @@
 #include "sim/cars.h"
 #include "sim/drive.h"
 #include "sim/special.h"
+#include "sim/tram.h"
 #include "sim/tuning.h"
 #include "sim/wheel.h"
 
@@ -62,6 +63,8 @@ static const char *const PICKUP_NODES[SIM_PICKUP_KINDS] = {
 
 static const vec3 CAROUSEL = {-22.0f, 0.0f, 24.0f};
 constexpr float CAROUSEL_SPEED = 0.42f;
+
+constexpr float GATE_LIFT = 4.1f; // m, as high as the gates of the tram are
 
 static vec3 to_vec3(b3Vec3 v) {
     return (vec3){v.x, v.y, v.z};
@@ -129,8 +132,8 @@ static float water(void) {
 static void add_puff(runtime_state *runtime, game_state *game, const char *node, vec3 at,
                      float size, int life);
 
-// Its gondolas burst, dust comes from under the Ferris wheel, and the ground shakes for whoever is
-// near.
+// The Ferris wheel's gondolas burst, dust comes from under it, and the ground shakes for
+// whoever is near.
 static void step_rolling(runtime_state *runtime, game_state *game) {
     const sim_match *match = sim_get();
     for (int i = 0; i < GAME_GONDOLAS; ++i) {
@@ -152,17 +155,65 @@ static void step_rolling(runtime_state *runtime, game_state *game) {
     }
 }
 
-// What moves in an arena besides the match.
-static void step_scenery(runtime_state *runtime, game_state *game, bool teleport) {
-    if (sim_get()->arena != ARENA_BOARDWALK) {
-        return;
-    }
+static void step_boardwalk(runtime_state *runtime, game_state *game, bool teleport) {
     ferris_step(runtime, game, teleport);
     step_rolling(runtime, game);
     runtime_set_pose(runtime, SLOT_CAROUSEL, CAROUSEL,
                      quat_from_axis_angle((vec3){0.0f, 1.0f, 0.0f},
                                           fmodf(game->time * CAROUSEL_SPEED, 2.0f * MATH3D_PI)),
                      teleport);
+}
+
+// The tram, the gates that let it in and out, and the lamps that warn of it.
+static void step_tram(runtime_state *runtime, game_state *game, bool teleport) {
+    const arena_tram *tram = &arena_get_spec(sim_get()->arena)->tram;
+    const vec3 up = {0.0f, 1.0f, 0.0f};
+    tram_now now;
+    if (!tram_look(sim_get(), &now)) {
+        return;
+    }
+    vec3 at = {now.middle, 0.0f, 0.0f};
+    quat facing_way = quat_from_axis_angle(up, now.way > 0.0f ? 0.0f : MATH3D_PI);
+    if (now.there != runtime_get_slot(runtime, SLOT_TRAM)->active) {
+        show(runtime, SLOT_TRAM, now.there ? "tram" : nullptr, at, facing_way);
+    } else if (now.there) {
+        runtime_set_pose(runtime, SLOT_TRAM, at, facing_way, teleport);
+    }
+
+    if (now.announced != runtime_get_slot(runtime, SLOT_SIGNALS)->active) {
+        show(runtime, SLOT_SIGNALS, now.announced ? "tram_signals" : nullptr, (vec3){},
+             quat_identity());
+    }
+    if (now.announced) { // twice a second until it is here
+        bool on = now.until < 0.0f || fmodf(now.until, 0.5f) > 0.2f;
+        runtime_set_slot_uniform(runtime, SLOT_SIGNALS, "strength", on ? 6.0f : 0.5f);
+    }
+
+    float open = now.announced ? 1.0f : 0.0f;
+    game->gates = teleport ? open : game->gates + 0.08f * (open - game->gates);
+    for (int i = 0; i < 2; ++i) {
+        vec3 gate = {i == 0 ? tram->from : tram->to, GATE_LIFT * game->gates, 0.0f};
+        runtime_set_pose(runtime, (uint32_t)(SLOT_GATES + i), gate,
+                         quat_from_axis_angle(up, (i == 0 ? 0.5f : -0.5f) * MATH3D_PI), teleport);
+    }
+}
+
+static void begin_tram(runtime_state *runtime) {
+    runtime_release_slot(runtime, SLOT_TRAM);
+    runtime_release_slot(runtime, SLOT_SIGNALS);
+    for (int i = 0; i < 2; ++i) {
+        runtime_spawn_node(runtime, (uint32_t)(SLOT_GATES + i), "tram_gate", (vec3){},
+                           quat_identity());
+    }
+}
+
+// What moves in an arena besides the match.
+static void step_scenery(runtime_state *runtime, game_state *game, bool teleport) {
+    if (sim_get()->arena == ARENA_BOARDWALK) {
+        step_boardwalk(runtime, game, teleport);
+    } else {
+        step_tram(runtime, game, teleport);
+    }
 }
 
 void view_begin(runtime_state *runtime, game_state *game) {
@@ -227,6 +278,8 @@ void view_begin(runtime_state *runtime, game_state *game) {
     if (match->arena == ARENA_BOARDWALK) {
         ferris_begin(runtime, game);
         runtime_spawn_node(runtime, SLOT_CAROUSEL, "carousel", CAROUSEL, quat_identity());
+    } else if (match->arena == ARENA_NEON_MILE) {
+        begin_tram(runtime);
     }
     step_scenery(runtime, game, true);
 }

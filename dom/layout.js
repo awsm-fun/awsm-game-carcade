@@ -6,7 +6,7 @@ export const LAYOUT = {
   // GAME_MENU_*
   game_menu: { PLAY: 1, PAUSE: 2, RESUME: 3, RESTART: 4, TITLE: 5, GARAGE: 6, SHAKE: 16, CAMERA: 17, WIDE: 18, ARENA: 19, CAR: 20 },
   // ARENA_*
-  arena: { BOARDWALK: 0, PROVING: 1 },
+  arena: { BOARDWALK: 0, PROVING: 1, NEON_MILE: 2 },
   // GAME_HUD_*: where each number is
   game_hud: {
     SCREEN: 0,
@@ -102,6 +102,7 @@ export const LAYOUT = {
     JACKPOT: 25,
     BALL: 26,
     WHEEL: 27,
+    TRAM: 28,
   },
   // sim_wheel_news: what there is to say about the Ferris wheel
   sim_wheel_news: { HURT: 0, BREAKS: 1, LANDS: 2, CRASHES: 3, SPLASHES: 4 },

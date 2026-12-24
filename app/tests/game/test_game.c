@@ -616,6 +616,34 @@ static void test_the_wheel_turns(void) {
     fixture_free(f);
 }
 
+static void test_the_tram_is_drawn(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_NEON_MILE);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "neon_mile", "neon_mile");
+    CHECK(sim_get()->arena == ARENA_NEON_MILE);
+    CHECK(!runtime_get_slot(&f->runtime, SLOT_TRAM)->active);
+    CHECK(!runtime_get_slot(&f->runtime, SLOT_SIGNALS)->active);
+    CHECK(slot_position(f, SLOT_GATES).y < 0.01f);
+    // First the lamps and the gates, then the tram, where its body is.
+    float warned = 0.0f;
+    for (int i = 0; i < 300 && !runtime_get_slot(&f->runtime, SLOT_TRAM)->active; ++i) {
+        warned += runtime_get_slot(&f->runtime, SLOT_SIGNALS)->active ? 0.1f : 0.0f;
+        run(f, 0.1f);
+    }
+    CHECK(runtime_get_slot(&f->runtime, SLOT_TRAM)->active);
+    CHECK(warned > 3.0f && slot_position(f, SLOT_GATES + 1).y > 4.0f);
+    run(f, 1.0f);
+    CHECK_NEAR(slot_position(f, SLOT_TRAM).x, b3Body_GetPosition(sim_get()->tram).x, 0.5);
+    // And all of it goes away again.
+    run(f, 9.0f);
+    CHECK(!runtime_get_slot(&f->runtime, SLOT_TRAM)->active);
+    CHECK(!runtime_get_slot(&f->runtime, SLOT_SIGNALS)->active);
+    CHECK(slot_position(f, SLOT_GATES).y < 0.1f);
+    fixture_free(f);
+}
+
 // A minute of four bots, with a renderer that is always a tenth of a second behind.
 static void test_the_other_weapons_are_drawn(void) {
     fixture *f = fixture_driving();
@@ -919,6 +947,7 @@ int main(void) {
     test_damage_shows();
     test_the_shield_turns_with_the_car();
     test_the_wheel_turns();
+    test_the_tram_is_drawn();
     test_the_other_weapons_are_drawn();
     test_nothing_is_lost_on_the_way();
     test_the_mouse_fights();

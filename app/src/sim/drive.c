@@ -215,6 +215,9 @@ static void wheel_update(sim_match *match, int car_index, int index, float turne
                                              b3MulSV(-(ABOVE + reach), a.up), filter);
     // Too steep to stand on: that is a wall.
     bool down = ray.hit && b3Dot(ray.normal, a.up) > 0.5f;
+    if (down && B3_ID_EQUALS(b3Shape_GetBody(ray.shapeId), match->tram)) {
+        down = ray.normal.y > 0.5f; // its roof, but not its front, however the car lies
+    }
     if (!down) {
         drop_joint(wheel);
         wheel->length = spec->travel;

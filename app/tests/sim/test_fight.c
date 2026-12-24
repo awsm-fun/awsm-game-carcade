@@ -126,6 +126,24 @@ static void test_pinball(void) {
     CHECK_NEAR(100.0f - car(1)->health, PINBALL_DAMAGE + PINBALL_GAIN, 0.1);
 }
 
+// However often it was parried, it doesn't fire a car into the sky.
+static void test_pinball_after_a_rally(void) {
+    duel(12.0f, 0);
+    car(1)->shield = 0;
+    arm(0, SIM_WEAPON_PINBALL);
+    press(0, SIM_BUTTON_WEAPON);
+    for (int i = 0; i < SIM_SHOTS; ++i) {
+        match()->shots[i].damage = 700.0f;
+    }
+    float fastest = 0.0f;
+    for (int t = 0; t < 60; ++t) {
+        run(1);
+        fastest = b3MaxFloat(fastest, b3Length(car(1)->velocity));
+    }
+    CHECK(car(1)->wrecked > 0);
+    CHECK(fastest > 5.0f && fastest < 40.0f);
+}
+
 static void test_parry(void) {
     duel(40.0f, 0);
     arm(0, SIM_WEAPON_ROCKET);
@@ -248,7 +266,7 @@ static void test_points(void) {
     // More for what takes driving than for a shot.
     for (int how = 0; how < SIM_HOWS; ++how) {
         bool driven = how == SIM_BY_RAM || how == SIM_BY_WALL || how == SIM_BY_FALL ||
-                      how == SIM_BY_BALL || how == SIM_BY_WHEEL;
+                      how == SIM_BY_BALL || how == SIM_BY_WHEEL || how == SIM_BY_TRAM;
         duel(30.0f, 60 * SIM_HZ * 5);
         fight_wreck(match(), 1, 0, (sim_how)how, nullptr);
         CHECK(car(0)->score == (driven ? 150 : 100));
@@ -697,6 +715,7 @@ int main(void) {
     test_rocket_and_wall();
     test_seeker();
     test_pinball();
+    test_pinball_after_a_rally();
     test_parry();
     test_ram();
     test_rams_are_fair();
