@@ -71,6 +71,7 @@ def beam(half, bevel=0.02, color=(1, 1, 1), offset=0.0, faces="xXyYzZ", step=0.0
     long = max(range(3), key=lambda i: h[i])
     mesh = Mesh()
     b = min(bevel, min(h) * 0.45)
+    b = b if b > 0.008 else 0.0  # nobody sees less, and it costs as much
 
     def uv(p, axis):
         others = [i for i in range(3) if i != axis]
