@@ -5,6 +5,7 @@
 // (dom/runtime/main.js) owns the canvas, the workers, the input plumbing and
 // the panels, and reads what it needs from the exports below.
 
+import { GameSound } from './audio.js';
 import { MatchHud } from './hud.js';
 import { Keys } from './keys.js';
 import { EVENT, HUD, MENU, SCREEN } from './layout.js';
@@ -37,6 +38,7 @@ let screens = null;
 let settings = null;
 let lessons = null;
 let touch = null;
+let sound = null;
 let gone = true; // no game yet, or a new one that knows no settings
 let lastFrame = 0;
 
@@ -45,16 +47,26 @@ let lastFrame = 0;
 // things in this browser, and `page.hold()` and `page.sendSticks()` are for input
 // the page makes itself.
 export function installGame(page) {
-  settings = new GameSettings(page.storage, page.sendMenu, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  sound = new GameSound();
+  settings = new GameSettings(page.storage, page.sendMenu, matchMedia('(prefers-reduced-motion: reduce)').matches, (...volumes) =>
+    sound.volumes(...volumes),
+  );
   const keys = new Keys(page.storage);
   touch = new Touch(page.ui, page);
   lessons = new Lessons(page.storage, (id) => nameOfInput(id, keys));
   match = new MatchHud(page.ui);
-  screens = new Screens(page.ui, page, settings, keys, () => match.best);
+  screens = new Screens(page.ui, page, settings, keys, () => match.best, (which) => sound.button(which));
   // Looking away stops a match against bots.
   const pause = () => page.sendMenu(MENU.PAUSE);
   window.addEventListener('blur', pause);
-  document.addEventListener('visibilitychange', () => document.hidden && pause());
+  document.addEventListener('visibilitychange', () => {
+    sound.hide(document.hidden);
+    if (document.hidden) pause();
+  });
+  // Browsers let a page make sound once the player has done something.
+  for (const type of ['pointerdown', 'pointerup', 'keydown']) {
+    window.addEventListener(type, () => sound.wake(), { capture: true, passive: true });
+  }
 }
 
 // What the player has in hand calls it: a key, a gamepad's button or a touch button.
@@ -69,6 +81,7 @@ export function onGameFrame(hud) {
   if (gone) {
     gone = false;
     settings.apply();
+    sound.load(); // now that the picture is there
   }
   const now = performance.now();
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
@@ -79,10 +92,12 @@ export function onGameFrame(hud) {
   const playing = hud[HUD.SCREEN] === SCREEN.PLAY || hud[HUD.SCREEN] === SCREEN.PAUSED;
   match.update(hud, playing);
   match.lesson(lessons.update(hud, dt));
+  sound.frame(hud);
 }
 
 // The player pressed one of KEY_CODES or PAD_BUTTONS.
 export function onGameKey(key) {
+  sound.wake();
   if (key === KEY.TURBO) lessons.pressed('turbo');
   if (key === KEY.HANDBRAKE) lessons.pressed('slide');
 }
@@ -92,7 +107,7 @@ export function onGameKey(key) {
 // `record.f(2..4)` where it was, and from f(5) on what GAME_CUE_* says.
 // `record` is reused for the next cue, so copy out what you keep.
 const EVENT_NAMES = Object.fromEntries(Object.entries(EVENT).map(([name, id]) => [id, name.toLowerCase()]));
-const more = new Float32Array(5);
+const more = new Float32Array(6);
 
 export function onGameCue(record, page) {
   const type = record.u(0);
@@ -100,6 +115,7 @@ export function onGameCue(record, page) {
   for (let i = 0; i < more.length; i++) more[i] = record.f(5 + i);
   page.showCue(EVENT_NAMES[type] ?? `cue ${type}`, value);
   match.event(type, value, more);
+  sound.cue(type, value, record.f(2), record.f(3), record.f(4), more);
   if (!page.hud) return;
   lessons.event(type, more, page.hud[HUD.ME]);
   const felt = settings.get('rumble') === 1 ? feel(type, value, more, page.hud[HUD.ME]) : null;
@@ -111,7 +127,11 @@ export function onGameCue(record, page) {
 export function onSceneGone() {
   gone = true;
   touch?.reset();
+  sound?.forget();
 }
+
+// For the browser tests.
+export const soundPlays = () => sound?.playing ?? false;
 
 // Rows of your own for the stats panel's app group.
 export function gameStatsRows(activePoses) {

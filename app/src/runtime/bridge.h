@@ -503,17 +503,17 @@ typedef struct bridge_message {
     uint32_t u[2];   //  8  two numbers that go with it
 } bridge_message;    // 16
 
-enum { BRIDGE_HUD_WORDS = 126 };
+enum { BRIDGE_HUD_WORDS = 254 };
 
 // What the page shows over the picture, as numbers: written whole by the app
 // after every step, read by the page once a frame. What each one means is up to
-// the game (game/hud.h, dom/hud.js). `sequence` is odd while it is being written,
+// the game (game/hud.h, game/sound.h, dom/layout.js). `sequence` is odd while it is being written,
 // and a reader that sees it change reads again.
 typedef struct bridge_hud {
     _Atomic uint32_t sequence;                // 0
     uint32_t reserved;                        // 4
     _Atomic uint32_t words[BRIDGE_HUD_WORDS]; // 8  bits of floats
-} bridge_hud;                                 // 512
+} bridge_hud;                                 // 1024
 
 // Names cross the bridge as 32-bit hashes, never as strings: bridge_hash() of
 // the UTF-8 name (FNV-1a). Scene nodes and material variants are identified
@@ -727,7 +727,7 @@ static_assert(offsetof(bridge_header, hud_offset) == 116, "bridge_header.hud_off
 static_assert(offsetof(bridge_header, bytes_header_size) == 124, "bridge_header.bytes_header_size");
 static_assert(offsetof(bridge_header, bytes_offset) == 128, "bridge_header.bytes_offset");
 
-static_assert(sizeof(bridge_hud) == 512, "bridge_hud size");
+static_assert(sizeof(bridge_hud) == 1024, "bridge_hud size");
 static_assert(offsetof(bridge_hud, words) == 8, "bridge_hud.words");
 
 static_assert(sizeof(bridge_input) == 64, "bridge_input size");

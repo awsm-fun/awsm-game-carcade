@@ -11,6 +11,7 @@
     <script type="module" src="runtime/main.js"></script>
     <!-- Every module main.js imports, fetched at once rather than one level of
          imports after another. `task dom:check` fails when one is missing. -->
+    <link rel="modulepreload" href="audio.js" />
     <link rel="modulepreload" href="game.js" />
     <link rel="modulepreload" href="hud.js" />
     <link rel="modulepreload" href="keys.js" />

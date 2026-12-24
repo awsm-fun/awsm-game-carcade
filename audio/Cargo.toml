@@ -1,0 +1,52 @@
+# The sound. It all runs in one audio worklet, on the browser's audio thread:
+#
+#   mixer             the worklet: listens to the game, decides what is heard, places it,
+#                     mixes it. The only thing the page loads (taskfile/audio.yml)
+#   sounds/engine     a car's engine, with its gearbox and turbo
+#   sounds/road       what a car touches: tyres on each surface, landings, scraping, wind
+#   sounds/impact     blows: car on car, on walls, on loose things, bullets on metal
+#   sounds/weapon     what is fired and what blows up
+#   sounds/flight     what is in the air: rocket, seeker, pinball
+#   sounds/interface  countdown, points, warnings, menus
+#   sounds/place      the sea and the gulls
+#   sounds/master     the last thing before the speakers: nothing gets louder than it may
+#   sounds/dsp        what they share: noise, filters, resonators; and the measuring
+#
+# Each sound can also be a module for awsm-audio's editor, to play with its parameters:
+# `cargo build --release -p engine --features module`.
+#
+# It is one node and not one for each voice: a node with parameters costs the browser about
+# a third of a percent of a core even when it is silent, and there are 36 voices.
+[workspace]
+members = ["mixer", "sounds/*"]
+default-members = ["mixer"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+awsm-audio-worklet = "2.7"
+dsp = { path = "sounds/dsp" }
+engine = { path = "sounds/engine" }
+flight = { path = "sounds/flight" }
+impact = { path = "sounds/impact" }
+interface = { path = "sounds/interface" }
+master = { path = "sounds/master" }
+place = { path = "sounds/place" }
+road = { path = "sounds/road" }
+weapon = { path = "sounds/weapon" }
+
+# A sound takes many numbers.
+[workspace.lints.clippy]
+too_many_arguments = "allow"
+
+# This runs on the audio thread, 375 times a second: speed first.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

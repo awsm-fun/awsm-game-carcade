@@ -15,20 +15,9 @@ weight, grain, attack and how it answers to force are DSP that we write. Don't t
 reach a timbre by stacking oscillators, noise buffers, filters and wave shapers from
 Web Audio. That road ends in something that sounds like Web Audio.
 
-**Nodes do what they are for:**
-
-| Web Audio node | Use it for | Not for |
-| --- | --- | --- |
-| Gain | Levels, fades, ducking, buses | Shaping an attack |
-| Panner | Placing a sound in the world | |
-| Convolver | The space around it: garage, street, open air | |
-| Compressor | A limiter at the very end | Making things punchy |
-| Biquad filter | A mix decision: muffled while paused | The colour of a material |
-| Oscillator | A plain, predictable signal: a slow wobble, a test tone | An engine |
-| Buffer source | Playing something already rendered | |
-
-If you are choosing node settings to make something *sound like* metal, stop and
-write the worklet.
+**Everything runs in one worklet**, `audio/mixer/`: the voices, left and right, distance,
+volumes, the limiter. A node for each voice costs the browser more than the sound itself.
+So a new sound is a new voice in there, never a new node.
 
 ## Design from the physics
 
@@ -69,26 +58,24 @@ sweep for explosions; FM or physical models for the interface and music.
 
 - The listener follows the camera, but sits near the car, not at the camera's distance.
   Otherwise everything collapses to the middle.
-- **Short, sudden sounds use the equal-power panner.** HRTF crossfades when a source
-  jumps, which smears an attack. Continuous sounds that move smoothly, such as engines,
-  can use HRTF on a desktop.
+- **Left and right are by equal power** (`mixer.rs`). A sudden sound jumps to its place at
+  once; a lasting one glides there.
 - Distance is level *and* tone: far is duller, and behind you duller still. Give the
   worklet an `air` parameter for it.
-- Web Audio has no Doppler effect. Do it in the worklet, from the speed towards the
-  listener. For passing cars and missiles it is half the thrill.
+- Give what moves a `doppler` parameter: the director works it out from the speed towards
+  the listener. For passing cars and missiles it is half the thrill.
 - Send positions slightly ahead (position + velocity × the smoothing time), so that fast
   things don't lag behind themselves.
 
 ## How it is built
 
-- One crate per family of sounds in `audio/worklets/`, on `awsm-audio-worklet`, built as
-  both `cdylib` (the module) and `rlib` (for rendering it to a file on your own
-  computer). The awsm-audio project attaches the modules; the player crate plays them.
-- **Voices are persistent.** Start a small pool once. To play, set the parameters and
-  change `trigger` last. Don't build a graph for each hit.
+- One crate per family of sounds in `audio/sounds/`. `mixer/src/voices.rs` says how many of
+  each there are, `director.rs` what sets them off, how loud, and how far they carry.
+- **Voices are persistent.** To play, set the parameters and change `trigger` last.
 - Silence is free: an idle voice returns at once.
 - In `process`: no allocation, no locks, no panics, nothing that can become NaN. Work out
-  slow things (coefficients, envelopes) once every 16 samples.
+  slow things (coefficients, envelopes) once every 16 samples. What dies away has to end at
+  exactly 0: the parts in `dsp` do, and `dsp::settle` is for your own.
 - Optimize for speed, not size.
 - The C game says what happened, with how much force and where. The page passes it on. The
   sound decides what that sounds like. Nothing in the audio ever feeds back into the
@@ -103,15 +90,17 @@ sweep for explosions; FM or physical models for the interface and music.
 1. **Write its targets first:** peak and average level against its neighbours, how long
    the attack takes and the tail lasts, where its energy lies, how these move from weak to
    strong.
-2. **Render it** with the crate's `examples/render.rs`: a WAV per case, weak, medium and
-   strong, and one long scene with the real sequence of forces (a lap, a skid, a crash).
+2. **Render it** with `task audio:render -- <crate>`, which runs the crate's
+   `examples/render.rs`: a WAV per case, weak, medium and strong, and one long scene with
+   the real sequence of forces (a lap, a skid, a crash).
 3. **Look at it.** `ffmpeg -i x.wav -lavfi showspectrumpic=s=1200x600 x.png` draws a
    spectrogram, which you can open and read: attacks, partials, tails, steps that would
    click, energy where there should be none. `ffmpeg -i x.wav -af ebur128 -f null -` gives
    loudness.
 4. **Compare** weak with strong (more than louder?), car with car (tell them apart?), and
    the sound with recordings of the real thing if you can find free ones.
-5. **Then the mix:** render the busiest ten seconds of a match. Nothing clips, your own
+5. **Then the mix:** `task audio:mix` records a match of bots and writes all of its sound,
+   with levels and costs. Nothing clips, your own
    engine doesn't bury a warning, and quiet moments stay quiet.
 
 Usual mistakes: everything too loud and bright; noise through ringing filters, which

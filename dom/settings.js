@@ -2,17 +2,34 @@
 // game. The graphics have their own (runtime/kit/settings.js).
 import { MENU } from './layout.js';
 
-const DEFAULTS = { skill: 2, camera: 0, wide: 100, shake: 100, calm: 0, large: 0, initials: 'AAA', rumble: 1 };
+const DEFAULTS = {
+  skill: 2,
+  camera: 0,
+  wide: 100,
+  shake: 100,
+  calm: 0,
+  large: 0,
+  initials: 'AAA',
+  rumble: 1,
+  // Percent. There is no music yet, so no screen shows its volume.
+  volume: 80,
+  effects: 100,
+  engines: 100,
+  music: 100,
+};
 
 export class GameSettings {
   #storage;
   #send;
+  #loud;
   #values;
 
-  // `storage`: { get(key), set(key, text) }. `send(action, value)` reaches the game.
-  constructor(storage, send, wantsCalm = false) {
+  // `storage`: { get(key), set(key, text) }. `send(action, value)` reaches the game,
+  // `loud(all, effects, engines, music)` the sound: each 0 .. 1.
+  constructor(storage, send, wantsCalm = false, loud = () => {}) {
     this.#storage = storage;
     this.#send = send;
+    this.#loud = loud;
     let stored = {};
     try {
       stored = JSON.parse(storage.get('game_settings') ?? '{}') ?? {};
@@ -36,11 +53,12 @@ export class GameSettings {
 
   // Tells the page and the game everything: after a change, and to a new game.
   apply() {
-    const { camera, wide, shake, calm, large } = this.#values;
+    const { camera, wide, shake, calm, large, volume, effects, engines, music } = this.#values;
     if (typeof document !== 'undefined') {
       document.body.classList.toggle('calm', calm === 1);
       document.body.classList.toggle('large', large === 1);
     }
+    this.#loud(volume / 100, effects / 100, engines / 100, music / 100);
     this.#send(MENU.CAMERA, camera);
     this.#send(MENU.WIDE, wide);
     this.#send(MENU.SHAKE, calm === 1 ? 0 : shake);

@@ -1,0 +1,70 @@
+// sound.h — what the page's sound is told: where you listen from, and for every car
+// and everything in the air what it is doing to itself and to the ground. Forces, not
+// sounds: the page (audio/) decides what they sound like.
+//
+// The numbers go to the page behind those of the HUD (hud.h), once a step.
+// dom/layout.js and audio/mixer/src/layout.rs have the same ones; `task test` compares them.
+
+#ifndef GAME_SOUND_H
+#define GAME_SOUND_H
+
+#include "game/game.h"
+#include "runtime/camera.h"
+
+// By place, from GAME_HUD_SOUND on.
+enum {
+    GAME_SOUND_EYE,                             // where the camera is, three
+    GAME_SOUND_TARGET = GAME_SOUND_EYE + 3,     // where it looks, three
+    GAME_SOUND_WATCHED = GAME_SOUND_TARGET + 3, // the car it follows
+    GAME_SOUND_CARS,                            // GAME_SOUND_CAR_* of the first car
+};
+
+// For each car.
+enum {
+    GAME_SOUND_CAR_AT,                                 // three
+    GAME_SOUND_CAR_VELOCITY = GAME_SOUND_CAR_AT + 3,   // three, m/s
+    GAME_SOUND_CAR_KIND = GAME_SOUND_CAR_VELOCITY + 3, // CAR_*
+    GAME_SOUND_CAR_SPEED,                              // along its nose, m/s
+    GAME_SOUND_CAR_DRIVE,                              // the throttle, -1 .. 1
+    GAME_SOUND_CAR_BOOST,                              // 0 or 1: the turbo
+    GAME_SOUND_CAR_WHEELS,                             // on the ground, 0 .. 1
+    GAME_SOUND_CAR_SLIP_FRONT,                         // m/s sideways over the ground
+    GAME_SOUND_CAR_SLIP_BACK,
+    GAME_SOUND_CAR_TREAD,     // how fast the driven tyres' tread runs, m/s
+    GAME_SOUND_CAR_SURFACE,   // ARENA_SURFACE_* under it
+    GAME_SOUND_CAR_SCRAPE,    // how fast its body slides along something, m/s
+    GAME_SOUND_CAR_SCRAPE_ON, // GAME_SOUND_OF_*
+    GAME_SOUND_CAR_SUNK,      // 1: a wreck, in the sea
+    GAME_SOUND_CAR_SIZE,
+};
+
+// For each thing in the air.
+enum {
+    GAME_SOUND_SHOT_KIND,                                 // sim_weapon + 1; 0: none
+    GAME_SOUND_SHOT_SLOT,                                 // which one, while it flies
+    GAME_SOUND_SHOT_AT,                                   // three
+    GAME_SOUND_SHOT_VELOCITY = GAME_SOUND_SHOT_AT + 3,    // three, m/s
+    GAME_SOUND_SHOT_CLOSE = GAME_SOUND_SHOT_VELOCITY + 3, // a seeker to its target: 0 .. 1
+    GAME_SOUND_SHOT_SIZE,
+};
+
+enum {
+    GAME_SOUND_SHOTS = 6, // the nearest that make a sound
+    GAME_SOUND_SHOT = GAME_SOUND_CARS + SIM_CARS * GAME_SOUND_CAR_SIZE, // the first one's
+    GAME_SOUND_COUNT = GAME_SOUND_SHOT + GAME_SOUND_SHOTS * GAME_SOUND_SHOT_SIZE,
+};
+
+// What something is made of: first the ARENA_SURFACE_*, then a car, then the ARENA_PROP_*.
+enum {
+    GAME_SOUND_OF_NOTHING = -1,
+    GAME_SOUND_OF_CAR = ARENA_SURFACE_COUNT,
+    GAME_SOUND_OF_PROP,
+};
+
+// Fills GAME_SOUND_COUNT numbers.
+void sound_step(float *out, const game_state *game, const view_camera *camera);
+
+// What a hit or a shot met, GAME_SOUND_OF_*.
+int sound_of_event(const sim_event *event);
+
+#endif // GAME_SOUND_H

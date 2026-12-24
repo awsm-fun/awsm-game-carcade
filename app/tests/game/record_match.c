@@ -1,0 +1,83 @@
+// record_match.c — a match of four bots as the page's sound is told of it, written to a
+// file: `record_match <file> <seconds> <seed>`. `task audio:mix` makes the whole mix of it,
+// without a browser. No test: nothing here checks anything.
+//
+// The file: how many numbers a frame has; then for every step those numbers, how many
+// events it had, and eleven numbers for each (what, value, where, GAME_CUE_*).
+
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "game/game.h"
+#include "game/hud.h"
+#include "runtime/bridge.h"
+#include "runtime/headless.h"
+#include "runtime/runtime.h"
+
+static void put(FILE *file, const float *values, size_t count) {
+    if (fwrite(values, sizeof *values, count, file) != count) {
+        perror("record_match");
+        exit(1);
+    }
+}
+
+static void step(runtime_state *runtime, bridge_header *bridge) {
+    bridge_record record;
+    runtime_step(runtime, 1.0f / (float)APP_STEP_HZ);
+    while (bridge_ring_pop(bridge_get_ring(bridge, BRIDGE_RING_APP_TO_RENDERER), &record)) {
+    }
+}
+
+int main(int argc, char **argv) {
+    if (argc != 4) {
+        fprintf(stderr, "usage: record_match <file> <seconds> <seed>\n");
+        return 2;
+    }
+    FILE *file = fopen(argv[1], "wb");
+    if (file == nullptr) {
+        perror(argv[1]);
+        return 1;
+    }
+    bridge_header *bridge = bridge_create((float)APP_STEP_HZ);
+    static runtime_state runtime;
+    runtime_init(&runtime, bridge);
+    game_headless_scene(bridge, false);
+    step(&runtime, bridge);
+    headless_menu(bridge, GAME_MENU_PLAY, 2);
+    step(&runtime, bridge);
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK,
+                           .seed = (uint32_t)strtoul(argv[3], nullptr, 10),
+                           .bots = {3, 2, 3, 2},
+                           .length = 5 * 60 * SIM_HZ});
+
+    const float words = (float)GAME_HUD_COUNT;
+    put(file, &words, 1);
+    const bridge_hud *hud = (const void *)((const unsigned char *)bridge + bridge->hud_offset);
+    int steps = atoi(argv[2]) * APP_STEP_HZ;
+    for (int i = 0; i < steps; ++i) {
+        bridge_record record;
+        float cues[256][11];
+        int count = 0;
+        step(&runtime, bridge);
+        while (bridge_ring_pop(bridge_get_ring(bridge, BRIDGE_RING_APP_TO_DOM), &record)) {
+            if (record.type == BRIDGE_CUE && count < 256) {
+                cues[count][0] = (float)record.u[0];
+                memcpy(&cues[count][1], &record.f[1], 10 * sizeof(float));
+                count += 1;
+            }
+        }
+        float numbers[GAME_HUD_COUNT];
+        for (int n = 0; n < GAME_HUD_COUNT; ++n) {
+            uint32_t bits = atomic_load(&hud->words[n]);
+            memcpy(&numbers[n], &bits, sizeof bits);
+        }
+        put(file, numbers, GAME_HUD_COUNT);
+        const float many = (float)count;
+        put(file, &many, 1);
+        put(file, &cues[0][0], 11 * (size_t)count);
+    }
+    fclose(file);
+    return 0;
+}

@@ -2,9 +2,9 @@
 //
 // Prints the bridge block's layout, as this compiler sees it, as JSON.
 //
-// tools/check-bridge.mjs compares it with the two hand-written mirrors
-// (renderer/src/bridge.rs and dom/runtime/bridge.js), so a field that moves
-// here without its mirrors being updated fails `task test` instead of drawing
+// tools/check-bridge.mjs compares it with the hand-written mirrors
+// (renderer/src/bridge.rs, dom/runtime/bridge.js, dom/layout.js and audio/mixer/src/layout.rs), so
+// a field that moves here without its mirrors being updated fails `task test` instead of drawing
 // garbage. When you add a field or a constant that a mirror uses, add it
 // here too: a mirror may only name things this file prints.
 
@@ -302,6 +302,7 @@ int main(void) {
     entry("threat", GAME_HUD_THREAT);
     entry("threat_at", GAME_HUD_THREAT_AT);
     entry("cars", GAME_HUD_CARS);
+    entry("sound", GAME_HUD_SOUND);
 
     group("game_hud_car");
     entry("score", GAME_HUD_CAR_SCORE);
@@ -320,6 +321,51 @@ int main(void) {
     entry("car", GAME_CUE_CAR);
     entry("other", GAME_CUE_OTHER);
     entry("normal", GAME_CUE_NORMAL);
+    entry("made_of", GAME_CUE_MADE_OF);
+
+    group("game_sound");
+    entry("eye", GAME_SOUND_EYE);
+    entry("target", GAME_SOUND_TARGET);
+    entry("watched", GAME_SOUND_WATCHED);
+    entry("cars", GAME_SOUND_CARS);
+    entry("shot", GAME_SOUND_SHOT);
+    entry("shots", GAME_SOUND_SHOTS);
+
+    group("game_sound_car");
+    entry("at", GAME_SOUND_CAR_AT);
+    entry("velocity", GAME_SOUND_CAR_VELOCITY);
+    entry("kind", GAME_SOUND_CAR_KIND);
+    entry("speed", GAME_SOUND_CAR_SPEED);
+    entry("drive", GAME_SOUND_CAR_DRIVE);
+    entry("boost", GAME_SOUND_CAR_BOOST);
+    entry("wheels", GAME_SOUND_CAR_WHEELS);
+    entry("slip_front", GAME_SOUND_CAR_SLIP_FRONT);
+    entry("slip_back", GAME_SOUND_CAR_SLIP_BACK);
+    entry("tread", GAME_SOUND_CAR_TREAD);
+    entry("surface", GAME_SOUND_CAR_SURFACE);
+    entry("scrape", GAME_SOUND_CAR_SCRAPE);
+    entry("scrape_on", GAME_SOUND_CAR_SCRAPE_ON);
+    entry("sunk", GAME_SOUND_CAR_SUNK);
+    entry("size", GAME_SOUND_CAR_SIZE);
+
+    group("game_sound_shot");
+    entry("kind", GAME_SOUND_SHOT_KIND);
+    entry("slot", GAME_SOUND_SHOT_SLOT);
+    entry("at", GAME_SOUND_SHOT_AT);
+    entry("velocity", GAME_SOUND_SHOT_VELOCITY);
+    entry("close", GAME_SOUND_SHOT_CLOSE);
+    entry("size", GAME_SOUND_SHOT_SIZE);
+
+    group("game_sound_of");
+    entry("wood", ARENA_SURFACE_WOOD);
+    entry("concrete", ARENA_SURFACE_CONCRETE);
+    entry("metal", ARENA_SURFACE_METAL);
+    entry("sand", ARENA_SURFACE_SAND);
+    entry("car", GAME_SOUND_OF_CAR);
+    entry("crate", GAME_SOUND_OF_PROP + ARENA_PROP_CRATE);
+    entry("barrel", GAME_SOUND_OF_PROP + ARENA_PROP_BARREL);
+    entry("ball", GAME_SOUND_OF_PROP + ARENA_PROP_BALL);
+    entry("bin", GAME_SOUND_OF_PROP + ARENA_PROP_BIN);
 
     group("online");
     entry("start", ONLINE_START);
@@ -346,6 +392,15 @@ int main(void) {
     entry("countdown", SIM_PHASE_COUNTDOWN);
     entry("play", SIM_PHASE_PLAY);
     entry("over", SIM_PHASE_OVER);
+
+    group("sim_weapon");
+    entry("rocket", SIM_WEAPON_ROCKET);
+    entry("seeker", SIM_WEAPON_SEEKER);
+    entry("pinball", SIM_WEAPON_PINBALL);
+    entry("gum", SIM_WEAPON_GUM);
+    entry("zapper", SIM_WEAPON_ZAPPER);
+    entry("remote", SIM_WEAPON_REMOTE);
+    entry("skyrocket", SIM_WEAPON_SKYROCKET);
 
     group("sim_event");
     entry("hit", SIM_EVENT_HIT);

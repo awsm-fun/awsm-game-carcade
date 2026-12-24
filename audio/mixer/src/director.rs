@@ -1,0 +1,1147 @@
+//! Decides what is heard: from the game's numbers once a frame, and from its events.
+//!
+//! **You sit behind a car.** Its engine and tyres are at a fixed level right in front of
+//! you, with everything in them. All others come from where they are, quieter with the
+//! distance, duller through the air, and higher when they come at you.
+//!
+//! **Not everything can be loud.** A close explosion pushes the engines down for a
+//! moment. When all voices of a family are busy, a new sound takes the one that has the
+//! least left to say, and if it is quieter itself, it isn't played.
+
+use crate::layout::{
+    game_cue, game_hud, game_hud_car, game_screen, game_sound, game_sound_car, game_sound_of,
+    game_sound_shot, sim_event, sim_phase, sim_weapon,
+};
+use crate::voices::{Family, Stage, Voice, V3};
+use dsp::settle;
+use flight::Kind as Fly;
+use impact::Kind as Blow;
+use interface::Kind as Say;
+use weapon::Kind as Fire;
+
+const CARS: usize = 4;
+const SHOTS: usize = game_sound::SHOTS as usize;
+/// How fast sound is, m/s.
+const SOUND: f32 = 343.0;
+/// How far behind the car you listen, m.
+const BEHIND: f32 = 2.5;
+/// How long it takes until the world is back after `leave`, seconds.
+const RETURN: f32 = 0.25;
+
+// What a blow meets and what is under the wheels goes to the sounds as the game counts it.
+const _: () = {
+    assert!(Blow::Wood as u32 == game_sound_of::WOOD && road::WOOD as u32 == game_sound_of::WOOD);
+    assert!(Blow::Concrete as u32 == game_sound_of::CONCRETE);
+    assert!(road::CONCRETE as u32 == game_sound_of::CONCRETE);
+    assert!(Blow::Metal as u32 == game_sound_of::METAL);
+    assert!(road::METAL as u32 == game_sound_of::METAL);
+    assert!(Blow::Sand as u32 == game_sound_of::SAND && road::SAND as u32 == game_sound_of::SAND);
+    assert!(Blow::Car as u32 == game_sound_of::CAR);
+    assert!(Blow::Crate as u32 == game_sound_of::CRATE);
+    assert!(Blow::Barrel as u32 == game_sound_of::BARREL);
+    assert!(Blow::Ball as u32 == game_sound_of::BALL);
+    assert!(Blow::Bin as u32 == game_sound_of::BIN);
+};
+
+/// What each weapon sounds like when it is fired, and in the air. One that isn't here is
+/// silent.
+fn sounds_of(weapon: i32) -> Option<(Fire, Fly)> {
+    match u32::try_from(weapon).ok()? {
+        sim_weapon::ROCKET => Some((Fire::Rocket, Fly::Rocket)),
+        sim_weapon::SEEKER => Some((Fire::Seeker, Fly::Seeker)),
+        sim_weapon::PINBALL => Some((Fire::Pinball, Fly::Pinball)),
+        _ => None,
+    }
+}
+
+// ── The mix ─────────────────────────────────────────────────────────────────
+
+mod level {
+    pub const MY_ENGINE: f32 = 0.60;
+    pub const ENGINE: f32 = 0.5;
+    pub const MY_ROAD: f32 = 0.75;
+    pub const ROAD: f32 = 0.8;
+    pub const MY_GUN: f32 = 0.46;
+    pub const GUN: f32 = 0.55;
+    pub const WEAPON: f32 = 0.78;
+    pub const IMPACT: f32 = 0.6;
+    pub const BULLET: f32 = 0.5;
+    pub const FLIGHT: f32 = 0.8;
+    pub const PLACE: f32 = 0.24;
+    pub const INTERFACE: f32 = 0.8;
+    /// Behind the title and the results.
+    pub const BACKGROUND: f32 = 0.45;
+}
+
+/// How far a sound carries: at `0` metres it has lost half (6 dB).
+struct Reach(f32);
+const REACH_ENGINE: Reach = Reach(9.0);
+const REACH_ROAD: Reach = Reach(6.0);
+const REACH_GUN: Reach = Reach(16.0);
+const REACH_IMPACT: Reach = Reach(13.0);
+const REACH_WEAPON: Reach = Reach(18.0);
+const REACH_BLAST: Reach = Reach(30.0);
+const REACH_FLIGHT: Reach = Reach(11.0);
+
+// ── Vectors ─────────────────────────────────────────────────────────────────
+
+fn sub(a: V3, b: V3) -> V3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+fn add_scaled(a: V3, s: f32, b: V3) -> V3 {
+    [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]]
+}
+fn dot(a: V3, b: V3) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+fn length(a: V3) -> f32 {
+    dot(a, a).sqrt()
+}
+fn v3(x: &[f32]) -> V3 {
+    [x[0], x[1], x[2]]
+}
+
+/// An event of the game: what a cue carries.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Cue {
+    /// sim_event_type
+    pub kind: u32,
+    pub value: f32,
+    pub at: V3,
+    /// GAME_CUE_*
+    pub more: [f32; 6],
+}
+
+impl Cue {
+    fn car(&self) -> i32 {
+        self.more[game_cue::CAR as usize] as i32
+    }
+    fn other(&self) -> i32 {
+        self.more[game_cue::OTHER as usize] as i32
+    }
+    fn normal(&self) -> V3 {
+        v3(&self.more[game_cue::NORMAL as usize..])
+    }
+    fn made_of(&self) -> i32 {
+        self.more[game_cue::MADE_OF as usize] as i32
+    }
+}
+
+/// A voice that plays one sound after the other.
+#[derive(Clone, Copy, Default)]
+struct Slot {
+    count: f32,
+    until: f32,
+    loud: f32,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Shot {
+    slot: i32, // of the game, plus one; 0: free
+    seen: bool,
+}
+
+pub struct Director {
+    now: f32,
+    match_: f32,
+    screen: u32,
+    me: usize,
+    watched: usize,
+    ear: V3,
+    ahead: V3,
+    ear_velocity: V3,
+    /// Of everything in the world: 0 in a pause.
+    world: f32,
+    /// When it came back after `leave`, if it did.
+    back: Option<f32>,
+    /// How far a blast has pushed the engines down.
+    pressed: f32,
+    impacts: [Slot; 8],
+    weapons: [Slot; 11],
+    words: [Slot; 2],
+    shots: [Shot; SHOTS],
+    lands: [f32; CARS],
+    hops: [f32; CARS],
+    /// When each car last hit something, and how hard.
+    hits: [(f32, f32); CARS],
+    prop_hit: (f32, f32),
+    bullet: [f32; CARS],
+    /// Whether each car still drove, and when it last fell into the sea.
+    drove: [bool; CARS],
+    splash: [f32; CARS],
+    // What the interface has said already.
+    count: i32,
+    hot: bool,
+    low: u8,
+    threat: bool,
+    threat_at: f32,
+    leads: i32,
+    lead_at: f32,
+    over: bool,
+}
+
+const GUNS: usize = 4;
+
+impl Default for Director {
+    fn default() -> Self {
+        Director {
+            now: 0.0,
+            match_: -1.0,
+            screen: game_screen::TITLE,
+            me: 0,
+            watched: 0,
+            ear: [0.0; 3],
+            ahead: [0.0, 0.0, 1.0],
+            ear_velocity: [0.0; 3],
+            world: 0.0,
+            back: Some(-RETURN),
+            pressed: 0.0,
+            impacts: Default::default(),
+            weapons: Default::default(),
+            words: Default::default(),
+            shots: Default::default(),
+            lands: [0.0; CARS],
+            hops: [0.0; CARS],
+            hits: [(-1.0, 0.0); CARS],
+            prop_hit: (-1.0, 0.0),
+            bullet: [-1.0; CARS],
+            drove: [false; CARS],
+            splash: [-10.0; CARS],
+            count: 0,
+            hot: false,
+            low: 0,
+            threat: false,
+            threat_at: -10.0,
+            leads: -1,
+            lead_at: -10.0,
+            over: false,
+        }
+    }
+}
+
+impl Director {
+    /// The car the camera follows.
+    pub fn watched(&self) -> usize {
+        self.watched
+    }
+
+    // ── Once a frame ────────────────────────────────────────────────────────
+
+    /// `hud`: all the game's numbers. `now`: seconds, on a clock of the page's own.
+    pub fn frame(&mut self, stage: &mut impl Stage, hud: &[f32], now: f32) {
+        if hud.len()
+            < (game_hud::SOUND + game_sound::SHOT) as usize + SHOTS * game_sound_shot::SIZE as usize
+        {
+            return;
+        }
+        let dt = (now - self.now).clamp(0.0, 0.1);
+        self.now = now;
+        let get = |i: u32| hud[i as usize];
+        if get(game_hud::MATCH) != self.match_ {
+            self.match_ = get(game_hud::MATCH);
+            self.forget(stage);
+            // What the interface said, it said of the old one.
+            self.count = 0;
+            self.hot = false;
+            self.low = 0;
+            self.threat = false;
+            self.leads = -1;
+            self.over = false;
+        }
+        let paused = get(game_hud::SCREEN) as u32 == game_screen::PAUSED;
+        if paused && self.screen != game_screen::PAUSED {
+            self.hush(stage); // what still rings would ring on
+        }
+        self.screen = get(game_hud::SCREEN) as u32;
+        self.me = (get(game_hud::ME).max(0.0) as usize).min(CARS - 1);
+        let sound = &hud[game_hud::SOUND as usize..];
+        let back = now - *self.back.get_or_insert(now);
+        self.world = (back / RETURN).min(1.0)
+            * match self.screen {
+                game_screen::PAUSED => 0.0,
+                game_screen::PLAY => 1.0,
+                _ => level::BACKGROUND,
+            };
+        self.pressed = settle(self.pressed * (-dt / 0.22).exp());
+        self.listen(stage, sound);
+        for car in 0..CARS {
+            let health = hud[(game_hud::CARS
+                + car as u32 * game_hud_car::SIZE
+                + game_hud_car::HEALTH) as usize];
+            self.car(
+                stage,
+                car,
+                &sound[(game_sound::CARS + car as u32 * game_sound_car::SIZE) as usize..],
+                health,
+            );
+        }
+        self.fly(stage, &sound[game_sound::SHOT as usize..]);
+        self.ambience(stage);
+        if self.screen == game_screen::PLAY {
+            self.warn(stage, hud);
+        }
+        let over = self.screen == game_screen::RESULTS;
+        if over && !self.over {
+            let won = get(game_hud::LEADER) as i32 == self.me as i32;
+            self.say(stage, if won { Say::Won } else { Say::Lost }, 1.0);
+        }
+        self.over = over;
+    }
+
+    /// Nobody listens any more, or the game is gone: silence, until the next frame. The world
+    /// then comes back softly: that frame may still be from before a pause. What the
+    /// interface has said, it doesn't say again.
+    pub fn leave(&mut self, stage: &mut impl Stage) {
+        self.forget(stage);
+        for (family, count) in [
+            (Family::Flight, SHOTS),
+            (Family::Interface, self.words.len()),
+        ] {
+            for index in 0..count {
+                stage.set(Voice { family, index }, "gain", 0.0);
+            }
+        }
+        self.world = 0.0;
+        self.back = None;
+    }
+
+    /// What is left of the match in the world stops.
+    fn forget(&mut self, stage: &mut impl Stage) {
+        self.hush(stage);
+        for index in 0..SHOTS {
+            stage.set(
+                Voice {
+                    family: Family::Flight,
+                    index,
+                },
+                "live",
+                0.0,
+            );
+        }
+        for index in 0..CARS {
+            stage.set(
+                Voice {
+                    family: Family::Engine,
+                    index,
+                },
+                "gain",
+                0.0,
+            );
+            stage.set(
+                Voice {
+                    family: Family::Road,
+                    index,
+                },
+                "gain",
+                0.0,
+            );
+        }
+        stage.set(
+            Voice {
+                family: Family::Place,
+                index: 0,
+            },
+            "gain",
+            0.0,
+        );
+        self.shots = Default::default();
+        self.hits = [(-1.0, 0.0); CARS];
+        self.bullet = [-1.0; CARS];
+        self.drove = [false; CARS];
+        self.splash = [-10.0; CARS];
+        self.pressed = 0.0;
+    }
+
+    /// Blows and explosions stop at once.
+    fn hush(&mut self, stage: &mut impl Stage) {
+        for (family, count) in [
+            (Family::Impact, self.impacts.len()),
+            (Family::Weapon, self.weapons.len()),
+        ] {
+            for index in 0..count {
+                stage.set(Voice { family, index }, "gain", 0.0);
+            }
+        }
+        // The triggers go on counting: a worklet hears a change, not a number.
+        for slot in self.impacts.iter_mut().chain(self.weapons.iter_mut()) {
+            slot.until = 0.0;
+        }
+    }
+
+    fn listen(&mut self, stage: &mut impl Stage, sound: &[f32]) {
+        let eye = v3(&sound[game_sound::EYE as usize..]);
+        let target = v3(&sound[game_sound::TARGET as usize..]);
+        self.watched = (sound[game_sound::WATCHED as usize].max(0.0) as usize).min(CARS - 1);
+        let look = sub(target, eye);
+        let level = [look[0], 0.0, look[2]];
+        let far = length(level);
+        if far > 0.01 {
+            self.ahead = [level[0] / far, 0.0, level[2] / far];
+        }
+        let car =
+            &sound[(game_sound::CARS + self.watched as u32 * game_sound_car::SIZE) as usize..];
+        self.ear_velocity = v3(&car[game_sound_car::VELOCITY as usize..]);
+        // At the car, not at the camera: what is beside the car is beside you.
+        self.ear = add_scaled(target, -far.min(BEHIND), self.ahead);
+        stage.listen(self.ear, self.ahead);
+    }
+
+    /// How loud, how dull and how much higher something is from there.
+    fn hear(&self, at: V3, velocity: V3, reach: &Reach) -> (f32, f32, f32) {
+        let to = sub(at, self.ear);
+        let far = length(to);
+        let gain = reach.0 / (reach.0 + far);
+        // Behind you the ears hear less of the highs.
+        let behind = if far > 1.0 {
+            (-dot(to, self.ahead) / far).max(0.0)
+        } else {
+            0.0
+        };
+        let air = (far / 160.0 + 0.10 * behind).min(1.0);
+        let doppler = if far > 0.5 {
+            let away = dot(sub(velocity, self.ear_velocity), to) / far;
+            (SOUND / (SOUND + away)).clamp(0.6, 1.7)
+        } else {
+            1.0
+        };
+        (gain, air, doppler)
+    }
+
+    fn car(&mut self, stage: &mut impl Stage, index: usize, car: &[f32], health: f32) {
+        let get = |i: u32| car[i as usize];
+        let at = v3(car);
+        let velocity = v3(&car[game_sound_car::VELOCITY as usize..]);
+        let mine = index == self.watched;
+        let alive = health > 0.0;
+        let engines = self.world * (1.0 - self.pressed);
+
+        let engine = Voice {
+            family: Family::Engine,
+            index,
+        };
+        let road = Voice {
+            family: Family::Road,
+            index,
+        };
+        // Where it will be when it is heard.
+        let soon = if mine {
+            add_scaled(self.ear, BEHIND, self.ahead)
+        } else {
+            add_scaled(at, 0.03, velocity)
+        };
+        stage.place(engine, soon);
+        stage.place(road, soon);
+        let near = if mine { 1.0 } else { 0.0 };
+        let (gain, air, doppler) = if mine {
+            (level::MY_ENGINE, 0.0, 1.0)
+        } else {
+            let (g, a, d) = self.hear(at, velocity, &REACH_ENGINE);
+            (level::ENGINE * g, a, d)
+        };
+        stage.set(engine, "car", get(game_sound_car::KIND));
+        stage.set(engine, "wheel", get(game_sound_car::TREAD));
+        stage.set(engine, "throttle", get(game_sound_car::DRIVE));
+        stage.set(engine, "turbo", get(game_sound_car::BOOST));
+        stage.set(engine, "ground", get(game_sound_car::WHEELS));
+        stage.set(engine, "health", health);
+        stage.set(engine, "near", near);
+        stage.set(engine, "doppler", doppler);
+        stage.set(engine, "air", air);
+        stage.set(engine, "gain", gain * engines);
+        stage.set(engine, "alive", if alive { 1.0 } else { 0.0 });
+
+        let gain = if mine {
+            level::MY_ROAD
+        } else {
+            level::ROAD * self.hear(at, velocity, &REACH_ROAD).0
+        };
+        let speed = (velocity[0] * velocity[0] + velocity[2] * velocity[2]).sqrt();
+        let on = get(game_sound_car::SCRAPE_ON) as u32;
+        // A car is of metal; what lies around, mostly of wood.
+        let on = match on {
+            game_sound_of::CAR | game_sound_of::BARREL | game_sound_of::BIN => game_sound_of::METAL,
+            game_sound_of::CRATE | game_sound_of::BALL => game_sound_of::WOOD,
+            surface => surface,
+        };
+        // The wheels turn a little faster than the ground whenever they push.
+        let spinning =
+            (get(game_sound_car::TREAD).abs() - get(game_sound_car::SPEED).abs() - 1.0).max(0.0);
+        stage.set(road, "speed", if alive { speed } else { 0.0 });
+        stage.set(road, "spinning", spinning);
+        stage.set(road, "slip_front", get(game_sound_car::SLIP_FRONT));
+        stage.set(road, "slip_back", get(game_sound_car::SLIP_BACK));
+        stage.set(road, "ground", get(game_sound_car::WHEELS));
+        stage.set(road, "surface", get(game_sound_car::SURFACE));
+        stage.set(road, "scrape", get(game_sound_car::SCRAPE));
+        stage.set(road, "scrape_on", on as f32);
+        stage.set(road, "near", near);
+        stage.set(road, "doppler", doppler);
+        stage.set(road, "air", air);
+        stage.set(road, "gain", gain * self.world);
+
+        // The splash hangs on this and not on SIM_EVENT_WRECK, which comes late when others
+        // play too: it waits until all agree. If they take the fall back and it happens
+        // again, it was the same one.
+        let sunk = get(game_sound_car::SUNK) > 0.5;
+        if sunk && self.drove[index] && self.world > 0.0 && self.now - self.splash[index] > 2.0 {
+            self.splash[index] = self.now;
+            self.fire(stage, Fire::Splash, 1.0, at, mine, &REACH_BLAST);
+        }
+        self.drove[index] = alive;
+    }
+
+    fn fly(&mut self, stage: &mut impl Stage, numbers: &[f32]) {
+        for shot in self.shots.iter_mut() {
+            shot.seen = false;
+        }
+        for shot in numbers.chunks(game_sound_shot::SIZE as usize).take(SHOTS) {
+            let kind = shot[game_sound_shot::KIND as usize];
+            if kind < 1.0 {
+                break;
+            }
+            let Some((_, kind)) = sounds_of(kind as i32 - 1) else {
+                continue;
+            };
+            // Each keeps its voice as long as it flies.
+            let slot = shot[game_sound_shot::SLOT as usize] as i32 + 1;
+            let known = self.shots.iter().position(|s| s.slot == slot);
+            let free = || self.shots.iter().position(|s| s.slot == 0);
+            let Some(index) = known.or_else(free) else {
+                continue;
+            };
+            self.shots[index] = Shot { slot, seen: true };
+            let at = v3(&shot[game_sound_shot::AT as usize..]);
+            let velocity = v3(&shot[game_sound_shot::VELOCITY as usize..]);
+            let (gain, air, doppler) = self.hear(at, velocity, &REACH_FLIGHT);
+            let voice = Voice {
+                family: Family::Flight,
+                index,
+            };
+            stage.place(voice, add_scaled(at, 0.03, velocity));
+            stage.set(voice, "kind", kind as u32 as f32);
+            stage.set(voice, "close", shot[game_sound_shot::CLOSE as usize]);
+            stage.set(voice, "doppler", doppler);
+            stage.set(voice, "air", air);
+            stage.set(voice, "gain", gain * level::FLIGHT * self.world);
+            stage.set(voice, "live", 1.0);
+        }
+        for (index, shot) in self.shots.iter_mut().enumerate() {
+            if !shot.seen && shot.slot != 0 {
+                shot.slot = 0;
+                stage.set(
+                    Voice {
+                        family: Family::Flight,
+                        index,
+                    },
+                    "live",
+                    0.0,
+                );
+            }
+        }
+    }
+
+    fn ambience(&mut self, stage: &mut impl Stage) {
+        let voice = Voice {
+            family: Family::Place,
+            index: 0,
+        };
+        let turn = self.ahead[0].atan2(-self.ahead[2]) / core::f32::consts::TAU;
+        // Higher up it is further away.
+        let sea = (0.85 - 0.05 * self.ear[1].max(0.0)).clamp(0.3, 1.0);
+        stage.set(voice, "turn", turn);
+        stage.set(voice, "sea", sea);
+        stage.set(voice, "gain", level::PLACE * self.world.max(0.0));
+    }
+
+    /// What the numbers say that no event does.
+    fn warn(&mut self, stage: &mut impl Stage, hud: &[f32]) {
+        let get = |i: u32| hud[i as usize];
+        let phase = get(game_hud::PHASE) as u32;
+        let clock = get(game_hud::CLOCK).ceil() as i32;
+        let counting = phase == sim_phase::COUNTDOWN || (phase == sim_phase::PLAY && clock <= 10);
+        if counting && clock != self.count && clock > 0 {
+            let kind = if phase == sim_phase::COUNTDOWN {
+                Say::Count
+            } else {
+                Say::Tick
+            };
+            self.say(stage, kind, 1.0);
+        }
+        self.count = if counting { clock } else { 0 };
+        if phase == sim_phase::OVER {
+            return;
+        }
+
+        let heat = get(game_hud::HEAT);
+        if heat > 0.8 && !self.hot && get(game_hud::JAMMED) < 0.5 {
+            self.say(stage, Say::Hot, 1.0);
+            self.hot = true;
+        } else if heat < 0.55 {
+            self.hot = false;
+        }
+
+        let health = get(game_hud::HEALTH);
+        let low = if get(game_hud::WRECKED) > 0.0 || health > 0.35 {
+            0
+        } else if health > 0.15 {
+            1
+        } else {
+            2
+        };
+        if low > self.low {
+            self.say(stage, Say::Low, 1.0 - health);
+        }
+        self.low = low;
+
+        let threat = get(game_hud::THREAT) > 0.5;
+        if threat && !self.threat && self.now - self.threat_at > 1.5 {
+            self.threat_at = self.now;
+            self.say(stage, Say::Threat, 1.0);
+        }
+        self.threat = threat;
+
+        let leads = get(game_hud::LEADER) as i32;
+        if phase == sim_phase::PLAY && leads != self.leads && leads >= 0 {
+            let me = self.me as i32;
+            let mattered = (leads == me || self.leads == me) && self.now - self.lead_at > 3.0;
+            if mattered {
+                self.lead_at = self.now;
+                self.say(stage, Say::Lead, if leads == me { 1.0 } else { 0.0 });
+            }
+            self.leads = leads;
+        }
+    }
+
+    // ── Events ──────────────────────────────────────────────────────────────
+
+    pub fn cue(&mut self, stage: &mut impl Stage, cue: &Cue) {
+        if self.world == 0.0 {
+            return;
+        }
+        let car = cue.car();
+        let mine = car == self.watched as i32;
+        let my_own = self.screen == game_screen::PLAY && car == self.me as i32;
+        match cue.kind {
+            sim_event::HIT => {
+                let Ok(car) = usize::try_from(car) else {
+                    return;
+                };
+                if car >= CARS || !fresh(&mut self.hits[car], self.now, cue.value) {
+                    return;
+                }
+                let kind = if cue.made_of() < 0 {
+                    Blow::Concrete as u32
+                } else {
+                    cue.made_of() as u32
+                };
+                self.blow(stage, kind, cue.value, cue.at, level::IMPACT);
+            }
+            sim_event::PROP => {
+                if fresh(&mut self.prop_hit, self.now, cue.value) {
+                    self.blow(
+                        stage,
+                        cue.made_of().max(0) as u32,
+                        cue.value,
+                        cue.at,
+                        0.8 * level::IMPACT,
+                    );
+                }
+            }
+            sim_event::HOP | sim_event::LAND => {
+                let Ok(index) = usize::try_from(car) else {
+                    return;
+                };
+                if index >= CARS {
+                    return;
+                }
+                let voice = Voice {
+                    family: Family::Road,
+                    index,
+                };
+                if cue.kind == sim_event::LAND {
+                    self.lands[index] += 1.0;
+                    stage.set(voice, "land_speed", cue.value);
+                    stage.set(voice, "land", self.lands[index]);
+                } else {
+                    self.hops[index] += 1.0;
+                    stage.set(voice, "hop", self.hops[index]);
+                }
+            }
+            sim_event::SHOT => self.shot(stage, cue, mine),
+            sim_event::JAM => self.fire(stage, Fire::Jam, 1.0, cue.at, mine, &REACH_IMPACT),
+            sim_event::LAUNCH => {
+                if let Some((kind, _)) = sounds_of(cue.other()) {
+                    self.fire(stage, kind, 1.0, cue.at, mine, &REACH_WEAPON);
+                }
+            }
+            sim_event::BOUNCE => {
+                self.fire(stage, Fire::Bounce, cue.value, cue.at, false, &REACH_WEAPON)
+            }
+            sim_event::EXPLODE => {
+                self.fire(
+                    stage,
+                    Fire::Explosion,
+                    cue.value,
+                    cue.at,
+                    false,
+                    &REACH_BLAST,
+                );
+                let far = length(sub(cue.at, self.ear));
+                let press = 0.6 * (cue.value / 6.0).min(1.0) * (1.0 - far / 35.0).max(0.0);
+                self.pressed = self.pressed.max(press);
+            }
+            sim_event::SAVED => self.fire(stage, Fire::Saved, 1.0, cue.at, mine, &REACH_IMPACT),
+            sim_event::PARRY => {
+                let kind = if cue.value > 0.5 {
+                    Fire::Parry
+                } else {
+                    Fire::Flash
+                };
+                self.fire(stage, kind, 1.0, cue.at, mine, &REACH_WEAPON);
+            }
+            sim_event::PICKUP => self.fire(stage, Fire::Pickup, 1.0, cue.at, mine, &REACH_IMPACT),
+            sim_event::POINTS if my_own => {
+                let times = cue.other();
+                if times > 0 {
+                    self.say(stage, Say::Wrecked, times as f32);
+                } else {
+                    self.say(stage, Say::Points, cue.value);
+                }
+            }
+            sim_event::PHASE
+                if self.screen == game_screen::PLAY && cue.value as u32 == sim_phase::PLAY =>
+            {
+                self.say(stage, Say::Go, 1.0);
+            }
+            // Not sim_event::WRECK: its bang is an EXPLODE, its splash is in `car`.
+            _ => {}
+        }
+    }
+
+    fn shot(&mut self, stage: &mut impl Stage, cue: &Cue, mine: bool) {
+        let index = cue.car().clamp(0, CARS as i32 - 1) as usize;
+        let voice = Voice {
+            family: Family::Weapon,
+            index,
+        };
+        let (gain, air, _) = self.hear(cue.at, [0.0; 3], &REACH_GUN);
+        let gain = if mine {
+            level::MY_GUN
+        } else {
+            level::GUN * gain
+        };
+        let at = if mine {
+            add_scaled(self.ear, BEHIND, self.ahead)
+        } else {
+            cue.at
+        };
+        let slot = &mut self.weapons[index];
+        slot.count += 1.0;
+        let count = slot.count;
+        stage.place(voice, at);
+        stage.set(voice, "kind", Fire::Shot as u32 as f32);
+        stage.set(voice, "near", if mine { 1.0 } else { 0.0 });
+        stage.set(voice, "air", if mine { 0.0 } else { air });
+        stage.set(voice, "gain", gain * self.world);
+        stage.set(voice, "trigger", count);
+
+        // Where it goes in. Ten a second are plenty for one gun.
+        if cue.made_of() >= 0 && self.now - self.bullet[index] > 0.07 {
+            self.bullet[index] = self.now;
+            let end = add_scaled(cue.at, cue.value, cue.normal());
+            let kind = if cue.made_of() as u32 == game_sound_of::CAR {
+                Blow::Bullet
+            } else {
+                Blow::Chip
+            };
+            self.blow(stage, kind as u32, 6.0, end, level::BULLET);
+        }
+    }
+
+    fn blow(&mut self, stage: &mut impl Stage, kind: u32, speed: f32, at: V3, level: f32) {
+        let (gain, air, _) = self.hear(at, [0.0; 3], &REACH_IMPACT);
+        let gain = gain * level * self.world;
+        let bullet = kind >= Blow::Bullet as u32;
+        // What a blow of that speed comes to (impact's own aims).
+        let hard = if bullet {
+            0.2
+        } else {
+            (speed / 16.0).min(1.0).powf(1.2)
+        };
+        let long = if bullet { 0.2 } else { 0.25 + 0.9 * hard };
+        let Some(index) = choose(&mut self.impacts, 0, self.now, gain * hard, long) else {
+            return;
+        };
+        let voice = Voice {
+            family: Family::Impact,
+            index,
+        };
+        stage.place(voice, at);
+        stage.set(voice, "kind", kind as f32);
+        stage.set(voice, "speed", speed);
+        stage.set(voice, "air", air);
+        stage.set(voice, "gain", gain);
+        stage.set(voice, "trigger", self.impacts[index].count);
+    }
+
+    fn fire(
+        &mut self,
+        stage: &mut impl Stage,
+        kind: Fire,
+        power: f32,
+        at: V3,
+        mine: bool,
+        reach: &Reach,
+    ) {
+        let (gain, air, _) = self.hear(at, [0.0; 3], reach);
+        let (gain, air, at) = if mine {
+            (0.8, 0.0, add_scaled(self.ear, BEHIND, self.ahead))
+        } else {
+            (gain, air, at)
+        };
+        let gain = gain * level::WEAPON * self.world;
+        let (loud, long) = match kind {
+            Fire::Explosion => (1.0, 0.5 + 0.2 * power),
+            Fire::Splash => (0.8, 1.6),
+            Fire::Parry => (0.9, 1.0),
+            Fire::Rocket | Fire::Seeker | Fire::Pinball => (0.7, 0.6),
+            Fire::Bounce => (0.5, 0.4),
+            _ => (0.3, 0.3),
+        };
+        let Some(index) = choose(&mut self.weapons, GUNS, self.now, gain * loud, long) else {
+            return;
+        };
+        let voice = Voice {
+            family: Family::Weapon,
+            index,
+        };
+        stage.place(voice, at);
+        stage.set(voice, "kind", kind as u32 as f32);
+        stage.set(voice, "power", power);
+        stage.set(voice, "near", if mine { 1.0 } else { 0.0 });
+        stage.set(voice, "air", air);
+        stage.set(voice, "gain", gain);
+        stage.set(voice, "trigger", self.weapons[index].count);
+    }
+
+    /// The interface speaks. The page uses it for its buttons too.
+    pub fn say(&mut self, stage: &mut impl Stage, kind: Say, power: f32) {
+        // One voice for what you do, one for what the game tells you.
+        let button = matches!(kind, Say::Move | Say::Choose | Say::Back);
+        let index = if button { 0 } else { 1 };
+        let voice = Voice {
+            family: Family::Interface,
+            index,
+        };
+        self.words[index].count += 1.0;
+        stage.set(voice, "kind", kind as u32 as f32);
+        stage.set(voice, "power", power);
+        stage.set(voice, "gain", level::INTERFACE);
+        stage.set(voice, "trigger", self.words[index].count);
+    }
+}
+
+/// Whether a blow is news: one car that grinds along a wall hits it many times a second.
+fn fresh(last: &mut (f32, f32), now: f32, value: f32) -> bool {
+    if now - last.0 < 0.14 && value < 1.6 * last.1 {
+        return false;
+    }
+    *last = (now, value);
+    true
+}
+
+/// A voice for a sound that is `loud` and lasts `long`: a free one, or the one with the
+/// least left to say, if that is less than this.
+fn choose(slots: &mut [Slot], from: usize, now: f32, loud: f32, long: f32) -> Option<usize> {
+    if loud < 0.004 {
+        return None;
+    }
+    let left = |s: &Slot| {
+        if s.until <= now {
+            0.0
+        } else {
+            s.loud * (s.until - now)
+        }
+    };
+    let index = (from..slots.len()).min_by(|a, b| left(&slots[*a]).total_cmp(&left(&slots[*b])))?;
+    if left(&slots[index]) > loud * long {
+        return None;
+    }
+    slots[index] = Slot {
+        count: slots[index].count + 1.0,
+        until: now + long,
+        loud,
+    };
+    Some(index)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::{car_at, cue, hud, shot_at};
+    use crate::voices::FAMILIES;
+    use std::collections::HashMap;
+
+    /// Remembers what it was told, and knows which parameters there are.
+    #[derive(Default)]
+    struct Heard {
+        values: HashMap<(usize, usize, &'static str), f32>,
+        places: HashMap<(usize, usize), V3>,
+    }
+    impl Stage for Heard {
+        fn set(&mut self, voice: Voice, param: &'static str, value: f32) {
+            let spec = &FAMILIES[voice.family as usize];
+            assert!(voice.index < spec.voices, "{voice:?}");
+            assert!(
+                spec.params.iter().any(|p| p.name == param),
+                "{} has no {param}",
+                spec.name
+            );
+            assert!(value.is_finite(), "{voice:?} {param}");
+            self.values
+                .insert((voice.family as usize, voice.index, param), value);
+        }
+        fn place(&mut self, voice: Voice, at: V3) {
+            assert!(at.iter().all(|x| x.is_finite()));
+            self.places.insert((voice.family as usize, voice.index), at);
+        }
+        fn listen(&mut self, _at: V3, _ahead: V3) {}
+    }
+    impl Heard {
+        fn get(&self, family: Family, index: usize, param: &'static str) -> f32 {
+            self.values
+                .get(&(family as usize, index, param))
+                .copied()
+                .unwrap_or(0.0)
+        }
+        /// The voices of a family that play something.
+        fn triggers(&self, family: Family) -> f32 {
+            (0..FAMILIES[family as usize].voices)
+                .map(|i| self.get(family, i, "trigger"))
+                .sum()
+        }
+    }
+
+    #[test]
+    fn my_engine_is_in_front_and_the_others_are_where_they_are() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        let gain = |i| s.get(Family::Engine, i, "gain");
+        assert!(gain(0) > gain(1) && gain(1) > gain(3) && gain(3) > 0.0);
+        assert_eq!(s.places[&(0, 1)], [20.0, 0.0, 0.0]);
+        assert!(s.places[&(0, 0)][0].abs() < 0.01);
+    }
+
+    #[test]
+    fn what_comes_at_you_is_higher() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut h = hud(game_screen::PLAY);
+        let c = (game_hud::SOUND
+            + game_sound::CARS
+            + 3 * game_sound_car::SIZE
+            + game_sound_car::VELOCITY) as usize;
+        h[c + 2] = -30.0;
+        d.frame(&mut s, &h, 1.0);
+        assert!(s.get(Family::Engine, 3, "doppler") > 1.05);
+        h[c + 2] = 30.0;
+        d.frame(&mut s, &h, 1.1);
+        assert!(s.get(Family::Engine, 3, "doppler") < 0.95);
+    }
+
+    #[test]
+    fn a_pause_is_silent_but_for_its_menu() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        d.cue(&mut s, &cue(sim_event::HIT, 1, 15.0, [3.0, 0.0, 0.0]));
+        d.frame(&mut s, &hud(game_screen::PAUSED), 1.1);
+        assert_eq!(s.get(Family::Impact, 0, "gain"), 0.0);
+        for family in [Family::Engine, Family::Road] {
+            for i in 0..4 {
+                assert_eq!(s.get(family, i, "gain"), 0.0);
+            }
+        }
+        assert_eq!(s.get(Family::Place, 0, "gain"), 0.0);
+        d.cue(&mut s, &cue(sim_event::EXPLODE, 1, 5.0, [3.0, 0.0, 0.0]));
+        assert_eq!(s.triggers(Family::Weapon), 0.0);
+        d.say(&mut s, Say::Move, 1.0);
+        assert_eq!(s.triggers(Family::Interface), 1.0);
+    }
+
+    #[test]
+    fn a_new_match_leaves_nothing_hanging() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut h = hud(game_screen::PLAY);
+        let shot = (game_hud::SOUND + game_sound::SHOT) as usize;
+        h[shot] = 1.0;
+        d.frame(&mut s, &h, 1.0);
+        assert_eq!(s.get(Family::Flight, 0, "live"), 1.0);
+        d.cue(&mut s, &cue(sim_event::EXPLODE, 1, 5.0, [3.0, 0.0, 0.0]));
+        assert!(s.get(Family::Weapon, GUNS, "gain") > 0.0);
+        h[shot] = 0.0;
+        h[game_hud::MATCH as usize] = 2.0;
+        d.frame(&mut s, &h, 1.1);
+        assert_eq!(s.get(Family::Flight, 0, "live"), 0.0);
+        for i in 0..11 {
+            assert_eq!(s.get(Family::Weapon, i, "gain"), 0.0);
+        }
+    }
+
+    #[test]
+    fn grinding_along_a_wall_is_not_sixty_crashes() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        for i in 0..60 {
+            d.frame(&mut s, &hud(game_screen::PLAY), 1.0 + i as f32 / 60.0);
+            d.cue(&mut s, &cue(sim_event::HIT, 0, 4.0, [1.0, 0.0, 0.0]));
+        }
+        assert!(s.triggers(Family::Impact) <= 8.0);
+        // But a real crash comes through at once.
+        let before = s.triggers(Family::Impact);
+        d.cue(&mut s, &cue(sim_event::HIT, 0, 15.0, [1.0, 0.0, 0.0]));
+        assert_eq!(s.triggers(Family::Impact), before + 1.0);
+    }
+
+    #[test]
+    fn a_loud_sound_takes_a_quiet_ones_voice_and_not_the_other_way() {
+        let mut slots = [Slot::default(); 2];
+        assert!(choose(&mut slots, 0, 0.0, 1.0, 2.0).is_some());
+        assert_eq!(choose(&mut slots, 0, 0.0, 0.1, 0.5), Some(1));
+        assert_eq!(choose(&mut slots, 0, 0.1, 0.8, 1.0), Some(1));
+        assert_eq!(choose(&mut slots, 0, 0.2, 0.05, 0.3), None);
+        assert!(choose(&mut slots, 0, 3.0, 0.05, 0.3).is_some());
+    }
+
+    #[test]
+    fn the_last_seconds_and_the_countdown_tick_once_each() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut h = hud(game_screen::PLAY);
+        h[game_hud::PHASE as usize] = sim_phase::COUNTDOWN as f32;
+        for i in 0..180 {
+            h[game_hud::CLOCK as usize] = 3.0 - i as f32 / 60.0;
+            d.frame(&mut s, &h, i as f32 / 60.0);
+        }
+        assert_eq!(s.triggers(Family::Interface), 3.0);
+    }
+
+    #[test]
+    fn a_wreck_is_heard_once_and_never_waits_for_its_event() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        // On land the bang comes with the explosion. The wreck itself comes later, when all
+        // players agree, whatever it was.
+        d.cue(&mut s, &cue(sim_event::EXPLODE, 1, 6.0, [20.0, 0.0, 0.0]));
+        assert_eq!(s.triggers(Family::Weapon), 1.0);
+        for how in 0..16 {
+            d.cue(
+                &mut s,
+                &cue(sim_event::WRECK, 1, how as f32, [20.0, 0.0, 0.0]),
+            );
+        }
+        assert_eq!(s.triggers(Family::Weapon), 1.0);
+    }
+
+    #[test]
+    fn a_fall_splashes_at_once_and_only_once() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let kinds = |s: &Heard| -> Vec<f32> {
+            (GUNS..11)
+                .filter(|i| s.get(Family::Weapon, *i, "trigger") > 0.0)
+                .map(|i| s.get(Family::Weapon, i, "kind"))
+                .collect()
+        };
+        let drives = hud(game_screen::PLAY);
+        let mut falls = drives.clone();
+        falls[(game_hud::CARS + game_hud_car::SIZE + game_hud_car::HEALTH) as usize] = 0.0;
+        falls[car_at(1, game_sound_car::SUNK)] = 1.0;
+        d.frame(&mut s, &drives, 1.0);
+        assert_eq!(kinds(&s), []);
+        d.frame(&mut s, &falls, 1.02);
+        assert_eq!(kinds(&s), [Fire::Splash as u32 as f32]);
+        // It lies there; the match takes it back and lets it fall again; the event comes.
+        d.frame(&mut s, &falls, 1.04);
+        d.frame(&mut s, &drives, 1.06);
+        d.frame(&mut s, &falls, 1.10);
+        d.cue(&mut s, &cue(sim_event::WRECK, 1, 7.0, [20.0, -9.0, 0.0]));
+        assert_eq!(s.triggers(Family::Weapon), 1.0);
+        // The next time it is another fall.
+        d.frame(&mut s, &drives, 4.0);
+        d.frame(&mut s, &falls, 6.0);
+        assert_eq!(s.triggers(Family::Weapon), 2.0);
+
+        // A wreck that rolls off the pier has had its bang.
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut lies = falls.clone();
+        lies[car_at(1, game_sound_car::SUNK)] = 0.0;
+        d.frame(&mut s, &drives, 1.0);
+        d.frame(&mut s, &lies, 1.1);
+        d.frame(&mut s, &falls, 2.0);
+        assert_eq!(s.triggers(Family::Weapon), 0.0);
+    }
+
+    #[test]
+    fn a_weapon_without_a_sound_is_silent() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut h = hud(game_screen::PLAY);
+        // One that nobody here knows lies in front of a rocket.
+        for (i, weapon) in [77, sim_weapon::ROCKET].into_iter().enumerate() {
+            h[shot_at(i, game_sound_shot::KIND)] = weapon as f32 + 1.0;
+            h[shot_at(i, game_sound_shot::SLOT)] = i as f32;
+        }
+        d.frame(&mut s, &h, 1.0);
+        let live = |s: &Heard| {
+            (0..SHOTS)
+                .map(|i| s.get(Family::Flight, i, "live"))
+                .sum::<f32>()
+        };
+        assert_eq!(live(&s), 1.0);
+        assert_eq!(s.get(Family::Flight, 0, "kind"), Fly::Rocket as u32 as f32);
+        let mut launch = cue(sim_event::LAUNCH, 1, 0.0, [3.0, 0.0, 0.0]);
+        for (weapon, heard) in [(77.0, 0.0), (-1.0, 0.0), (sim_weapon::SEEKER as f32, 1.0)] {
+            launch.more[game_cue::OTHER as usize] = weapon;
+            d.cue(&mut s, &launch);
+            assert_eq!(s.triggers(Family::Weapon), heard, "{weapon}");
+        }
+    }
+
+    #[test]
+    fn who_comes_back_to_the_page_isnt_told_the_same_again() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut h = hud(game_screen::PLAY);
+        h[game_hud::MATCH as usize] = 1.0;
+        h[game_hud::HEALTH as usize] = 0.3;
+        h[game_hud::HEAT as usize] = 0.9;
+        h[game_hud::LEADER as usize] = 0.0;
+        h[game_hud::THREAT as usize] = 1.0;
+        d.frame(&mut s, &h, 10.0);
+        assert_eq!(s.triggers(Family::Interface), 4.0);
+        d.leave(&mut s);
+        d.frame(&mut s, &h, 20.0);
+        assert_eq!(s.triggers(Family::Interface), 4.0);
+
+        h[game_hud::SCREEN as usize] = game_screen::RESULTS as f32;
+        d.frame(&mut s, &h, 21.0);
+        d.leave(&mut s);
+        d.frame(&mut s, &h, 30.0);
+        assert_eq!(s.triggers(Family::Interface), 5.0);
+        // The next match has results of its own.
+        h[game_hud::MATCH as usize] = 2.0;
+        d.frame(&mut s, &h, 31.0);
+        assert_eq!(s.triggers(Family::Interface), 6.0);
+    }
+
+    #[test]
+    fn every_burst_of_a_volley_is_heard() {
+        // Five skyrockets, one after the other, and the car they wreck.
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        for i in 0..5 {
+            d.frame(&mut s, &hud(game_screen::PLAY), 1.1 + 0.16 * i as f32);
+            let at = [10.0 + i as f32, 0.0, 3.0];
+            d.cue(&mut s, &cue(sim_event::EXPLODE, 1, 4.0, at));
+        }
+        d.cue(&mut s, &cue(sim_event::EXPLODE, 1, 6.0, [12.0, 0.0, 3.0]));
+        assert_eq!(s.triggers(Family::Weapon), 6.0);
+        let voices = (GUNS..11).filter(|i| s.get(Family::Weapon, *i, "trigger") == 1.0);
+        assert_eq!(voices.count(), 6, "each has a voice to itself");
+    }
+}

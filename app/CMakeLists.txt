@@ -317,9 +317,14 @@ foreach(_source IN LISTS TEST_SOURCES)
     add_test(NAME ${_name} COMMAND ${_target})
 endforeach()
 
+# A match for the sound to be mixed from (`task audio:mix`).
+add_executable(record_match tests/game/record_match.c)
+target_link_libraries(record_match PRIVATE core project_options)
+
 # The cross-language layout check: bridge_layout prints what THIS compiler
 # makes of bridge.h, and the script compares the Rust and JS mirrors
-# (renderer/src/bridge.rs, dom/runtime/bridge.js) with it.
+# (renderer/src/bridge.rs, dom/runtime/bridge.js, dom/layout.js,
+# audio/mixer/src/layout.rs) with it.
 add_executable(bridge_layout tests/runtime/bridge_layout.c)
 target_link_libraries(bridge_layout PRIVATE core project_options)
 find_program(NODE_EXECUTABLE node REQUIRED)

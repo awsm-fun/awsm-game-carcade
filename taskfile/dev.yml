@@ -8,6 +8,7 @@
 #   you save under   the watcher runs      stamp            the page
 #   app/ (game/ too) task app:dev          app.stamp        swaps the app worker
 #   renderer/        task renderer:dev     renderer.stamp   reloads
+#   audio/           task audio:build      audio.stamp      reloads
 #   dom/ (game.js)   task dom:build        dom.stamp        reloads
 #   media/live/ *    task media:build      media.stamp      reloads
 #   app/src/lobby/   task lobby:build      (none: wrangler restarts the lobby)
@@ -43,7 +44,7 @@ tasks:
   watch:
     internal: true
     failfast: true # if one piece dies (e.g. the port is taken), stop them all
-    deps: [server, ':lobby:dev', watch-app, watch-renderer, watch-dom, watch-media]
+    deps: [server, ':lobby:dev', watch-app, watch-renderer, watch-audio, watch-dom, watch-media]
 
   # (Not CMakePresets.json: a preset is only read when a build tree is first
   # configured. After changing one, run `task app:clean`.)
@@ -68,6 +69,15 @@ tasks:
         --watch renderer/src --watch renderer/web
         --watch renderer/Cargo.toml
         -- task renderer:dev
+
+  watch-audio:
+    internal: true
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - >-
+        {{.WATCH}}
+        --watch audio/mixer --watch audio/sounds --watch audio/web --watch audio/Cargo.toml
+        -- task audio:build
 
   watch-dom:
     internal: true

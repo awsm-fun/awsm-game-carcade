@@ -466,6 +466,114 @@ static void test_nothing_is_lost_on_the_way(void) {
     fixture_free(f);
 }
 
+static float sound_of_car(const fixture *f, int index) {
+    return hud(f, GAME_HUD_SOUND + GAME_SOUND_CARS + index);
+}
+
+// What the page's sound hears of a car that drives, and of one that slides on its roof.
+static void test_sound_hears_the_car(void) {
+    fixture *f = fixture_driving();
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SCRAPE), 0.0, 0.0);
+    headless_key(f->bridge, BRIDGE_KEY_FORWARD, true);
+    run(f, 1.0f);
+    CHECK(sound_of_car(f, GAME_SOUND_CAR_SPEED) > 5.0f);
+    CHECK(sound_of_car(f, GAME_SOUND_CAR_DRIVE) > 0.9f);
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_WHEELS), 1.0, 0.0);
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_AT), me(f)->position.x, 0.0);
+    // Rolling, not spinning: the tread runs as fast as the ground.
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_TREAD), me(f)->speed, 1.5);
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SCRAPE), 0.0, 0.0);
+    headless_key(f->bridge, BRIDGE_KEY_FORWARD, false);
+
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    b3Vec3 above = match->cars[0].position;
+    above.y += 1.9f;
+    car_place(&match->cars[0], above, b3MakeQuatFromAxisAngle(b3Vec3_axisZ, 3.14f));
+    run(f, 0.1f);
+    b3Body_SetLinearVelocity(match->cars[0].body, (b3Vec3){0.0f, -2.0f, 9.0f});
+    float scrape = 0.0f;
+    for (int i = 0; i < 30; ++i) {
+        run(f, 1.0f / 60.0f);
+        scrape = fmaxf(scrape, sound_of_car(f, GAME_SOUND_CAR_SCRAPE));
+    }
+    CHECK(scrape > 3.0f);
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_WHEELS), 0.0, 0.0);
+    fixture_free(f);
+}
+
+// The splash hangs on this: it has to be there in the step in which the car is lost.
+static void test_sound_hears_a_car_fall_into_the_sea(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    b3Vec3 over = match->cars[0].position;
+    over.y = arena_get_spec(match->arena)->fall + 1.0f;
+    car_place(&match->cars[0], over, b3Quat_identity);
+    run(f, 1.0f / 60.0f);
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SUNK), 0.0, 0.0);
+    int steps = 0;
+    while (me(f)->wrecked == 0 && steps++ < 120) {
+        CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SUNK), 0.0, 0.0);
+        run(f, 1.0f / 60.0f);
+    }
+    CHECK(me(f)->wrecked > 0);
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SUNK), 1.0, 0.0);
+    CHECK_NEAR(hud(f, GAME_HUD_CARS + GAME_HUD_CAR_HEALTH), 0.0, 0.0);
+    fixture_free(f);
+}
+
+static void test_sound_knows_what_was_hit(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    b3Vec3 down = {0.0f, -1.0f, 0.0f}, at = me(f)->position;
+    at.y += 5.0f;
+    sim_event shot = {
+        .type = SIM_EVENT_SHOT, .other = -1, .value = 5.0f, .where = at, .normal = down};
+    CHECK(sound_of_event(&shot) == me(f)->wheels[0].surface);
+    shot.normal.y = 1.0f; // into the sky
+    CHECK(sound_of_event(&shot) == GAME_SOUND_OF_NOTHING);
+    shot.other = 2;
+    CHECK(sound_of_event(&shot) == GAME_SOUND_OF_CAR);
+    sim_event hit = {.type = SIM_EVENT_HIT, .other = SIM_TAG_PROP};
+    CHECK(sound_of_event(&hit) == GAME_SOUND_OF_PROP + match->props[0].kind);
+
+    // A rocket in the air, and then none.
+    const int first = GAME_HUD_SOUND + GAME_SOUND_SHOT;
+    CHECK_NEAR(hud(f, first + GAME_SOUND_SHOT_KIND), 0.0, 0.0);
+    match->cars[0].ammo[SIM_WEAPON_ROCKET] = 1;
+    match->cars[0].weapon = SIM_WEAPON_ROCKET;
+    headless_key(f->bridge, BRIDGE_KEY_WEAPON, true);
+    run(f, 0.05f);
+    CHECK_NEAR(hud(f, first + GAME_SOUND_SHOT_KIND), (int)SIM_WEAPON_ROCKET + 1, 0.0);
+    run(f, 6.0f);
+    CHECK_NEAR(hud(f, first + GAME_SOUND_SHOT_KIND), 0.0, 0.0);
+    fixture_free(f);
+}
+
+// Gum lies around, and a volley is many: none of that takes a rocket's place.
+static void test_sound_hears_the_rocket_behind_the_gum(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    for (int i = 0; i <= GAME_SOUND_SHOTS; ++i) {
+        bool rocket = i == GAME_SOUND_SHOTS;
+        b3Vec3 at = me(f)->position;
+        at.y += rocket ? 30.0f : 0.05f;
+        at.x += rocket ? 0.0f : (float)i - 12.0f;
+        match->shots[i] = (sim_shot){.live = true,
+                                     .stuck = !rocket,
+                                     .kind = rocket ? SIM_WEAPON_ROCKET : SIM_WEAPON_GUM,
+                                     .target = -1,
+                                     .on = -1,
+                                     .normal = b3Vec3_axisY,
+                                     .velocity = {0.0f, 0.0f, rocket ? 30.0f : 0.0f},
+                                     .position = at};
+    }
+    run(f, 1.0f / 60.0f);
+    CHECK(match->shots[GAME_SOUND_SHOTS].live && match->shots[0].live);
+    const int first = GAME_HUD_SOUND + GAME_SOUND_SHOT;
+    CHECK_NEAR(hud(f, first + GAME_SOUND_SHOT_KIND), (int)SIM_WEAPON_ROCKET + 1, 0.0);
+    fixture_free(f);
+}
+
 int main(void) {
     test_a_slide_leaves_rubber();
     test_damage_shows();
@@ -483,5 +591,9 @@ int main(void) {
     test_screens();
     test_shooting();
     test_marks_over_rivals();
+    test_sound_hears_the_car();
+    test_sound_hears_a_car_fall_into_the_sea();
+    test_sound_knows_what_was_hit();
+    test_sound_hears_the_rocket_behind_the_gum();
     return check_report();
 }

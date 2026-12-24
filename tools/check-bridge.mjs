@@ -16,6 +16,8 @@
 //                           bridgeHash()
 //   dom/layout.js           imported here: its LAYOUT object, the game's own numbers
 //                           (app/src/game/hud.h)
+//   audio/mixer/src/layout.rs     parsed like bridge.rs: what the sound reads
+//                           (app/src/game/hud.h, sound.h)
 //   renderer/src/bridge.rs  parsed: the `mod x { pub const Y: u32 = n; }`
 //                           items between the two "bridge.h mirror" markers
 //                           (a compile-time assert there ties its
@@ -33,6 +35,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const JS_MIRROR = path.join(repo, 'dom', 'runtime', 'bridge.js');
 const GAME_MIRROR = path.join(repo, 'dom', 'layout.js');
 const RUST_MIRROR = path.join(repo, 'renderer', 'src', 'bridge.rs');
+const AUDIO_MIRROR = path.join(repo, 'audio', 'mixer', 'src', 'layout.rs');
 const RUST_BEGIN = 'bridge.h mirror: begin';
 const RUST_END = 'bridge.h mirror: end';
 
@@ -101,11 +104,11 @@ if (gameCompared === 0) problems.push('dom/layout.js: LAYOUT is empty');
 // Reads the marked region: `mod <group> {` opens a group, `pub const <NAME>:
 // u32 = <n>;` adds to it. Anything else in there that looks like a constant
 // is an error, so nothing in the region can escape the check.
-function parseRustMirror(source) {
+function parseRustMirror(name, source) {
   const begin = source.indexOf(RUST_BEGIN);
   const end = source.indexOf(RUST_END);
   if (begin < 0 || end < begin) {
-    problems.push(`renderer/src/bridge.rs: the "${RUST_BEGIN}" … "${RUST_END}" markers are missing`);
+    problems.push(`${name}: the "${RUST_BEGIN}" … "${RUST_END}" markers are missing`);
     return {};
   }
   const groups = {};
@@ -121,7 +124,7 @@ function parseRustMirror(source) {
     } else if (line === '}') {
       group = null;
     } else if (line !== '' && !line.startsWith('//') && !/^#\[[^\]]*\]$/.test(line)) {
-      problems.push(`renderer/src/bridge.rs: cannot check this line of the mirror: ${line}`);
+      problems.push(`${name}: cannot check this line of the mirror: ${line}`);
     }
   }
   return groups;
@@ -129,8 +132,16 @@ function parseRustMirror(source) {
 
 const rustCompared = compare(
   'renderer/src/bridge.rs',
-  parseRustMirror(fs.readFileSync(RUST_MIRROR, 'utf8')),
+  parseRustMirror('renderer/src/bridge.rs', fs.readFileSync(RUST_MIRROR, 'utf8')),
 );
+
+// ── audio/mixer/src/layout.rs ─────────────────────────────────────────────────────
+
+const audioCompared = compare(
+  'audio/mixer/src/layout.rs',
+  parseRustMirror('audio/mixer/src/layout.rs', fs.readFileSync(AUDIO_MIRROR, 'utf8')),
+);
+if (audioCompared === 0) problems.push('audio/mixer/src/layout.rs: no constants found in the mirror');
 
 // A mirror that states nothing would pass every comparison; that is a broken
 // check, not a matching layout.
@@ -146,5 +157,6 @@ if (problems.length > 0) {
 console.log(
   `bridge mirrors match bridge.h (dom/runtime/bridge.js: ${jsCompared} values, ` +
     `dom/layout.js: ${gameCompared} values, ` +
-    `renderer/src/bridge.rs: ${rustCompared} values)`,
+    `renderer/src/bridge.rs: ${rustCompared} values, ` +
+    `audio/mixer/src/layout.rs: ${audioCompared} values)`,
 );

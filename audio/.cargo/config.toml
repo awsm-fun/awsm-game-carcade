@@ -1,0 +1,5 @@
+# Cargo reads this when it runs anywhere under audio/. The worklet
+# only makes sense in a browser, so wasm is what a plain `cargo build` makes.
+# What runs on your own computer (tests, renders) names its target: taskfile/audio.yml.
+[build]
+target = "wasm32-unknown-unknown"

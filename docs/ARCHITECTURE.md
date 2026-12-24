@@ -20,7 +20,7 @@ flowchart LR
         page["<b>Page</b><br/>JavaScript, dom/<br/>input, HUD, menus, network sockets"]
         app["<b>App worker</b><br/>C, app/<br/>the game, 60 steps a second"]
         render["<b>Render worker</b><br/>Rust, renderer/<br/>awsm-renderer on WebGPU"]
-        audio["<b>Audio thread</b> (planned)<br/>Rust worklets, audio/"]
+        audio["<b>Audio thread</b><br/>Rust, audio/<br/>every sound, made as you hear it"]
         bridge[("<b>Bridge block</b><br/>shared memory")]
     end
     page -- "keys, gamepad, pointer" --> bridge
@@ -28,14 +28,14 @@ flowchart LR
     bridge <--> app
     bridge -- "poses, commands" --> render
     render -- "frame tick, what the scene holds" --> bridge
-    page -. "what happened, where, how hard" .-> audio
+    page -- "what happened, where, how hard" --> audio
 ```
 
 | Part | Decides | Never does |
 | --- | --- | --- |
 | App worker (C) | Everything that happens in the game | Wait for a frame to be drawn, or for the network |
 | Render worker (Rust) | How it looks | Change the game |
-| Audio (Rust, planned) | How it sounds | Change the game |
+| Audio thread (Rust) | How it sounds | Change the game |
 | Page (JavaScript) | Nothing. It passes on what only a page can reach | Hold rules or game state |
 
 ## The bridge
@@ -257,10 +257,47 @@ Anti-aliasing, automatic resolution, the Settings window and the Stats panel com
 
 ## Sound
 
-*Planned.* Each sound is made sample by sample in Rust, in an audio worklet, from what the
-physics says: engine load, tyre slip, the speed of an impact. Web Audio's own nodes only
-place it in the world and set its level. The game reports what happened, and the
-sound code decides what that sounds like.
+Every sound is made sample by sample in Rust, from what the physics says: throttle, tyre
+slip, the speed of an impact. There are no recordings. The game reports what happened, and
+the sound code decides what that sounds like.
+
+```mermaid
+flowchart LR
+    game["<b>Game</b>, C<br/>sound.c"] -- "each frame: every car's<br/>throttle, slip, load, what it scrapes" --> page["<b>Page</b><br/>audio.js"]
+    game -- "events: who hit what, how hard" --> page
+    page --> director
+    subgraph worklet["One audio worklet, audio/mixer/"]
+        director["<b>Director</b><br/>which voice does what,<br/>how loud, how far"] --> voices["<b>Voices</b><br/>audio/sounds/"]
+        voices --> mix["<b>Mix</b><br/>left and right, volumes, limiter"]
+    end
+```
+
+- **Voices are never made or thrown away.** There are 36 from the start: an engine, tyres and
+  a gun for each car, and a few for blows, explosions, rockets, the sea and the menus. A
+  silent one costs next to nothing. When too much happens at once, what is quiet or
+  nearly over gives way.
+- **All of them share one node.** A node of its own for each voice costs the browser more
+  than making the sound does: about a quarter of a core, even in silence. Together
+  they take about a twentieth.
+- **You hear from close to your car**, turned as the camera is. What is far away or behind
+  is quieter and duller, and what comes nearer sounds higher.
+- **An event sounds once.** The match may compute the same steps again; only the events that
+  reach the page make a sound. What can't wait hangs on nothing that has to be agreed on: the
+  bang of a wreck is its explosion, the splash of a fall is the car itself, in the sea.
+- **Without sound the game goes on.** It starts with the first key or click, as browsers want
+  it, and a failure is one line in the console.
+
+`sound.h` lists the numbers the game sends and `layout.rs` repeats them; `task app:check`
+compares the two. The page's own messages are in `mixer.rs` and `audio.js`, and `task
+dom:check` compares those.
+
+**A new sound** is a kind in one of the crates in `audio/sounds/`, or a crate beside them.
+Write down in its `examples/render.rs` what it should measure, render it, compare. Then
+say in `voices.rs` how many can sound at once, and in `director.rs` what sets it off. A new
+weapon is a line in `sounds_of` there, and silent until then; to be heard in the air it
+also has to be in `is_heard` in `app/src/game/sound.c`.
+Another car's engine is another set of numbers in `audio/sounds/engine/`. Music goes into
+the worklet's input, which has its own volume.
 
 ## The lobby
 
@@ -315,6 +352,6 @@ that does.
 | --- | --- |
 | Three threads and shared memory | A slow frame can't slow the game, and a busy page can't do either |
 | C for the game | Small, quick to build, close to Box3D, and exactly the same in every browser |
-| Rust for drawing and sound | awsm-renderer and awsm-audio are Rust |
+| Rust for drawing and sound | awsm-renderer and awsm-audio are Rust, and it is fast enough to make sound as you hear it |
 | No page framework, no build step | The page does little, and should load at once |
 | The same C code natively and as wasm | Tests run in seconds without a browser, with memory checks on |

@@ -118,6 +118,7 @@ void hud_step(runtime_state *runtime, const game_state *game) {
         out[GAME_HUD_CAR_FAR] = b3Distance(car->position, me->position);
         out[GAME_HUD_CAR_TEMPER] = (float)car->bot.temper;
     }
+    sound_step(&hud[GAME_HUD_SOUND], game, camera);
     runtime_set_hud(runtime, hud, GAME_HUD_COUNT);
 }
 
@@ -130,9 +131,12 @@ void hud_send_events(runtime_state *runtime, const sim_events *events) {
             continue;
         }
         const float more[GAME_CUE_MORE] = {
-            [GAME_CUE_CAR] = (float)event->car,      [GAME_CUE_OTHER] = (float)event->other,
-            [GAME_CUE_NORMAL] = event->normal.x,     [GAME_CUE_NORMAL + 1] = event->normal.y,
+            [GAME_CUE_CAR] = (float)event->car,
+            [GAME_CUE_OTHER] = (float)event->other,
+            [GAME_CUE_NORMAL] = event->normal.x,
+            [GAME_CUE_NORMAL + 1] = event->normal.y,
             [GAME_CUE_NORMAL + 2] = event->normal.z,
+            [GAME_CUE_MADE_OF] = (float)sound_of_event(event),
         };
         runtime_send_cue_more(runtime, event->type, event->value, from_b3(event->where), more,
                               GAME_CUE_MORE);
