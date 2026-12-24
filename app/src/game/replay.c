@@ -71,6 +71,12 @@ bool replay_failed(void) {
     return replay.failed;
 }
 
+float replay_moved(void) {
+    const float moved = replay.smooth.moved;
+    replay.smooth.moved = 0.0f;
+    return moved;
+}
+
 uint32_t replay_waiting(void) {
     uint32_t tick = sim_get()->tick;
     return tick > replay.shown ? tick - replay.shown : 0;

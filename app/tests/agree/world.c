@@ -158,14 +158,16 @@ static bool game_legal(const agree_input *input) {
 
 // --- The network -------------------------------------------------------------
 
-void world_send(world *w, uint32_t from, uint32_t to, const uint8_t *bytes, uint32_t length) {
-    if (!w->on[from] || !w->on[to] || length > AGREE_PACKET_BYTES)
-        return;
-    w->sent[from] += length + PACKET_OVERHEAD;
-    w->packets[from]++;
+static link link_now(const world *w, uint32_t from, uint32_t to) {
     link l = w->base;
     if (w->test->link != nullptr)
         w->test->link(w, &l, from, to);
+    return l;
+}
+
+// On its way, or lost.
+static void travel(world *w, const packet *sent) {
+    const link l = link_now(w, sent->from, sent->to);
     if (l.cut || world_random(w) < l.loss)
         return;
     const int copies = world_random(w) < l.twice ? 2 : 1;
@@ -177,17 +179,61 @@ void world_send(world *w, uint32_t from, uint32_t to, const uint8_t *bytes, uint
         packet *p = malloc(sizeof *p);
         if (p == nullptr || ticks >= TIMES)
             abort();
-        p->to = to;
-        p->from = from;
-        p->connection = w->connection[from] + w->connection[to];
-        p->length = length;
+        *p = *sent;
         p->next = nullptr;
-        memcpy(p->bytes, bytes, length);
         // In the order they were sent.
         const uint32_t place = (w->now + (uint32_t)ticks) % WORLD_TIMES;
         *w->arriving_end[place] = p;
         w->arriving_end[place] = &p->next;
     }
+}
+
+void world_send(world *w, uint32_t from, uint32_t to, const uint8_t *bytes, uint32_t length) {
+    if (!w->on[from] || !w->on[to] || length > AGREE_PACKET_BYTES)
+        return;
+    w->sent[from] += length + PACKET_OVERHEAD;
+    w->packets[from]++;
+    packet sent = {.to = to,
+                   .from = from,
+                   .connection = w->connection[from] + w->connection[to],
+                   .length = length};
+    memcpy(sent.bytes, bytes, length);
+    queue *q = &w->queues[from][to];
+    if (link_now(w, from, to).rate == 0.0 && q->first == nullptr) {
+        travel(w, &sent);
+        return;
+    }
+    if (q->bytes > QUEUE_FULL)
+        return;
+    packet *p = malloc(sizeof *p);
+    if (p == nullptr)
+        abort();
+    *p = sent;
+    if (q->first == nullptr)
+        q->first = p;
+    else
+        q->last->next = p;
+    q->last = p;
+    q->bytes += length + PACKET_OVERHEAD;
+}
+
+// What the lines carry in this tick.
+static void carry(world *w) {
+    for (uint32_t from = 0; from < PLAYERS; ++from)
+        for (uint32_t to = 0; to < PLAYERS; ++to) {
+            queue *q = &w->queues[from][to];
+            const double rate = link_now(w, from, to).rate;
+            q->credit = q->first == nullptr ? 0.0 : q->credit + rate;
+            while (q->first != nullptr &&
+                   (rate == 0.0 || q->credit >= q->first->length + PACKET_OVERHEAD)) {
+                packet *p = q->first;
+                q->first = p->next;
+                q->bytes -= p->length + PACKET_OVERHEAD;
+                q->credit -= p->length + PACKET_OVERHEAD;
+                travel(w, p);
+                free(p);
+            }
+        }
 }
 
 static void host_send(void *context, uint32_t to, const uint8_t *bytes, uint32_t length) {
@@ -301,6 +347,7 @@ void world_join_as(world *w, uint32_t seat, const key_pair *key, uint32_t signed
     w->frozen_until[seat] = 0;
     w->compared[seat] = 0;
     empty_box(w, seat, false);
+    world_invite(w, seat, key);
     for (uint32_t p = 0; p < PLAYERS; ++p)
         if (p != seat)
             agree_connected(w->players[p]->a, seat);
@@ -310,6 +357,12 @@ void world_join(world *w, uint32_t seat, bool somebody_new) {
     const player *old = w->players[seat];
     const key_pair key = somebody_new ? world_key(w, 1000 + w->now * 4 + seat) : old->key;
     world_join_as(w, seat, &key, somebody_new ? 0 : old->signed_to);
+}
+
+void world_invite(world *w, uint32_t seat, const key_pair *key) {
+    for (uint32_t p = 0; p < PLAYERS; ++p)
+        if (p != seat && w->on[p] && (w->test->lost_lobby >> p & 1) == 0)
+            agree_invite(w->players[p]->a, seat, key->open);
 }
 
 void world_ask(world *w, uint32_t seat, const key_pair *key) {
@@ -375,6 +428,13 @@ void world_destroy(world *w) {
             free(p);
             p = next;
         }
+    for (uint32_t from = 0; from < PLAYERS; ++from)
+        for (uint32_t to = 0; to < PLAYERS; ++to)
+            for (packet *p = w->queues[from][to].first; p != nullptr;) {
+                packet *next = p->next;
+                free(p);
+                p = next;
+            }
     for (uint32_t p = 0; p < PLAYERS; ++p) {
         empty_box(w, p, false);
         free_player(w->players[p]);
@@ -483,6 +543,7 @@ void world_tick(world *w) {
         w->test->each(w);
     if (w->options.also != nullptr)
         w->options.also(w);
+    carry(w);
     deliver(w);
     for (uint32_t p = 0; p < PLAYERS; ++p) {
         w->clock_ms[p] += A_TICK_MS * w->rate[p];

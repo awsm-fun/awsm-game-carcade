@@ -35,6 +35,9 @@ void replay_restore(uint32_t slot);
 // A save didn't fit: what this match shows from now on may be wrong.
 bool replay_failed(void);
 
+// The most that a correction has moved a car since the last call, in metres.
+float replay_moved(void);
+
 // Ticks played that aren't shown yet, or 0.
 uint32_t replay_waiting(void);
 

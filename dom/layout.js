@@ -1,4 +1,4 @@
-// layout.js — the numbers of app/src/game/hud.h, for the page. `task test`
+// layout.js — the numbers of app/src/game/hud.h and net/net.h, for the page. `task test`
 // compares the two (tools/check-bridge.mjs), so they can't drift apart.
 export const LAYOUT = {
   // game_screen
@@ -55,21 +55,76 @@ export const LAYOUT = {
   },
   // GAME_CUE_*: what follows a cue's place
   game_cue: { CAR: 0, OTHER: 1, NORMAL: 2, MADE_OF: 5 },
-  // ONLINE_*: the messages of a match with others (game/online.h)
-  online: { START: 1, PACKET: 2, SIGNED: 3, CONNECTED: 4, SEND: 32, SIGN: 33 },
-  // online_setup: what START carries. Byte offsets
-  online_setup: {
-    MATCH: 0,
-    KEYS: 16,
-    MY_KEY: 144,
-    ME: 176,
-    LATE: 180,
-    SIGNED_BEFORE: 184,
-    SEED: 188,
-    ARENA: 192,
-    CARS: 196,
-    SIZE: 200,
+  // NET_*: the messages of net/net.h
+  net: {
+    GO: 1,
+    LEAVE: 2,
+    CHEATER: 3,
+    LOBBY_OPENED: 4,
+    LOBBY_CLOSED: 5,
+    LOBBY_HEARD: 6,
+    LINK_OPENED: 7,
+    LINK_CLOSED: 8,
+    LINK_SIGNAL: 9,
+    LINK_HEARD: 10,
+    SIGNED: 11,
+    LOBBY_OPEN: 32,
+    LOBBY_SHUT: 33,
+    LOBBY_SAY: 34,
+    LINK_DIAL: 35,
+    LINK_SHUT: 36,
+    LINK_TOLD: 37,
+    LINK_SEND: 38,
+    SIGN: 39,
+    KEEP: 40,
+    CAUGHT: 41,
+    VIEW: 42,
+    HEALTH: 43,
+    NO_BLOCK: 4294967295,
+    NO_DELAY: 65535,
   },
+  // net_stage
+  net_stage: { OFFLINE: 0, WAITING: 1, MEETING: 2, RETURNING: 3, PLAYING: 4, SHORT: 5, PAUSED: 6, OVER: 7 },
+  // net_error
+  net_error: {
+    FINE: 0,
+    OLD: 1,
+    FULL: 2,
+    REFUSED: 3,
+    LOST: 4,
+    SLOW: 5,
+    REPLACED: 6,
+    GONE: 7,
+    LINEUP: 8,
+    FEW: 9,
+    OUT: 10,
+    BROKEN: 11,
+    SIGN: 12,
+  },
+  // net_quality
+  net_quality: { NO_LINK: 0, POOR: 1, FAIR: 2, GOOD: 3 },
+  // NET_SEAT_*: bits
+  net_seat: { READY: 1, HERE: 2, CHEATED: 4, SIGNED: 8 },
+  // net_go. Byte offsets, as in the next three
+  net_go: {
+    KEY: 0,
+    ROOM: 32,
+    BUILD: 48,
+    BOOT: 64,
+    STRICT: 68,
+    CHOICE: 72,
+    SIGNED_BEFORE: 76,
+    NAME_LENGTH: 80,
+    NAME: 84,
+    TURN: 116,
+    SIZE: 120,
+  },
+  // net_view
+  net_view: { STAGE: 0, ERROR: 4, WAITING: 8, SECONDS: 12, ME: 16, COUNT: 20, ROOM: 24, TURN: 40, SEATS: 44, SIZE: 236 },
+  // net_view.seats[]
+  net_view_seat: { FLAGS: 0, QUALITY: 4, DELAY: 8, NAME_LENGTH: 12, NAME: 16, SIZE: 48 },
+  // net_health
+  net_health: { TICK: 0, SETTLED: 4, REWOUND: 8, WAITED: 12, REPAIRS: 16, USUAL: 20, JUMP: 24, SIZE: 28 },
   // sim_phase
   sim_phase: { FREE: 0, COUNTDOWN: 1, PLAY: 2, OVER: 3 },
   // sim_event_type: what each cue is
@@ -119,8 +174,15 @@ export const MENU = LAYOUT.game_menu;
 export const HUD = LAYOUT.game_hud;
 export const CAR = LAYOUT.game_hud_car;
 export const CUE = LAYOUT.game_cue;
-export const ONLINE = LAYOUT.online;
-export const ONLINE_SETUP = LAYOUT.online_setup;
+export const NET = LAYOUT.net;
+export const NET_STAGE = LAYOUT.net_stage;
+export const NET_ERROR = LAYOUT.net_error;
+export const NET_QUALITY = LAYOUT.net_quality;
+export const NET_SEAT = LAYOUT.net_seat;
+export const NET_GO = LAYOUT.net_go;
+export const NET_VIEW = LAYOUT.net_view;
+export const NET_VIEW_SEAT = LAYOUT.net_view_seat;
+export const NET_HEALTH = LAYOUT.net_health;
 export const PHASE = LAYOUT.sim_phase;
 export const EVENT = LAYOUT.sim_event;
 export const WHEEL = LAYOUT.sim_wheel_news;

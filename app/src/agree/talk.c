@@ -4,7 +4,7 @@
 // carries what the last report from that player shows they lack. My own moves
 // and votes go out at once, and once more right after: a single one that gets
 // lost can hold everyone up. Anything else is first given the time to arrive on
-// its own, about a round trip, unless a vote is stuck and everyone waits.
+// its own, about a round trip, unless the vote that everyone waits for is stuck.
 
 #include <stdint.h>
 #include <string.h>
@@ -18,7 +18,7 @@ enum {
     QUIET_TICKS = 4,    // without a move for this long, somebody may have left
     MOVES_AT_ONCE = 14, // blocks of moves in one go: about a packet
     STUCK_TICKS = 12,   // a vote that takes a round trip and this is stuck: everyone waits for it
-    HURRY_TICKS = 5,    // and what it lacks is sent this often
+    HURRY_TICKS = 5,    // and what it lacks is sent this often, if it is the first open one
     SETTLED_OLD = 12,   // a block settled this long ago should be there by now
     BURST_BLOCKS = 40,  // settled blocks in one go
     BURST_TICKS = 6,    // and how often
@@ -292,8 +292,11 @@ static bool is_due(const agree *a, const voting *v, const peer *p, uint32_t to, 
         *twice |= (uint8_t)(1u << to);
         return true;
     }
+    // Only the first open block holds up the match. Hurrying with all of them sends the more
+    // the fuller a line is, and then nothing gets through in time any more, for good.
     uint32_t patience = round_trip(p);
-    if (a->clock - v->clock > patience + STUCK_TICKS && patience > HURRY_TICKS)
+    if (v->block == a->next && a->clock - v->clock > patience + STUCK_TICKS &&
+        patience > HURRY_TICKS)
         patience = HURRY_TICKS;
     const uint32_t last = sent[to] > clock ? sent[to] : clock;
     return a->clock - last > patience;

@@ -487,15 +487,15 @@ static void thinks(person *p) {
     }
     if (p->confirms != 0 && hall.now > p->confirms) {
         p->confirms = 0;
-        about.kind = LOBBY_SEATED;
-        about.seat.seat = (uint8_t)p->seat;
+        about = (lobby_message){.kind = LOBBY_SEATED, .seated.seat = (uint8_t)p->seat};
+        memcpy(about.seated.match, p->lineup.match, LOBBY_MATCH_SIZE);
+        memcpy(about.seated.key, p->key.open, LOBBY_KEY_SIZE);
         for (uint32_t i = 0; i < hall.count; i++) {
             const person *other = &hall.people[i];
             const bool votes = !other->late || other->has_pass;
             if (other == p || !votes || !plays(other, p->lineup.match))
                 continue;
             tell(other, &about);
-            break;
         }
     }
 }

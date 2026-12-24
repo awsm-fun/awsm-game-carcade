@@ -5,9 +5,14 @@
 #   dom/runtime/     → dist/runtime/      the runtime: boot, input, HUD, panels, bridge view
 version: '3'
 
+includes:
+  config:
+    taskfile: ./config.yml
+    flatten: true
+
 tasks:
   build:
-    desc: Copy dom/ into dist/, then dist/dom.stamp (COI=1, which `task build` passes, adds the COOP/COEP service-worker shim)
+    desc: Copy dom/ into dist/, then dist/dom.stamp (`task build` passes COI=1, which adds the COOP/COEP service-worker shim, and PUBLIC=1, for the deployed lobby)
     dir: '{{.ROOT_DIR}}'
     cmds:
       - mkdir -p dist
@@ -23,6 +28,13 @@ tasks:
           sed 's|<!-- coi-serviceworker[^>]*-->|<script src="coi-serviceworker.js"></script>|' dom/index.html > dist/index.html
         else
           rm -f dist/coi-serviceworker.js
+        fi
+      # The deployed lobby instead of the one on this computer, and somebody outside
+      # who tells a browser its own address (dom/address.js).
+      - |
+        if [ "{{.PUBLIC}}" = "1" ]; then
+          printf "export const LOBBY = '%s';\nexport const STUN = %s;\n" \
+            "{{.URL_LOBBY_PROD | replace "https://" "wss://"}}/lobby" '{{.STUN_SERVERS}}' > dist/address.js
         fi
       - touch dist/dom.stamp
 

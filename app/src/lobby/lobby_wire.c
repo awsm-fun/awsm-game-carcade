@@ -155,8 +155,12 @@ static void fields(codec *c, lobby_message *m) {
         bytes(c, m->no.match, sizeof m->no.match);
         u8(c, &m->no.who);
         break;
-    case LOBBY_OPEN:
     case LOBBY_SEATED:
+        bytes(c, m->seated.match, sizeof m->seated.match);
+        seat(c, &m->seated.seat);
+        bytes(c, m->seated.key, sizeof m->seated.key);
+        break;
+    case LOBBY_OPEN:
     case LOBBY_GONE:
         bytes(c, m->seat.match, sizeof m->seat.match);
         seat(c, &m->seat.seat);

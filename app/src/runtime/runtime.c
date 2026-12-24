@@ -108,12 +108,13 @@ bool runtime_send_message(runtime_state *runtime, const bridge_message *message,
     return fits;
 }
 
-void runtime_read_messages(runtime_state *runtime) {
+void runtime_read_messages(runtime_state *runtime, double now_ms) {
     bridge_bytes *ring = bridge_get_bytes(runtime->bridge, BRIDGE_BYTES_DOM_TO_APP);
     bridge_message message;
     while (bridge_bytes_pop(ring, &message, runtime->message)) {
-        game_message(runtime, &runtime->game, &message, runtime->message);
+        game_message(runtime, &runtime->game, &message, runtime->message, now_ms);
     }
+    game_tend(runtime, &runtime->game, now_ms);
 }
 
 bool runtime_send_cue_throttled(runtime_state *runtime, uint32_t cue, float value, vec3 where,

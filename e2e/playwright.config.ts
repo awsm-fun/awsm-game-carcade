@@ -25,6 +25,10 @@ export default defineConfig({
     { name: 'chromium', use: { browserName: 'chromium', channel: 'chromium' }, grepInvert: /mixed mesh/ },
     { name: 'firefox', use: { browserName: 'firefox' }, testIgnore: /game\.spec/, grepInvert: /mixed mesh/ },
     { name: 'webkit', use: { browserName: 'webkit' }, testIgnore: /game\.spec/, grepInvert: /mixed mesh/ },
-    { name: 'mixed', grep: /mixed mesh/ },
+    // Chromium, Firefox and WebKit in one match.
+    {
+      name: 'mixed',
+      grep: /mixed mesh|four browsers play|50% variation|reloads the page/,
+    },
   ],
 });

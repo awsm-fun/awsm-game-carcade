@@ -31,7 +31,10 @@
 enum {
     // Goes up when anything in this file changes. HI, REFUSED and the first two
     // bytes of HELLO never change, so that old and new can still say no.
-    LOBBY_PROTOCOL = 1,
+    LOBBY_PROTOCOL = 2,
+
+    LOBBY_ASK_AGAIN = 2000,  // ms, after OUT OFFERED
+    LOBBY_SEAT_TIME = 12000, // ms, for a newcomer to be voted in
 
     LOBBY_SEATS = 4,
     LOBBY_KEY_SIZE = 32, // Ed25519
@@ -103,13 +106,15 @@ typedef enum lobby_off_reason {
 } lobby_off_reason;
 
 // OUT: this player is not in the queue or a match any more, as far as the lobby
-// knows. To play again, connect again. During a match, REMOVED and NO_MATCH only
-// mean that the lobby can't help: who is in the match is up to the match itself.
+// knows. To play again, connect again. It says nothing about the match itself: who is
+// in there is up to the players. After REMOVED and OFFERED, ask for the seat again with
+// HELLO and the line-up: if the newcomer isn't voted in, it is given back.
 typedef enum lobby_out_reason {
     LOBBY_OUT_SLOW = 1,     // didn't answer in time, or said no without a reason
     LOBBY_OUT_REPLACED = 2, // the same key connected again, in another tab
     LOBBY_OUT_REMOVED = 3,  // away too long: someone else has the seat
     LOBBY_OUT_NO_MATCH = 4, // can't go back to that match, as far as the lobby knows
+    LOBBY_OUT_OFFERED = 5,  // the others are deciding about somebody new: ask again soon
 } lobby_out_reason;
 
 typedef struct lobby_name {
@@ -185,12 +190,20 @@ typedef struct lobby_message {
         } no;
 
         // OPEN: that seat is free. Repeat it every second or so for as long as it
-        // is true. SEATED: a newcomer was voted in there. GONE: whoever sits
-        // there has lost the lobby (but may well still be playing).
+        // is true. GONE: whoever sits there has lost the lobby (but may well still be
+        // playing).
         struct {
             uint8_t match[LOBBY_MATCH_SIZE];
             uint8_t seat;
-        } seat; // OPEN, SEATED, GONE
+        } seat; // OPEN, GONE
+
+        // SEATED: the match has voted this key in. Say it as soon as that is settled,
+        // and repeat it for a while: the lobby may just be away.
+        struct {
+            uint8_t match[LOBBY_MATCH_SIZE];
+            uint8_t seat;
+            uint8_t key[LOBBY_KEY_SIZE];
+        } seated;
 
         // END: the match is over for this player.
         struct {

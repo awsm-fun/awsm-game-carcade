@@ -151,6 +151,9 @@ const page = {
   // readMessages. These also get through while the page is hidden.
   sendMessage: () => false,
   onMessage: null, // (type, a, b, bytes); copy the bytes you keep
+  // The app has started, or another one in its place: `build` is the same 16 bytes for
+  // everyone whose app is exactly this one.
+  onApp: null, // (build)
   // Input the page makes itself, a touch screen's say: `source` is any name for what
   // holds it. Sticks are { steer, drive, lookX, lookY }; false while nobody listens.
   hold: () => {},
@@ -370,6 +373,7 @@ function main() {
         // startRenderer passes it on.
         if (size) entry.bridge.setCanvasSize(size.width, size.height);
         renderer.postMessage({ type: 'attach', memory: msg.memory, bridgePtr: msg.bridgePtr });
+        page.onApp?.(msg.build);
       } else if (msg?.type === 'messages') {
         // Not in the frame loop: a hidden page has no frames.
         entry.bridge?.readMessages((...message) => page.onMessage?.(...message));

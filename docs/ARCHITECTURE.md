@@ -6,7 +6,7 @@ server is in [MULTIPLAYER.md](MULTIPLAYER.md). The runtime's finer points are in
 
 **What exists today:** everything on this page except what is marked *planned*. The
 game itself is a match against three bots, with six cars and two arenas. The game can also
-run a match with three other browsers, but nothing connects them to it yet.
+find three other browsers and play a match with them, but has no screens for that yet.
 
 ## The idea
 
@@ -97,7 +97,9 @@ players: its clock runs a little faster or slower, and leaps ahead after a sleep
 
 ```mermaid
 flowchart LR
-    page["Page<br/>packets, signatures"] <-- "rings of bytes" --> online["<b>online.c</b>"]
+    others(["Lobby and<br/>the other three"]) <--> page["Page<br/>connections, key"]
+    page <-- "rings of bytes" --> net["<b>net/</b><br/>who is there"]
+    net <-- "packets,<br/>signatures" --> online["<b>online.c</b>"]
     online <--> agree["<b>agree/</b><br/>which moves count,<br/>and what time it is"]
     agree -- "step, save, go back" --> replay["<b>replay.c</b>"]
     replay --> sim["<b>sim/</b><br/>the match"]
@@ -111,6 +113,8 @@ flowchart LR
   later, is recognized (`said.c`). What was guessed wrong can't be taken back, so a hit
   may be heard that never was. A wreck and its points are only told to the page once they
   are settled, a little over half a second later. The car is seen exploding at once.
+- **The page decides nothing.** It opens the connections that `net/` asks for, passes on
+  bytes and signs. So all rules and timers are in C, and can be tested without a browser.
 - **A hidden page** gets no picture and no sounds, but packets still go in and out. The
   app calls `postMessage` to say that something is there, because a hidden page has no
   frames in which it could look.
@@ -364,8 +368,9 @@ they can't get themselves: the time, random bytes, a player's rough location, an
   computer, pages from there too.
 
 The messages are binary, described in
-[`lobby_wire.h`](../app/src/lobby/lobby_wire.h). The game will use the same C code for its
-end. It doesn't connect yet, and this lobby hasn't been deployed yet either.
+[`lobby_wire.h`](../app/src/lobby/lobby_wire.h). The game uses the same C code for its end.
+While you work on it, the page uses a lobby on your own computer, which `task dev` starts.
+`task build` puts in the public one, from `taskfile/config.yml`.
 
 ```mermaid
 flowchart LR

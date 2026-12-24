@@ -188,7 +188,7 @@ void runtime_step(runtime_state *runtime, float dt);
 
 // Hands every message the page has sent to the game. Call it at every wake-up, with
 // a frame or without.
-void runtime_read_messages(runtime_state *runtime);
+void runtime_read_messages(runtime_state *runtime, double now_ms);
 
 // While game_online(): one wake-up at `now_ms`. `frame_ms` is the frame's time on the
 // same clock, or negative if there is none: then the match goes on, and nothing is
@@ -241,9 +241,16 @@ void game_pointer(runtime_state *runtime, game_state *game, const runtime_pointe
 void game_update(runtime_state *runtime, game_state *game, float dt);
 
 // A message from the page (bridge.h, "Byte rings"). `bytes` are gone afterwards.
-// Called whether or not the scene is ready, and also without a frame.
+// Called whether or not the scene is ready, and also without a frame. The time is that
+// of the run loop's own clock: milliseconds since 1970.
 void game_message(runtime_state *runtime, game_state *game, const bridge_message *message,
-                  const uint8_t *bytes);
+                  const uint8_t *bytes, double now_ms);
+
+// Whether the game has something to look after that waits neither for frames nor for
+// messages. Then game_tend() is called at least twenty times a second, also while
+// the page is hidden. It is called at every other wake-up too, after the messages.
+bool game_awake(void);
+void game_tend(runtime_state *runtime, game_state *game, double now_ms);
 
 // Whether a match with others is running, which goes on without frames and by its
 // own clock. Then the two below are called instead of game_update().

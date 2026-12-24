@@ -8,10 +8,10 @@ hour, or on a hotel strip after the rain, with a tram that doesn't stop. There a
 the Marlin, a muscle car; Zest, a furious city car; Repo, a rusty tow truck; Comet, a
 supercar with a rocket at its back; Big Kahuna, a surfers' van that brings its own wave; and
 Riptide, a lifeguard's buggy that pulls you under. There is a machine gun, seven weapons to
-pick up, and water to push each other into. You hear it, with a band that plays along, but
-there is no other player yet. Under it is what the rest needs: C game code, WebGPU drawing in
-a thread of its own, sound made while you play, and physics that every browser computes the
-same way and can rewind.
+pick up, and water to push each other into. You hear it, with a band that plays along. It
+can already play with three other people, but there are no screens for that yet. Under it is
+what the rest needs: C game code, WebGPU drawing in a thread of its own, sound made while you
+play, and physics that every browser computes the same way and can rewind.
 
 | Read | About |
 | --- | --- |
@@ -70,8 +70,10 @@ flowchart LR
   from another checkout, or make it: `task media:surfaces`, `task media:sky` and
   `task media:scene`, in that order.
 - `app/src/agree/`: how four browsers agree on one match, with rollback.
-  `app/tests/agree/` tries it on simulated bad networks and cheats. `online.c` in
-  `app/src/game/` plays a match with it. Nothing connects the browsers yet.
+  `app/tests/agree/` tries it on simulated bad networks and cheats.
+- `app/src/net/`: how the four find each other and stay connected. `connect.c` and
+  `online.c` in `app/src/game/` play a match with both. On the page, `dom/net.js` does what
+  they say, and `dom/online.js` is what the screens use.
 - `app/src/lobby/`: the lobby that introduces players, in C. `lobby.c` has the rules,
   `lobby_wire.h` every message between browser and lobby.
 - `cloudflare/lobby/`: the Cloudflare Worker that runs it, as `lobby.wasm`.

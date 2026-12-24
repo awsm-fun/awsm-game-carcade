@@ -1,6 +1,6 @@
-// test_online.c — a match with others in the running game, with everything but the
-// browser: this test is the page (it carries packets and signs), and three rivals,
-// each with an agree of their own, are at the other end of a slow network.
+// test_online.c — a match with others in the running game, with everything but net/
+// and the browser: this test carries packets and signs, and three rivals, each with an
+// agree of their own, are at the other end of a slow network.
 
 #include <math.h>
 #include <monocypher-ed25519.h>
@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "agree/wire.h"
+#include "game/connect.h"
 #include "game/game.h"
 #include "game/hud.h"
 #include "game/online.h"
@@ -21,6 +22,7 @@
 #include "runtime/runtime.h"
 #include "sim/block.h"
 
+enum { PACKET, SIGNATURE };
 enum { ME = 1, TICKS_MAX = 4000, WAY_MAX = 512 };
 static constexpr double TICK_MS = 1000.0 / 60.0;
 
@@ -61,8 +63,7 @@ static void post(uint32_t to, uint32_t from, uint32_t type, const uint8_t *bytes
     for (int i = 0; i < WAY_MAX; ++i) {
         parcel *p = &t.way[i];
         if (p->length == 0) {
-            *p = (parcel){
-                t.now + (type == ONLINE_PACKET ? t.delay : 1), to, from, type, length, {0}};
+            *p = (parcel){t.now + (type == PACKET ? t.delay : 1), to, from, type, length, {0}};
             memcpy(p->bytes, bytes, length);
             return;
         }
@@ -71,7 +72,7 @@ static void post(uint32_t to, uint32_t from, uint32_t type, const uint8_t *bytes
 }
 
 static void rival_send(void *context, uint32_t to, const uint8_t *bytes, uint32_t length) {
-    post(to, ((rival *)context)->seat, ONLINE_PACKET, bytes, length);
+    post(to, ((rival *)context)->seat, PACKET, bytes, length);
 }
 
 // The rivals' games are only a list of moves, so they say nothing about states,
@@ -128,30 +129,33 @@ static void rival_goes_on(rival *r, bool quiet) {
     }
 }
 
-// ── The page ───────────────────────────────────────────────────────────────
+// ── What the game under test asks for ──────────────────────────────────────
 
-static void to_game(uint32_t type, uint32_t number, const void *bytes, uint32_t length) {
-    bridge_message message = {.length = length, .type = type, .u = {number}};
-    bridge_bytes_push(bridge_get_bytes(t.bridge, BRIDGE_BYTES_DOM_TO_APP), &message, bytes,
-                      type == ONLINE_PACKET);
+static void my_send(void *context, uint32_t to, const uint8_t *bytes, uint32_t length) {
+    (void)context;
+    t.sends += 1;
+    t.sent_to[to] += length;
+    post(to, ME, PACKET, bytes, length);
 }
 
-static void page(void) {
-    static uint8_t bytes[BRIDGE_MESSAGE_MAX];
-    bridge_message message;
-    while (bridge_bytes_pop(bridge_get_bytes(t.bridge, BRIDGE_BYTES_APP_TO_DOM), &message, bytes)) {
-        if (message.type == ONLINE_SEND) {
-            t.sends += 1;
-            t.sent_to[message.u[0]] += message.length;
-            post(message.u[0], ME, ONLINE_PACKET, bytes, message.length);
-        } else if (message.type == ONLINE_SIGN && !about_a_state(bytes)) {
-            t.signs += 1;
-            uint8_t answer[4 + AGREE_SIGNATURE_BYTES];
-            memcpy(answer, &message.u[0], 4);
-            crypto_ed25519_sign(answer + 4, t.secrets[ME], bytes, message.length);
-            post(ME, ME, ONLINE_SIGNED, answer, sizeof answer);
-        }
+static void my_sign(void *context, uint32_t ticket, uint32_t block, const uint8_t *bytes,
+                    uint32_t length) {
+    (void)context;
+    (void)block;
+    if (about_a_state(bytes)) {
+        return;
     }
+    t.signs += 1;
+    uint8_t answer[4 + AGREE_SIGNATURE_BYTES];
+    memcpy(answer, &ticket, 4);
+    crypto_ed25519_sign(answer + 4, t.secrets[ME], bytes, length);
+    post(ME, ME, SIGNATURE, answer, sizeof answer);
+}
+
+static bool join(const online_setup *setup) {
+    return game_join(
+        &t.runtime, setup,
+        &(agree_host){.send = my_send, .sign = my_sign, .verify = agree_verify_ed25519});
 }
 
 static void deliver(void) {
@@ -162,12 +166,12 @@ static void deliver(void) {
         }
         if (p->to != ME) {
             agree_receive(t.rivals[p->to].agree, p->from, p->bytes, p->length);
-        } else if (p->type == ONLINE_PACKET) {
-            to_game(ONLINE_PACKET, p->from, p->bytes, p->length);
+        } else if (p->type == PACKET) {
+            online_receive(p->from, p->bytes, p->length);
         } else {
             uint32_t ticket;
             memcpy(&ticket, p->bytes, 4);
-            to_game(ONLINE_SIGNED, ticket, p->bytes + 4, AGREE_SIGNATURE_BYTES);
+            online_signed(ticket, p->bytes + 4);
         }
         p->length = 0;
     }
@@ -210,7 +214,7 @@ static void run(uint32_t ticks, how is, bool quiet) {
         }
         // As web_main.c does: once when something came in, once with the frame.
         double now_ms = t.now * TICK_MS;
-        runtime_read_messages(&t.runtime);
+        runtime_read_messages(&t.runtime, now_ms - 5.0);
         runtime_follow(&t.runtime, now_ms - 5.0, -1.0);
         t.rewinds += online_status().rewound > 0 ? 1 : 0;
         if (is == SEEN && game_online()) { // or else the frames set the pace again
@@ -220,7 +224,6 @@ static void run(uint32_t ticks, how is, bool quiet) {
             uint32_t needed = (uint32_t)llround((now_ms - 0.3 - TICK_MS) * 1000.0);
             CHECK((int32_t)(newest()->time_us - needed) >= 0);
         }
-        page();
     }
 }
 
@@ -249,9 +252,8 @@ static void begin_with(uint32_t delay, bool early) {
         waiting_count[p] = 0;
     }
     online_setup setup = setup_of_the_match();
-    to_game(ONLINE_START, 0, &setup, sizeof setup);
     CHECK(!game_online());
-    runtime_read_messages(&t.runtime);
+    CHECK(join(&setup));
     CHECK(game_online());
     for (uint32_t p = 0; p < AGREE_PLAYERS; ++p) {
         rival *r = &t.rivals[p];
@@ -282,15 +284,6 @@ static void end(void) {
         agree_destroy(t.rivals[p].agree);
     }
     bridge_destroy(t.bridge);
-}
-
-static bool bytes_lost(void) {
-    bool lost = false;
-    for (int i = 0; i < BRIDGE_BYTES_COUNT; ++i) {
-        bridge_bytes *ring = bridge_get_bytes(t.bridge, i);
-        lost = lost || atomic_load(&ring->dropped) > 0 || atomic_load(&ring->broken) > 0;
-    }
-    return lost;
 }
 
 // ── The tests ──────────────────────────────────────────────────────────────
@@ -345,7 +338,7 @@ static void test_a_match_with_others(void) {
     run(180, SEEN, true);
     agree_status status = online_status();
     CHECK(status.forged == 0 && status.illegal == 0 && status.nonsense == 0 && !status.held);
-    CHECK(!bytes_lost() && t.lost == 0);
+    CHECK(t.lost == 0);
     compare_with_a_straight_run();
     end();
 }
@@ -394,7 +387,6 @@ static void test_hidden(void) {
         CHECK((poses[SLOT_CARS + c].flags & BRIDGE_POSE_TELEPORT) != 0);
         CHECK_NEAR(poses[SLOT_CARS + c].position[0], sim_get()->cars[c].position.x, 0.01);
     }
-    CHECK(!bytes_lost());
     end();
 }
 
@@ -546,7 +538,7 @@ static void test_a_new_link(void) {
         begin(5);
         run(300, SEEN, false);
         if (is_new == 1) {
-            to_game(ONLINE_CONNECTED, 3, nullptr, 0);
+            online_connected(3);
         }
         memset(t.sent_to, 0, sizeof t.sent_to);
         run(5, SEEN, false);
@@ -572,30 +564,29 @@ static void test_bad_setups(void) {
     begin(5);
     online_stop();
     online_setup setup = setup_of_the_match();
-    to_game(ONLINE_START, 0, &setup, sizeof setup - 1);
     setup.me = AGREE_PLAYERS;
-    to_game(ONLINE_START, 0, &setup, sizeof setup);
+    CHECK(!join(&setup));
     setup = setup_of_the_match();
     setup.arena = ARENA_COUNT;
-    to_game(ONLINE_START, 0, &setup, sizeof setup);
+    CHECK(!join(&setup));
     setup = setup_of_the_match();
     setup.cars[3] = CAR_KINDS;
-    to_game(ONLINE_START, 0, &setup, sizeof setup);
-    to_game(ONLINE_PACKET, 9, &setup, 10);
-    to_game(ONLINE_SIGNED, 0, &setup, 3);
-    to_game(ONLINE_CONNECTED, 400, nullptr, 0);
-    runtime_read_messages(&t.runtime);
+    CHECK(!join(&setup));
+    // Without a match, nothing listens.
+    const uint8_t bytes[AGREE_SIGNATURE_BYTES] = {1};
+    online_receive(0, bytes, 10);
+    online_signed(0, bytes);
+    online_connected(400);
+    online_invite(1, bytes);
     CHECK(!game_online());
     empty_rings();
-    // And in a match, odd messages do no harm.
+    // And in one, odd things do no harm.
     setup = setup_of_the_match();
-    to_game(ONLINE_START, 0, &setup, sizeof setup);
-    to_game(ONLINE_PACKET, 9, &setup, 10);
-    to_game(ONLINE_PACKET, 0, &setup, sizeof setup);
-    to_game(ONLINE_SIGNED, 0, &setup, 3);
-    to_game(ONLINE_CONNECTED, 400, nullptr, 0);
-    to_game(77, 0, nullptr, 0);
-    runtime_read_messages(&t.runtime);
+    CHECK(join(&setup));
+    online_receive(9, bytes, 10);
+    online_receive(0, bytes, sizeof bytes);
+    online_connected(400);
+    online_invite(400, bytes);
     CHECK(game_online());
     end();
 }
@@ -608,9 +599,7 @@ static void test_another_arena(void) {
         empty_rings();
         online_setup setup = setup_of_the_match();
         setup.arena = ARENA_PROVING;
-        to_game(ONLINE_START, 0, &setup, sizeof setup);
-        runtime_read_messages(&t.runtime);
-        CHECK(game_online() && sim_get()->arena == ARENA_PROVING);
+        CHECK(join(&setup) && sim_get()->arena == ARENA_PROVING);
         CHECK(!runtime_scene_ready(&t.runtime));
         headless_scene_begin(t.bridge, false, comes == 1 ? "proving" : nullptr);
         headless_scene_ready(t.bridge, 0);
@@ -620,15 +609,26 @@ static void test_another_arena(void) {
         CHECK(runtime_get_slot(&t.runtime, SLOT_CARS + ME)->active);
         CHECK(t.runtime.game.arena == ARENA_BOARDWALK);
         if (comes == 0) { // but the next match there tries once more
-            to_game(ONLINE_START, 0, &setup, sizeof setup);
-            runtime_read_messages(&t.runtime);
-            CHECK(game_online() && !runtime_scene_ready(&t.runtime));
+            CHECK(join(&setup) && !runtime_scene_ready(&t.runtime));
         }
         end();
     }
 }
 
+// The four draw one of the arenas there are, but never the one for the tests.
+static void test_the_arena_is_drawn(void) {
+    int drawn[ARENA_COUNT] = {0};
+    for (uint32_t number = 0; number < 1000; ++number) {
+        const uint32_t arena = online_arena(number * 2654435761u);
+        CHECK(arena < ARENA_COUNT);
+        drawn[arena % ARENA_COUNT]++;
+    }
+    for (int arena = 0; arena < ARENA_COUNT; ++arena)
+        CHECK(arena == ARENA_PROVING ? drawn[arena] == 0 : drawn[arena] > 1000 / ARENA_COUNT / 2);
+}
+
 int main(void) {
+    test_the_arena_is_drawn();
     test_another_arena();
     test_bad_setups();
     test_nobody_there();

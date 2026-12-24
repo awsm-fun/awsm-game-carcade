@@ -26,6 +26,100 @@ static void test_signing(void) {
     CHECK(world_run(case_named("back"), &lossy, true).safe);
 }
 
+// The page of some players signs nothing for a while. What it was asked for meanwhile is
+// signed afterwards, or never, because it slept. The connections are fine, so the match
+// has to go on after that, with nothing missing.
+static struct {
+    uint8_t who; // a bit for each
+    uint32_t ticks;
+    bool sleeps;
+} busy;
+
+static void each_busy(world *w) {
+    enum { FROM = 400 };
+    if (w->now == 120 && busy.who == 1)
+        world_leave(w, 1); // so that every vote is needed
+    if (w->now < FROM || w->now >= FROM + busy.ticks)
+        return;
+    for (uint32_t p = 0; p < PLAYERS; ++p) {
+        if ((busy.who >> p & 1) == 0)
+            continue;
+        if (busy.sleeps)
+            w->players[p]->answer_count = 0;
+        for (uint32_t i = 0; i < w->players[p]->answer_count; ++i)
+            if (w->players[p]->answers[i].due < FROM + busy.ticks)
+                w->players[p]->answers[i].due = FROM + busy.ticks;
+    }
+}
+
+static bool goes_on(const world *w) {
+    return w->now - w->last_moved < 60;
+}
+
+static void test_busy_pages(void) {
+    static const uint32_t SECONDS[] = {2, 3, 10};
+    for (int i = 0; i < 12; ++i) {
+        busy.who = i / 6 == 0 ? 0xf : 1;
+        busy.ticks = 60 * SECONDS[i % 3];
+        busy.sleeps = i / 3 % 2 == 1;
+        printf("%s: nothing is signed for %u seconds%s\n",
+               busy.who == 1 ? "one of three" : "all four", busy.ticks / 60,
+               busy.sleeps ? ", or ever after" : "");
+        const match_test test = {.id = "busy",
+                                 .name = "a busy page",
+                                 .length = 1080 + busy.ticks,
+                                 .skip = {110, 700 + busy.ticks},
+                                 .gap_ms = busy.ticks * 1000 / 60 + 1000,
+                                 .each = each_busy,
+                                 .expect = goes_on,
+                                 .expectation = "the match goes on"};
+        const world_options options = {.seed = 1 + (uint32_t)i, .sign_ticks = 1};
+        CHECK(world_run(&test, &options, true).ok);
+    }
+}
+
+// One request that is never answered, while the others are: it is asked for again and
+// again, but less and less often.
+static struct {
+    uint32_t tickets[ANSWERS_MAX], count;
+    uint32_t calls; // for the first ticket
+} page;
+
+static void page_signs(void *, uint32_t ticket, uint32_t, const uint8_t *, uint32_t) {
+    page.calls += ticket == 0;
+    if (ticket != 0 && page.count < ANSWERS_MAX)
+        page.tickets[page.count++] = ticket;
+}
+
+static void page_sends(void *, uint32_t, const uint8_t *, uint32_t) {
+}
+
+static bool page_believes(void *, const uint8_t *, const uint8_t *, const uint8_t *, uint32_t) {
+    return true;
+}
+
+static void test_asking_again(void) {
+    printf("one signature never comes\n");
+    // On its own nothing is ever settled, so the first request stays needed.
+    world *w = world_create(case_named("clean"), &(world_options){.seed = 1});
+    agree_setup setup = w->players[0]->a->setup;
+    setup.host = (agree_host){nullptr, page_sends, page_signs, page_believes};
+    agree *a = agree_create(&setup);
+    static const uint8_t SIGNATURE[AGREE_SIGNATURE_BYTES] = {1};
+    memset(&page, 0, sizeof page);
+    for (uint32_t tick = 0; tick < 600; ++tick) {
+        agree_step(a, tick * 1000.0 / 60.0, (agree_input){0});
+        const uint32_t count = page.count;
+        page.count = 0;
+        for (uint32_t i = 0; i < count; ++i)
+            agree_signed(a, page.tickets[i], SIGNATURE);
+    }
+    printf("   asked %u times in 10 seconds\n", page.calls);
+    CHECK(page.calls >= 10 && page.calls <= 14);
+    agree_destroy(a);
+    world_destroy(w);
+}
+
 static void test_real_signatures(void) {
     printf("real signatures\n");
     static const char *const IDS[] = {"clean", "forge", "twomoves"};
@@ -110,6 +204,51 @@ static void test_cheats_on_poor_lines(void) {
         }
 }
 
+// A cheat first votes for a newcomer like everyone, and then spoils the second vote. All are
+// bound to that list, but before it comes up again, the time for the newcomer is over. The
+// first votes come with it, and have to be enough, or the match would stand still for good.
+static void each_lapse(world *w) {
+    if (w->now == 200)
+        world_leave(w, 1);
+    if (w->now == 420)
+        world_join(w, 1, true);
+    const uint32_t block = w->players[3]->refused;
+    if (block == 0 || w->mark != 0)
+        return;
+    const voting *v = agree_voting_on(w->players[0]->a, block);
+    if (v == nullptr || v->valid_round == 0)
+        return;
+    w->mark = block;
+    for (uint32_t p = 0; p < PLAYERS; ++p)
+        w->players[p]->a->invited_at[1] -= AGREE_ACCEPT_TICKS + 1;
+}
+
+static bool lapsed_and_went_on(const world *w) {
+    const agree *a = w->players[0]->a;
+    return w->mark != 0 && a->next > w->mark + 20 && a->seats[1].count == 2;
+}
+
+static void test_an_invitation_ends_during_a_vote(void) {
+    printf("an invitation ends during a vote\n");
+    static const match_test LAPSE = {.id = "lapse",
+                                     .name = "an invitation ends during a vote",
+                                     .length = 1200,
+                                     .skip = {200, 700},
+                                     .gap_ms = 700,
+                                     .bad = 1 << 3,
+                                     .evil = {.refuse_once = true},
+                                     .each = each_lapse,
+                                     .expect = lapsed_and_went_on,
+                                     .expectation = "the match went on"};
+    for (uint32_t seed = 1; seed <= 6; ++seed) {
+        const world_options options = {.seed = seed};
+        const verdicts v = world_run(&LAPSE, &options, false);
+        if (!v.ok)
+            printf("seed %u:%s\n", seed, v.text);
+        CHECK(v.ok);
+    }
+}
+
 // Several troubles at once can be more than what is comfortable to play, now
 // and then. But nothing may ever break.
 static void test_mixes(void) {
@@ -128,11 +267,14 @@ static void test_mixes(void) {
 
 int main(void) {
     test_signing();
+    test_busy_pages();
+    test_asking_again();
     test_real_signatures();
     test_sticks();
     test_end();
     test_catching_up();
     test_cheats_on_poor_lines();
+    test_an_invitation_ends_during_a_vote();
     test_mixes();
     return check_report();
 }

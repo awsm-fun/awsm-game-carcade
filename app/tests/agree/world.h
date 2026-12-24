@@ -15,8 +15,9 @@
 enum {
     WORLD_TICKS_MAX = 20000,
     WORLD_TIMES = 256, // the longest a packet can travel, in ticks
+    QUEUE_FULL = 4096, // more bytes than this waiting, and the page drops what comes (dom/links.js)
     TRAIL_TICKS = 1024,
-    ANSWERS_MAX = 256,
+    ANSWERS_MAX = 8192,
 };
 
 // What a player does wrong on purpose (mischief.c).
@@ -42,6 +43,7 @@ typedef struct mischief {
     bool refuse_once;   // "no" in one second vote, on the second list that gives a seat away
     bool ahead;         // signs moves for blocks far ahead
     bool parting;       // plays nothing, and signs two stories far ahead once its seat is open
+    bool friend;        // proposes a second key of its own for seat 1, which nobody invited
     bool far;           // claims to be at the end of time
     uint32_t wait;      // holds its moves back for this many ticks
     int32_t clock;      // claims to be this many ticks ahead
@@ -107,20 +109,29 @@ typedef struct packet {
 typedef struct link {
     double delay_ms, jitter, loss, twice;
     bool cut;
+    double rate; // how many bytes it carries in a tick; 0: as many as you like
 } link;
+
+// What waits for its turn on a line that is full.
+typedef struct queue {
+    packet *first, *last;
+    uint32_t bytes;
+    double credit; // bytes it could have carried and hasn't
+} queue;
 
 typedef struct match_test match_test;
 struct match_test {
     const char *id;
     const char *name;
-    uint32_t length;  // in ticks; 0 for the usual 15 seconds
-    uint32_t skip[2]; // ticks that don't count against anyone
-    uint32_t gap_ms;  // how much longer agreement may take
-    uint8_t bad;      // a bit for each player who cheats
-    uint8_t sick;     // and for each whose browser is broken
-    bool stops;       // the match has to pause
-    mischief evil;    // what the bad ones do
-    double drift;     // how much faster the second player's clock runs
+    uint32_t length;    // in ticks; 0 for the usual 15 seconds
+    uint32_t skip[2];   // ticks that don't count against anyone
+    uint32_t gap_ms;    // how much longer agreement may take
+    uint8_t bad;        // a bit for each player who cheats
+    uint8_t sick;       // and for each whose browser is broken
+    uint8_t lost_lobby; // and for each who doesn't hear from the lobby
+    bool stops;         // the match has to pause
+    mischief evil;      // what the bad ones do
+    double drift;       // how much faster the second player's clock runs
     void (*link)(const world *w, link *l, uint32_t from, uint32_t to);
     void (*each)(world *w);         // before every tick
     bool (*expect)(const world *w); // what else has to be true at the end
@@ -148,7 +159,8 @@ struct world {
     link base;
     packet *arriving[WORLD_TIMES];
     packet **arriving_end[WORLD_TIMES];
-    packet *box[PLAYERS]; // arrived while the browser was frozen
+    queue queues[PLAYERS][PLAYERS]; // from, to
+    packet *box[PLAYERS];           // arrived while the browser was frozen
     packet **box_end[PLAYERS];
     player *players[PLAYERS];
     uint8_t line_up[PLAYERS][AGREE_KEY_BYTES];
@@ -210,6 +222,8 @@ void world_leave(world *w, uint32_t seat);
 void world_join(world *w, uint32_t seat, bool somebody_new);
 // Somebody new asks for a seat, through whoever is there.
 void world_ask(world *w, uint32_t seat, const key_pair *key);
+// The lobby picks somebody for a seat, and tells everyone in the match.
+void world_invite(world *w, uint32_t seat, const key_pair *key);
 void world_join_as(world *w, uint32_t seat, const key_pair *key, uint32_t signed_to);
 uint8_t world_honest(const world *w); // a bit for each who is there, fair and sound
 void world_send(world *w, uint32_t from, uint32_t to, const uint8_t *bytes, uint32_t length);

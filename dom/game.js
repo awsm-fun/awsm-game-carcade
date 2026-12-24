@@ -10,6 +10,8 @@ import { MatchHud } from './hud.js';
 import { Keys } from './keys.js';
 import { EVENT, HUD, MENU, SCREEN } from './layout.js';
 import { Lessons } from './lessons.js';
+import { Net } from './net.js';
+import { Online } from './online.js';
 import { feel, rumble } from './rumble.js';
 import { KEY } from './runtime/bridge.js';
 import { Screens } from './screens.js';
@@ -39,16 +41,23 @@ let settings = null;
 let lessons = null;
 let touch = null;
 let sound = null;
+let net = null;
 let gone = true; // no game yet, or a new one that knows no settings
 let lastFrame = 0;
 
 // Once, before anything runs. `page.ui` holds all that lies over the picture,
 // `page.sendMenu(action, value)` reaches game_menu() in C, `page.storage` remembers
-// things in this browser, and `page.hold()` and `page.sendSticks()` are for input
-// the page makes itself.
+// things in this browser, `page.hold()` and `page.sendSticks()` are for input the page
+// makes itself, and `page.online` is for playing with others.
 export function installGame(page) {
+  page.online = new Online(page.storage);
+  net = new Net(page);
   sound = new GameSound();
-  settings = new GameSettings(page.storage, page.sendMenu, matchMedia('(prefers-reduced-motion: reduce)').matches, (...volumes) =>
+  const tell = (action, value) => {
+    if (action === MENU.CAR) page.online.car = value; // the one from the garage, there too
+    page.sendMenu(action, value);
+  };
+  settings = new GameSettings(page.storage, tell, matchMedia('(prefers-reduced-motion: reduce)').matches, (...volumes) =>
     sound.volumes(...volumes),
   );
   const keys = new Keys(page.storage);
@@ -144,5 +153,14 @@ export const soundFollows = () => sound?.follows ?? false;
 
 // Rows of your own for the stats panel's app group.
 export function gameStatsRows(activePoses) {
-  return [['driven nodes', `${activePoses}`]];
+  const rows = [['driven nodes', `${activePoses}`]];
+  const { health } = net;
+  if (health) {
+    const ms = (ticks) => `${Math.round((ticks * 1000) / 60)} ms`;
+    rows.push(
+      ['others: played again', `${ms(health.usual)}, up to ${ms(health.rewound)}`],
+      ['others: agreed until', `${ms(health.tick - health.settled)} ago`],
+    );
+  }
+  return rows;
 }

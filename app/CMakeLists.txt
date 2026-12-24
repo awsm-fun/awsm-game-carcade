@@ -232,8 +232,10 @@ endif()
 # game calls runtime_*). Headers are included by their path under src/:
 # "game/game.h", "runtime/runtime.h".
 file(GLOB GAME_SOURCES CONFIGURE_DEPENDS src/game/*.c)
+file(GLOB NET_SOURCES CONFIGURE_DEPENDS src/net/*.c)
 add_library(core
     ${GAME_SOURCES}
+    ${NET_SOURCES}
     src/lobby/lobby.c # for the tests; the Worker's copy is lobby.wasm, above
     src/lobby/lobby_wire.c
     src/runtime/bridge.c
@@ -310,7 +312,7 @@ foreach(_source IN LISTS TEST_SOURCES)
         endif()
     else()
         target_link_libraries(${_target} PRIVATE core project_options)
-        if(EMSCRIPTEN AND _source MATCHES "/tests/game/") # sixteen saves of a match
+        if(EMSCRIPTEN AND _source MATCHES "/tests/(game|net)/") # matches, and several browsers
             target_link_options(${_target} PRIVATE -sINITIAL_MEMORY=64MB -sSTACK_SIZE=1MB)
         endif()
     endif()

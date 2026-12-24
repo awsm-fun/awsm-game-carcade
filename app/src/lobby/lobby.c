@@ -136,6 +136,26 @@ static lobby_match *new_match(lobby_state *lobby, lobby_match_state state,
     return match;
 }
 
+// Whether they have had a seat in this match. Nobody votes them in again. After a restart we
+// know the four who started, and whoever has come back since.
+static bool has_played(const lobby_match *match, const uint8_t key[LOBBY_KEY_SIZE]) {
+    uint64_t id;
+    memcpy(&id, key, sizeof id);
+    bool played = false;
+    for (uint32_t i = 0; i < LOBBY_SEATS; i++)
+        played = played || same_key(match->seats[i].key, key);
+    for (uint32_t i = 0; i < LOBBY_LEFT; i++)
+        played = played || match->left[i] == id;
+    return played;
+}
+
+// The seat is about to go to `key`: remember who had it, forgetting the oldest.
+static void remember_who_sat(lobby_match *match, const lobby_seat *seat,
+                             const uint8_t key[LOBBY_KEY_SIZE]) {
+    if (!same_key(seat->key, key))
+        memcpy(&match->left[match->left_next++ % LOBBY_LEFT], seat->key, sizeof match->left[0]);
+}
+
 static void sit(lobby_match *match, uint32_t seat, lobby_player *player) {
     match->seats[seat].player = player;
     player->state = LOBBY_IN_MATCH;
@@ -173,7 +193,6 @@ static void call_off(lobby_state *lobby, lobby_match *match, lobby_off_reason wh
 
 static void empty_seat(lobby_match *match, uint32_t seat) {
     match->seats[seat].player = nullptr;
-    match->seats[seat].offered = false;
     for (uint32_t i = 0; i < LOBBY_SEATS; i++)
         if (match->seats[i].player)
             return;
@@ -276,40 +295,71 @@ static void pass_tag(uint8_t tag[LOBBY_PASS_SIZE], const lobby_state *lobby,
     crypto_blake2b_final(&hash, tag);
 }
 
+// From a key's first match with strangers on, its age counts. Not from its first
+// visit: then anyone could make a thousand keys today and use them tomorrow.
+static void note_match(lobby_state *lobby, const lobby_match *match, lobby_player *player) {
+    if (player->first_seen != 0 || among_friends(match->room))
+        return;
+    player->first_seen = lobby->now;
+    lobby_host_store(player->key, lobby->now);
+}
+
+// So that whoever came later can prove their seat too.
+static void give_pass(lobby_state *lobby, const lobby_match *match, uint32_t number) {
+    const lobby_seat *seat = &match->seats[number];
+    lobby_message keep = {.kind = LOBBY_PASS,
+                          .pass.pass = {.seat = (uint8_t)number, .time = (uint64_t)seat->taken}};
+    memcpy(keep.pass.match, match->lineup.match, LOBBY_MATCH_SIZE);
+    pass_tag(keep.pass.pass.tag, lobby, match->lineup.match, &keep.pass.pass, seat->key);
+    say(lobby, seat->player, &keep);
+    note_match(lobby, match, seat->player);
+}
+
 // Back to a running match, after a reload or a restart of the lobby. Everyone
 // proves only their own seat: the four who started with the line-up, somebody
-// who came later with their pass too. The newest pass for a seat counts.
-static bool come_back(lobby_state *lobby, lobby_player *player, const lobby_lineup *lineup,
-                      const lobby_pass *pass) {
+// who came later with their pass too. The newest pass for a seat counts. Somebody whom
+// the match has only just voted in may not have got theirs yet.
+// Returns why not, or 0.
+static uint32_t come_back(lobby_state *lobby, lobby_player *player, const lobby_lineup *lineup,
+                          const lobby_pass *pass) {
     const int64_t made = match_time(lineup->match);
     if (made > lobby->now || lobby->now - made > LOBBY_MATCH_TIME)
-        return false;
+        return LOBBY_OUT_NO_MATCH;
     uint8_t id[LOBBY_MATCH_SIZE];
     match_id(id, lobby, made, player->build, player->room, lineup->keys);
     if (crypto_verify16(id, lineup->match) != 0)
-        return false;
+        return LOBBY_OUT_NO_MATCH;
 
+    lobby_match *match = find_match(lobby, id);
     uint32_t seat = LOBBY_SEATS;
     int64_t taken = 0;
+    bool needs_pass = false;
     if (pass) {
         uint8_t tag[LOBBY_PASS_SIZE];
         pass_tag(tag, lobby, id, pass, player->key);
         if (crypto_verify16(tag, pass->tag) != 0)
-            return false;
+            return LOBBY_OUT_NO_MATCH;
         seat = pass->seat;
         taken = (int64_t)pass->time;
     } else {
         for (uint32_t i = 0; i < LOBBY_SEATS; i++)
             if (same_key(lineup->keys[i], player->key))
                 seat = i;
+        for (uint32_t i = 0; i < LOBBY_SEATS && match && seat == LOBBY_SEATS; i++) {
+            const lobby_seat *is = &match->seats[i];
+            if (!same_key(is->offered ? is->offered_key : is->key, player->key))
+                continue;
+            seat = i;
+            taken = is->taken;
+            needs_pass = true;
+        }
         if (seat == LOBBY_SEATS)
-            return false;
+            return LOBBY_OUT_NO_MATCH;
     }
 
-    lobby_match *match = find_match(lobby, id);
     if (!match) {
         if (!lobby_lineup_is_real(lineup))
-            return false;
+            return LOBBY_OUT_NO_MATCH;
         match = new_match(lobby, LOBBY_RUNNING, player);
         match->made = made;
         match->lineup = *lineup;
@@ -317,22 +367,30 @@ static bool come_back(lobby_state *lobby, lobby_player *player, const lobby_line
             memcpy(match->seats[i].key, lineup->keys[i], LOBBY_KEY_SIZE);
     }
     lobby_seat *mine = &match->seats[seat];
-    if (match->state != LOBBY_RUNNING || taken < mine->taken)
-        return false;
-
-    lobby_player *other = mine->player;
-    if (other && mine->offered) { // whose seat it was is back before the vote
-        lobby_message off = {.kind = LOBBY_OFF, .off.why = LOBBY_OFF_SEAT_TAKEN};
-        memcpy(off.off.match, id, LOBBY_MATCH_SIZE);
-        say(lobby, other, &off);
-        queue(lobby, other);
-    } else if (other) {
-        say_out(lobby, other, LOBBY_OUT_REMOVED);
+    if (match->state != LOBBY_RUNNING)
+        return LOBBY_OUT_NO_MATCH;
+    // After a restart we may know them only from the others, and since a moment ago.
+    if (taken < mine->taken) {
+        if (!same_key(mine->key, player->key))
+            return LOBBY_OUT_NO_MATCH;
+        taken = mine->taken;
+        needs_pass = true;
     }
+
+    if (mine->offered) {
+        if (same_key(mine->key, player->key)) // and not the newcomer
+            mine->wanted_at = lobby->now;
+        return LOBBY_OUT_OFFERED;
+    }
+    if (mine->player)
+        say_out(lobby, mine->player, LOBBY_OUT_REMOVED);
+    remember_who_sat(match, mine, player->key);
     *mine = (lobby_seat){.taken = taken, .name = player->name, .settled_at = lobby->now};
     memcpy(mine->key, player->key, LOBBY_KEY_SIZE);
     join(lobby, match, seat, player, true);
-    return true;
+    if (needs_pass)
+        give_pass(lobby, match, seat);
+    return 0;
 }
 
 // ── Messages from browsers ─────────────────────────────────────────────────
@@ -362,10 +420,13 @@ static void hear_hello(lobby_state *lobby, lobby_player *player, const lobby_mes
     player->since = lobby->now;
     if (!message->hello.back)
         queue(lobby, player);
-    else if (!come_back(lobby, player, &message->hello.lineup,
-                        message->hello.has_pass ? &message->hello.pass : nullptr))
-        // Not into the queue: their match may well be running without us.
-        say_out(lobby, player, LOBBY_OUT_NO_MATCH);
+    else {
+        // Not into the queue if that fails: their match may well be running without us.
+        const uint32_t why = come_back(lobby, player, &message->hello.lineup,
+                                       message->hello.has_pass ? &message->hello.pass : nullptr);
+        if (why != 0)
+            say_out(lobby, player, (lobby_out_reason)why);
+    }
 }
 
 // The longest way between any two of four, passed on by a third where they
@@ -438,15 +499,6 @@ static void hear_link(lobby_state *lobby, lobby_player *player, const lobby_mess
     judge_links(lobby, match);
 }
 
-// From a key's first match with strangers on, its age counts. Not from its first
-// visit: then anyone could make a thousand keys today and use them tomorrow.
-static void note_match(lobby_state *lobby, const lobby_match *match, lobby_player *player) {
-    if (player->first_seen != 0 || among_friends(match->room))
-        return;
-    player->first_seen = lobby->now;
-    lobby_host_store(player->key, lobby->now);
-}
-
 static void hear_show(lobby_state *lobby, lobby_player *player, const lobby_message *message) {
     lobby_match *match = player->match;
     if (match->state != LOBBY_DRAWING)
@@ -494,30 +546,49 @@ static bool has_say(const lobby_player *player) {
 static void hear_open(lobby_state *lobby, const lobby_player *player, uint32_t seat) {
     lobby_match *match = player->match;
     if (!has_say(player) || seat == player->seat || lobby->now - match->made > LOBBY_JOIN_TIME ||
-        lobby->now - match->seats[seat].settled_at < LOBBY_OPEN_TIME)
+        lobby->now - match->seats[seat].settled_at < LOBBY_SETTLE_TIME)
         return;
     match->seats[seat].open_says |= (uint8_t)(1 << player->seat);
     match->seats[seat].open_at = lobby->now;
 }
 
-// Voted in, says somebody else in the match: from now on it is their seat.
-static void hear_seated(lobby_state *lobby, const lobby_player *player, uint32_t number) {
+static bool two_say(uint8_t says) {
+    return (says & (says - 1)) != 0;
+}
+
+// Voted in, say two others in the match: from now on it is their seat, also if we have
+// forgotten the offer or given up on it. If one voice were enough, a cheat could get rid
+// of everyone we send.
+static void hear_seated(lobby_state *lobby, const lobby_player *player,
+                        const lobby_message *message) {
+    const typeof(message->seated) *about = &message->seated;
     lobby_match *match = player->match;
-    lobby_seat *seat = &match->seats[number];
-    if (!has_say(player) || !seat->offered)
+    lobby_seat *seat = &match->seats[about->seat];
+    // While somebody else is being voted on, this is old news.
+    if (!has_say(player) || about->seat == player->seat ||
+        (seat->offered ? !same_key(seat->offered_key, about->key)
+                       : same_key(seat->key, about->key)))
         return;
-    seat->offered = false;
-    seat->open_says = 0;
-    seat->taken = seat->offered_at;
-    seat->settled_at = lobby->now;
-    seat->name = seat->player->name;
-    memcpy(seat->key, seat->player->key, LOBBY_KEY_SIZE);
-    lobby_message keep = {.kind = LOBBY_PASS,
-                          .pass.pass = {.seat = (uint8_t)number, .time = (uint64_t)seat->taken}};
-    memcpy(keep.pass.match, match->lineup.match, LOBBY_MATCH_SIZE);
-    pass_tag(keep.pass.pass.tag, lobby, match->lineup.match, &keep.pass.pass, seat->key);
-    say(lobby, seat->player, &keep);
-    note_match(lobby, match, seat->player);
+    seat->seated_says |= (uint8_t)(1 << player->seat);
+    memcpy(seat->seated_keys[player->seat], about->key, LOBBY_KEY_SIZE);
+    uint32_t voices = 0;
+    for (uint32_t i = 0; i < LOBBY_SEATS; i++)
+        voices += (seat->seated_says >> i & 1) && same_key(seat->seated_keys[i], about->key);
+    if (voices < 2)
+        return;
+    lobby_player *sits = seat->player;
+    if (sits && !same_key(sits->key, about->key)) {
+        say_out(lobby, sits, LOBBY_OUT_REMOVED);
+        sits = nullptr;
+    }
+    // Without an offer we learn their name when they come back.
+    const lobby_name name = seat->offered ? seat->offered_name : (lobby_name){0};
+    remember_who_sat(match, seat, about->key);
+    *seat =
+        (lobby_seat){.player = sits, .name = name, .taken = lobby->now, .settled_at = lobby->now};
+    memcpy(seat->key, about->key, LOBBY_KEY_SIZE);
+    if (sits)
+        give_pass(lobby, match, about->seat);
 }
 
 static void hear_signal(lobby_state *lobby, const lobby_player *player,
@@ -571,8 +642,10 @@ static void hear(lobby_state *lobby, lobby_player *player, const lobby_message *
         id = message->no.match;
         break;
     case LOBBY_OPEN:
-    case LOBBY_SEATED:
         id = message->seat.match;
+        break;
+    case LOBBY_SEATED:
+        id = message->seated.match;
         break;
     case LOBBY_END:
         id = message->end.match;
@@ -601,7 +674,7 @@ static void hear(lobby_state *lobby, lobby_player *player, const lobby_message *
         hear_open(lobby, player, message->seat.seat);
         break;
     case LOBBY_SEATED:
-        hear_seated(lobby, player, message->seat.seat);
+        hear_seated(lobby, player, message);
         break;
     default:
         hear_end(player);
@@ -776,7 +849,7 @@ static void find_group(lobby_state *lobby, lobby_player *first) {
 static bool fits(lobby_state *lobby, const lobby_match *match, uint32_t seat,
                  lobby_player *player) {
     if (memcmp(player->build, match->build, LOBBY_BUILD_SIZE) != 0 ||
-        memcmp(player->room, match->room, LOBBY_ROOM_SIZE) != 0)
+        memcmp(player->room, match->room, LOBBY_ROOM_SIZE) != 0 || has_played(match, player->key))
         return false;
     if (player->no_seat_until > lobby->now &&
         memcmp(player->no_seat, match->lineup.match, LOBBY_MATCH_SIZE) == 0)
@@ -785,8 +858,6 @@ static bool fits(lobby_state *lobby, const lobby_match *match, uint32_t seat,
                             lobby->now - player->since >= LOBBY_NEW_WAIT;
     bool linked = false;
     for (uint32_t i = 0; i < LOBBY_SEATS; i++) {
-        if (same_key(match->seats[i].key, player->key))
-            return false;
         lobby_player *other = match->seats[i].player;
         if (i == seat || !other)
             continue;
@@ -806,6 +877,13 @@ static void fill_seat(lobby_state *lobby, lobby_match *match, uint32_t number) {
             return;
         // Not voted in: the seat wasn't free, as far as the match is concerned.
         lobby_player *player = seat->player;
+        seat->offered = false;
+        seat->open_says = seat->seated_says = 0;
+        // Whoever asked for it meanwhile gets the time to ask once more.
+        if (lobby->now - seat->wanted_at <= 2 * LOBBY_ASK_AGAIN)
+            seat->settled_at = lobby->now;
+        if (!player)
+            return;
         empty_seat(match, number);
         memcpy(player->no_seat, match->lineup.match, LOBBY_MATCH_SIZE);
         player->no_seat_until = lobby->now + LOBBY_NO_SEAT_TIME;
@@ -813,13 +891,12 @@ static void fill_seat(lobby_state *lobby, lobby_match *match, uint32_t number) {
         memcpy(off.off.match, match->lineup.match, LOBBY_MATCH_SIZE);
         say(lobby, player, &off);
         queue(lobby, player);
-        seat->open_says = 0;
         return;
     }
     if (lobby->now - seat->open_at > LOBBY_OPEN_TIME)
         seat->open_says = 0;
     // It takes two of those still playing to say so.
-    if ((seat->open_says & (seat->open_says - 1)) == 0)
+    if (!two_say(seat->open_says))
         return;
     for (uint32_t i = 0; i < lobby->line_length; i++) {
         lobby_player *player = lobby->line[i];
@@ -829,6 +906,10 @@ static void fill_seat(lobby_state *lobby, lobby_match *match, uint32_t number) {
             say_out(lobby, seat->player, LOBBY_OUT_REMOVED);
         seat->offered = true;
         seat->offered_at = lobby->now;
+        seat->seated_says = 0;
+        seat->wanted_at = 0;
+        seat->offered_name = player->name;
+        memcpy(seat->offered_key, player->key, LOBBY_KEY_SIZE);
         join(lobby, match, number, player, false);
         return;
     }

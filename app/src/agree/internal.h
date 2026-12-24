@@ -42,9 +42,14 @@ enum {
     STATES_RING = 16,
     SEATINGS_MAX = AGREE_BLOCKS_MAX / (AWAY_BLOCKS + VOTERS_BLOCKS) + 2,
     INBOX_PACKETS = 128, // for each player; about 4 seconds of them
-    REQUESTS_MAX = 64,   // signatures asked for and not there yet
+    REQUESTS_MAX = 1280, // signatures asked for and not there yet
+    REFUSED_TICKS = 120, // how long I propose nobody new after somebody was refused
 };
 static_assert(VOTES_RING >= VOTERS_BLOCKS + 12);
+// All that can ever wait at once: my moves as far as the game runs ahead, a list and two
+// votes in every round of every block that is voted on, some states, and my request for a seat.
+static_assert(REQUESTS_MAX > (AHEAD_MAX / BLOCK_TICKS + 3) * (BLOCK_TICKS / TALK_TICKS) +
+                                 (VOTERS_BLOCKS + 1) * ROUNDS_MAX * 3 + STATES_RING + 1);
 static_assert(USED_RING >= AHEAD_MAX + 2 * BLOCK_TICKS + 60);
 
 constexpr uint32_t NEVER = UINT32_MAX;
@@ -195,7 +200,8 @@ typedef struct peer {
 typedef struct request {
     bool here;
     uint32_t ticket;
-    uint32_t clock; // when it was asked for
+    uint32_t clock; // when it was asked for the last time
+    uint32_t wait;  // how long until it is asked for again
     statement is;
     proposal proposal; // for a proposal: all of it
 } request;
@@ -211,6 +217,7 @@ struct agree {
     double owed;    // ticks that have passed and weren't played
     double slew;    // how much faster the clock runs, to stay with the others
     uint32_t clock; // steps since the start; goes on while the match is held
+    uint32_t slept; // ticks it didn't count, because I was asleep
     uint32_t tick;  // the next one to press something in
     bool leapt;
     uint32_t leap_clock;
@@ -236,6 +243,10 @@ struct agree {
     bool has_proof[PLAYERS];
     proof proofs[PLAYERS];
     uint32_t proof_clock[PLAYERS]; // when I last told everyone
+    bool has_invited[PLAYERS];
+    uint8_t invited[PLAYERS][KEY_BYTES]; // whom the lobby picked last, for each seat
+    uint32_t invited_at[PLAYERS];        // when, by real_clock()
+    uint32_t refused_clock;              // nobody new before this
     bool has_asked[PLAYERS];
     seat_request asked[PLAYERS];
     bool my_request_signed;
@@ -258,10 +269,11 @@ struct agree {
     uint32_t report_count;
     uint32_t next_audit; // the next settled block to compare votes on
     uint32_t talk_clock;
-    request requests[REQUESTS_MAX];
+    request requests[REQUESTS_MAX]; // by ticket
     uint32_t next_ticket;
-    int32_t checks_left; // signatures that may still be checked in this step
-    uint32_t ticks_left; // ticks that may still be played in this step
+    uint32_t first_ticket; // none before it is waiting
+    int32_t checks_left;   // signatures that may still be checked in this step
+    uint32_t ticks_left;   // ticks that may still be played in this step
 
     agree_status status; // the counters in it
 #ifdef AGREE_SWITCHES
@@ -279,6 +291,7 @@ enum {
     WITHOUT_PATIENCE = 32, // not voting on a block before its time
     WITHOUT_BOTH = 64,     // counting a liar's second vote, too
     WITHOUT_STEADY = 128,  // judging a list only by what can't change during the vote
+    WITHOUT_INVITE = 256,  // giving seats only to those the lobby picked
 };
 static inline bool agree_without([[maybe_unused]] const agree *a,
                                  [[maybe_unused]] uint32_t protection) {
@@ -297,6 +310,8 @@ const seating *agree_seat_at(const agree *a, uint32_t player, uint32_t block);
 bool agree_my_seat_at(const agree *a, uint32_t block);
 bool agree_seat_is_open(agree *a, uint32_t seat, uint32_t block);
 bool agree_request_fits(agree *a, uint32_t seat, const uint8_t key[KEY_BYTES], uint32_t block);
+// Whether the lobby picked `key` for the seat in the last `ticks`, as far as I know.
+bool agree_is_invited(const agree *a, uint32_t seat, const uint8_t key[KEY_BYTES], uint32_t ticks);
 // Whether whoever has the seat at `block` was thrown out, long enough before it
 // that everyone who votes on that block knows.
 bool agree_is_out(const agree *a, uint32_t player, uint32_t block);

@@ -163,6 +163,16 @@ void agree_signed(agree *a, uint32_t ticket, const uint8_t signature[AGREE_SIGNA
 // and nothing that was sent over the old link may be given to agree_receive.
 void agree_connected(agree *a, uint32_t player);
 
+// The lobby has picked `key` for `seat`, should it be empty. Without this, nobody
+// new gets a seat from me: anyone can make a key and ask, so a cheat could take the
+// empty seat with a second one. It can come before or after they ask.
+// Only the last one for each seat counts, and only for a while: I propose them for
+// AGREE_INVITE_TICKS, and vote for them a little longer, as we don't all hear of them at
+// the same time. Both have to end before the lobby stops waiting for the vote
+// (LOBBY_SEAT_TIME), or both give the seat away.
+enum { AGREE_INVITE_TICKS = 480, AGREE_ACCEPT_TICKS = 600 };
+void agree_invite(agree *a, uint32_t seat, const uint8_t key[AGREE_KEY_BYTES]);
+
 typedef struct agree_status {
     uint32_t tick;         // the tick to be played next; it follows the shared clock
     uint32_t game_tick;    // where the game stands. Behind `tick` while catching up
@@ -203,6 +213,8 @@ agree_status agree_get_status(const agree *a);
 
 // Who has the seat at the settled tick.
 const uint8_t *agree_seat_key(const agree *a, uint32_t seat);
+// Who was voted in last. It is settled, but may only be so from a block further on.
+const uint8_t *agree_newest_seat_key(const agree *a, uint32_t seat);
 
 // For agree_host.verify, with Monocypher; it doesn't use the context.
 bool agree_verify_ed25519(void *context, const uint8_t key[AGREE_KEY_BYTES],
