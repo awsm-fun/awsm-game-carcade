@@ -2,7 +2,7 @@
 // game. The graphics have their own (runtime/kit/settings.js).
 import { MENU } from './layout.js';
 
-const DEFAULTS = { skill: 2, camera: 0, wide: 100, shake: 100, calm: 0, large: 0, initials: 'AAA' };
+const DEFAULTS = { skill: 2, camera: 0, wide: 100, shake: 100, calm: 0, large: 0, initials: 'AAA', rumble: 1 };
 
 export class GameSettings {
   #storage;

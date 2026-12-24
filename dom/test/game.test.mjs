@@ -8,6 +8,8 @@ import { Lessons } from '../lessons.js';
 import { addScore, readScores } from '../scores.js';
 import { GameSettings } from '../settings.js';
 
+const named = (id) => ({ pad: false, name: id });
+
 function storage(start = {}) {
   const kept = new Map(Object.entries(start));
   return { get: (key) => kept.get(key) ?? null, set: (key, text) => kept.set(key, text), kept };
@@ -64,7 +66,7 @@ test('a lesson comes until it is done, and never again', () => {
   hud[HUD.SCREEN] = SCREEN.PLAY;
   hud[HUD.PHASE] = PHASE.PLAY;
   hud[HUD.WEAPON] = -1;
-  const lessons = new Lessons(s);
+  const lessons = new Lessons(s, named);
   const line = () => {
     let text = '';
     for (let i = 0; i < 40; i++) text = lessons.update(hud, 0.1);

@@ -49,8 +49,9 @@ flowchart LR
   `python3 tools/art/boardwalk.py` writes the shapes the match uses. `task media:scene`
   builds everything one sees, with Blender: `pier.py` the Boardwalk, `marlin.py` the car,
   `things.py` props and effects, `shaders.py` what glows, burns and shimmers.
-- `dom/`: the page. `game.js` says which keys reach the game, `hud.js` draws what lies
-  over the match, `screens.js` the title, pause, settings and results, `game.css` their look.
+- `dom/`: the page. `keys.js` says which key and button does what, `touch.js` is for two
+  thumbs, `hud.js` draws what lies over the match, `screens.js` the title, pause, settings
+  and results, `game.css` their look.
 - `media/live/bundle/`: the scene the renderer loads (`scene.toml` and `assets/`). What
   it is made from is in `media/original/`. Media is too big for git, so all of `media/`
   is ignored. Without a scene the tests run, but the game doesn't: copy `media/live/`

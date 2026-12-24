@@ -206,7 +206,9 @@ export class MatchHud {
   // On an oval around the middle: up is ahead. `far` is 1 at the edge of the picture.
   #placeAround(element, angle, far) {
     element.style.left = `${(50 + 50 * far * Math.sin(angle)).toFixed(2)}%`;
-    element.style.top = `${(48 - 46 * far * Math.cos(angle)).toFixed(2)}%`;
+    // Two thumbs need the bottom: there, what is behind stays closer to the car.
+    const down = Math.cos(angle) < 0 && document.body.classList.contains('touched') ? 0.35 : 1;
+    element.style.top = `${(48 - 46 * far * down * Math.cos(angle)).toFixed(2)}%`;
     element.style.setProperty('--turn', `${angle.toFixed(3)}rad`);
   }
 
