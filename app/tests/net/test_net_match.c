@@ -962,6 +962,40 @@ static void test_a_newcomer_to_their_own_match(void) {
     }
 }
 
+// Eve came later, reloads, and leaves while she still catches up. The lobby, which has
+// restarted or lies, sends her there once more. She has signed something there.
+static void test_a_newcomer_leaves_while_coming_back(void) {
+    begin_match(1);
+    open_page(EVE);
+    play(EVE, false);
+    pass_time(3000);
+    hear(&town.people[CLEO], NET_LEAVE, 0, 0, nullptr, 0);
+    CHECK(until(0b11011, NET_PLAYING, 45000));
+    pass_time(1500);
+    person *eve = &town.people[EVE];
+    CHECK(eve->net.has_pass);
+    close_page(EVE);
+    pass_time(500);
+    open_page(EVE);
+    play(EVE, true);
+    for (int i = 0; i < 3000 && !eve->net.playing; ++i)
+        pass_time(STEP_MS);
+    CHECK(eve->net.playing && !eve->net.seated);
+    lobby_message m = {.kind = LOBBY_JOIN,
+                       .join = {.seat = (uint8_t)eve->net.seat, .lineup = eve->net.lineup}};
+    const uint32_t started = eve->started;
+    hear(eve, NET_LEAVE, 0, 0, nullptr, 0);
+    play(EVE, false);
+    CHECK(until(1 << EVE, NET_WAITING, 1000));
+    pass_time(500);
+    uint8_t bytes[LOBBY_MESSAGE_MAX];
+    hear(eve, NET_LOBBY_HEARD, 0, 0, bytes, lobby_encode(&m, bytes, sizeof bytes));
+    pass_time(500);
+    CHECK(eve->view.stage == NET_WAITING && eve->view.error == NET_FINE);
+    CHECK(eve->started == started && eve->net.lobby == NET_LOBBY_IN);
+    town_end();
+}
+
 int main(void) {
     test_a_reload();
     test_a_newcomer();
@@ -994,5 +1028,6 @@ int main(void) {
     test_signatures_of_the_last_match();
     test_turns_on_one_link();
     test_a_newcomer_to_their_own_match();
+    test_a_newcomer_leaves_while_coming_back();
     return check_report();
 }
