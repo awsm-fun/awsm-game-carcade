@@ -67,7 +67,7 @@ static const arena_piece NEON_MILE_PIECES[] = {
     // park_ramp
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-26.0f, 1.75463f, -25.7979f}, {-5.89064e-18f, 0.995362f, 0.0962014f, 6.09483e-17f}, {4.0f, 0.25f, 10.4433f}},
     // ramp_foot
-    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {-26.0f, 0.775f, -19.5f}, {0.0f, 1.0f, 0.0f, 6.12323e-17f}, {3.8f, 0.775f, 4.0f}},
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {-26.0f, 1.55f, -23.5f}, {0.0f, 1.0f, 0.0f, 6.12323e-17f}, {3.8f, 1.55f, 8.0f}},
     // park_rail
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-29.8f, 2.30739f, -26.3265f}, {-5.88329e-18f, 0.995373f, 0.0960814f, 6.0949e-17f}, {0.15f, 0.4f, 9.9334f}},
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-22.2f, 2.30739f, -26.3265f}, {-5.88329e-18f, 0.995373f, 0.0960814f, 6.0949e-17f}, {0.15f, 0.4f, 9.9334f}},
@@ -76,6 +76,9 @@ static const arena_piece NEON_MILE_PIECES[] = {
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-66.0f, 3.75f, -48.95f}, {0.0f, 0.0f, 0.0f, 1.0f}, {4.0f, 0.25f, 3.05f}},
     // park_ramp
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-66.0f, 5.75485f, -35.951f}, {-0.0985376f, 0.0f, 0.0f, 0.995133f}, {4.0f, 0.25f, 10.198f}},
+    // park_rail
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-69.75f, 6.3081f, -35.6199f}, {-0.100593f, 0.0f, 0.0f, 0.994928f}, {0.15f, 0.4f, 9.4921f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-62.15f, 6.3081f, -35.6199f}, {-0.100593f, 0.0f, 0.0f, 0.994928f}, {0.15f, 0.4f, 9.4921f}},
     // park_floor
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-66.0f, 7.75f, -23.05f}, {0.0f, 0.0f, 0.0f, 1.0f}, {4.0f, 0.25f, 3.05f}},
     // park_column
@@ -95,7 +98,6 @@ static const arena_piece NEON_MILE_PIECES[] = {
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-22.25f, 4.45f, -40.1f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.15f, 0.45f, 3.9f}},
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-26.0f, 4.45f, -43.75f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.45f, 3.6f}},
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-69.75f, 4.45f, -49.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.15f, 0.45f, 2.8f}},
-    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-69.75f, 6.05f, -36.1f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.15f, 0.45f, 9.7f}},
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-69.75f, 8.45f, -23.1f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.15f, 0.45f, 2.9f}},
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-56.75f, 8.45f, -20.25f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.45f, 4.75f}},
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-35.5f, 8.45f, -20.25f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {0.15f, 0.45f, 4.5f}},
@@ -110,7 +112,7 @@ static const arena_piece NEON_MILE_PIECES[] = {
     // skyway_down
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {14.0f, 2.70896f, -31.0728f}, {0.122183f, 0.0f, 0.0f, 0.992508f}, {3.5f, 0.3f, 12.3693f}},
     // ramp_foot
-    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {14.0f, 1.0f, -23.2f}, {0.0f, 1.0f, 0.0f, 6.12323e-17f}, {3.3f, 1.0f, 4.2f}},
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {14.0f, 1.55f, -25.5f}, {0.0f, 1.0f, 0.0f, 6.12323e-17f}, {3.3f, 1.55f, 6.5f}},
     // pillar
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-18.0f, 2.7f, -46.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.6f, 2.7f, 0.6f}},
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-6.0f, 2.7f, -46.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.6f, 2.7f, 0.6f}},
@@ -148,7 +150,7 @@ static const arena_piece NEON_MILE_PIECES[] = {
     // casino_ramp
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-38.0f, 2.25823f, 45.4364f}, {-7.85655e-18f, 0.991734f, 0.128307f, 6.07262e-17f}, {3.5f, 0.25f, 9.82344f}},
     // ramp_foot
-    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {-38.0f, 0.775f, 51.0f}, {0.0f, 1.0f, 0.0f, 6.12323e-17f}, {3.3f, 0.775f, 3.8f}},
+    {ARENA_WEDGE, ARENA_SURFACE_CONCRETE, {-38.0f, 1.55f, 48.8f}, {0.0f, 1.0f, 0.0f, 6.12323e-17f}, {3.3f, 1.55f, 6.2f}},
     // kicker
     {ARENA_WEDGE, ARENA_SURFACE_METAL, {-34.5f, 5.6f, 26.0f}, {0.0f, 0.707107f, 0.0f, 0.707107f}, {4.0f, 0.6f, 2.5f}},
     // tower

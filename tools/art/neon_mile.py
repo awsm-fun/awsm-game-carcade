@@ -65,12 +65,15 @@ def build():
                 a.box(x - 0.45, x + 0.45, y, y + FLOOR - 0.5, z - 0.45, z + 0.45, CONCRETE, "park_column")
     # Up on the east side to the first floor, then on the west side to the roof.
     a.slab((-26, 0, -15.5), (-26, FLOOR, -36), 8, 0.5, CONCRETE, "park_ramp")
-    a.ramp(-26, 0, -19.5, 180, 7.6, 8, 1.55, CONCRETE, "ramp_foot")
+    # Solid for as long as it is too low to drive under. So are the others.
+    a.ramp(-26, 0, -23.5, 180, 7.6, 16, 3.1, CONCRETE, "ramp_foot")
     for x in (-29.8, -22.2):
         a.slab((x, 0.8, -16.5), (x, FLOOR + 0.6, -36), 0.3, 0.8, CONCRETE, "park_rail")
     a.box(x1, -22, FLOOR - 0.5, FLOOR, -44, -35.9, CONCRETE, "park_floor")
     a.box(-70, x0, FLOOR - 0.5, FLOOR, z0, -45.9, CONCRETE, "park_floor")
     a.slab((-66, FLOOR, -46), (-66, ROOF, -26), 8, 0.5, CONCRETE, "park_ramp")
+    for x in (-69.75, -62.15):
+        a.slab((x, FLOOR + 0.8, -45), (x, ROOF + 0.6, -26.4), 0.3, 0.8, CONCRETE, "park_rail")
     a.box(-70, x0, ROOF - 0.5, ROOF, -26.1, z1, CONCRETE, "park_floor")
     for x, z in ((-22.5, -43.5), (-22.5, -36.5), (-69.5, -51.5), (-69.5, -46.5), (-69.5, -26.5), (-69.5, -20.5)):
         a.box(x - 0.35, x + 0.35, 0, (FLOOR if z < -30 else ROOF) - 0.5, z - 0.35, z + 0.35, CONCRETE, "park_column")
@@ -86,7 +89,6 @@ def build():
     rail((-22.25, -44), (-22.25, -36.2), FLOOR)
     rail((-29.6, -43.75), (-22.4, -43.75), FLOOR)
     rail((-69.75, -51.8), (-69.75, -46.2), FLOOR)
-    rail((-69.75, -45.8), (-69.75, -26.4), FLOOR + 1.6)
     rail((-69.75, -26), (-69.75, -20.2), ROOF)
     rail((-61.5, z1 - 0.25), (-52, z1 - 0.25), ROOF)
     rail((-40, z1 - 0.25), (-31, z1 - 0.25), ROOF)
@@ -99,7 +101,7 @@ def build():
     a.slab((-8.2, SKYWAY_Y, SKYWAY_Z), (31, SKYWAY_Y, SKYWAY_Z), 7, 0.6, CONCRETE, "skyway")
     a.slab((30.8, SKYWAY_Y, SKYWAY_Z), (37.5, SKYWAY_Y + 1.1, SKYWAY_Z), 7, 0.6, METAL, "skyway_end")
     a.slab((14, SKYWAY_Y, SKYWAY_Z + 3), (14, 0, -19), 7, 0.6, CONCRETE, "skyway_down")
-    a.ramp(14, 0, -23.2, 180, 6.6, 8.4, 2.0, CONCRETE, "ramp_foot")
+    a.ramp(14, 0, -25.5, 180, 6.6, 13, 3.1, CONCRETE, "ramp_foot")
     for x in (-18, -6, 8, 20, 32):
         a.box(x - 0.6, x + 0.6, 0, SKYWAY_Y - 0.6, SKYWAY_Z - 0.6, SKYWAY_Z + 0.6, CONCRETE, "pillar")
     for x in ((-29, -8), (-7, 9), (19, 30)):
@@ -127,7 +129,7 @@ def build():
     for x in (-50.5, -41.5):
         a.column(x, 0, z0 + 0.5, 0.5, top - 0.6, METAL, "casino_column")
     a.slab((-38, 0, 55), (-38, top, z1), 7, 0.5, CONCRETE, "casino_ramp")
-    a.ramp(-38, 0, 51, 180, 6.6, 7.6, 1.55, CONCRETE, "ramp_foot")
+    a.ramp(-38, 0, 48.8, 180, 6.6, 12.4, 3.1, CONCRETE, "ramp_foot")
     a.ramp(x1 - 2.5, top, 26, 90, 8, 5, 1.2, METAL, "kicker")
 
     # ── The hotel one sees from everywhere, and the motel beside it ──
