@@ -99,6 +99,14 @@ pub mod sim_event {
     pub const REELS: u32 = 24;
     pub const JACKPOT: u32 = 25;
     pub const BALL: u32 = 26;
+    pub const WHEEL: u32 = 27;
+}
+pub mod sim_wheel_news {
+    pub const HURT: u32 = 0;
+    pub const BREAKS: u32 = 1;
+    pub const LANDS: u32 = 2;
+    pub const CRASHES: u32 = 3;
+    pub const SPLASHES: u32 = 4;
 }
 pub mod car {
     pub const KINDS: u32 = 8;
@@ -111,7 +119,13 @@ pub mod game_sound {
     pub const SHOT: u32 = 83;
     pub const SHOTS: u32 = 6;
     pub const FIRE: u32 = 137;
-    pub const COUNT: u32 = 141;
+    pub const WHEEL: u32 = 141;
+    pub const COUNT: u32 = 146;
+}
+pub mod game_sound_wheel {
+    pub const AT: u32 = 0;
+    pub const THERE: u32 = 3;
+    pub const ROLLS: u32 = 4;
 }
 pub mod game_sound_car {
     pub const AT: u32 = 0;

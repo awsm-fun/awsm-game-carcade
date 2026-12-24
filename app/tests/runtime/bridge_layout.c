@@ -367,7 +367,13 @@ int main(void) {
     entry("shot", GAME_SOUND_SHOT);
     entry("shots", GAME_SOUND_SHOTS);
     entry("fire", GAME_SOUND_FIRE);
+    entry("wheel", GAME_SOUND_WHEEL);
     entry("count", GAME_SOUND_COUNT);
+
+    group("game_sound_wheel");
+    entry("at", GAME_SOUND_WHEEL_AT);
+    entry("there", GAME_SOUND_WHEEL_THERE);
+    entry("rolls", GAME_SOUND_WHEEL_ROLLS);
 
     group("game_sound_car");
     entry("at", GAME_SOUND_CAR_AT);

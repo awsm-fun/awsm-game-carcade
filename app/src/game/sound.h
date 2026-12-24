@@ -55,7 +55,14 @@ enum {
     GAME_SOUND_SHOT = GAME_SOUND_CARS + SIM_CARS * GAME_SOUND_CAR_SIZE, // the first one's
     // The nearest burning road: where, three, and how much of it burns there, 0 .. 1.
     GAME_SOUND_FIRE = GAME_SOUND_SHOT + GAME_SOUND_SHOTS * GAME_SOUND_SHOT_SIZE,
-    GAME_SOUND_COUNT = GAME_SOUND_FIRE + 4,
+    GAME_SOUND_WHEEL = GAME_SOUND_FIRE + 4, // GAME_SOUND_WHEEL_* of the Ferris wheel
+    GAME_SOUND_COUNT = GAME_SOUND_WHEEL + 5,
+};
+
+enum {
+    GAME_SOUND_WHEEL_AT,                             // its middle, three
+    GAME_SOUND_WHEEL_THERE = GAME_SOUND_WHEEL_AT + 3, // 0: not in this arena, or gone
+    GAME_SOUND_WHEEL_ROLLS,                          // m/s over the ground; 0 in the air and in the sea
 };
 
 // What something is made of: first the ARENA_SURFACE_*, then a car, then the ARENA_PROP_*.

@@ -69,7 +69,7 @@ tasks:
     desc: "Audio: write every sound to a file and say how loud, how long and how bright it is, e.g. `task audio:render -- engine` (OUT=<folder>)"
     vars:
       OUT: '{{.OUT | default (joinPath .ROOT_DIR "media/original/audio/renders" (now | date "2006-01-02"))}}'
-      SOUNDS: '{{.CLI_ARGS | default "engine road impact weapon flight interface place music"}}'
+      SOUNDS: '{{.CLI_ARGS | default "engine road impact weapon flight interface place music wheel"}}'
     cmds:
       - for: { var: SOUNDS }
         task: cargo
