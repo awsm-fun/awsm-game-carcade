@@ -380,7 +380,7 @@ static void test_who_beats_it(void) {
     float mean;
     play("knows how", true, &won, &all, &mean);
     // This driver is a simple one, and is hit on its way from sign to sign: it wins about
-    // 60 of 100, in a light car more often than in a heavy one. It has to be more than half.
+    // 60 of 100: most often in Repo and Mulch, least in Stretch. It has to be more than half.
     CHECK(won > all / 2 && mean < 90.0f);
     play("knows nothing", false, &won, &all, &mean);
     CHECK(won <= all / 4);
