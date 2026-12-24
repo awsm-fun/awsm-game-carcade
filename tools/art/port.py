@@ -20,8 +20,8 @@ BRICK, SLATE, SAND, MOSS, OCHRE, CHALK, PLUM = ((0.40, 0.090, 0.045), (0.060, 0.
 GULLS = ((20, 24, 25), (-40, 17, -45), (62, 14, 52))
 STACKS = (SLATE, BRICK, MOSS, SAND, SLATE, OCHRE, CHALK, BRICK, PLUM, MOSS)
 CONCRETE, WET = (0.92, 0.93, 0.92), (1.0, 1.0, 1.0)
-HULL, RED_LEAD, DECKS, IVORY = (0.040, 0.085, 0.125), (0.46, 0.070, 0.035), (0.20, 0.265, 0.245), (0.78, 0.77, 0.72)
-YELLOW, FADED = (0.80, 0.50, 0.04), (0.62, 0.60, 0.54)
+HULL, RED_LEAD, DECKS, IVORY = (0.040, 0.085, 0.125), (0.33, 0.045, 0.024), (0.20, 0.265, 0.245), (0.78, 0.77, 0.72)
+YELLOW, FADED = (0.62, 0.37, 0.025), (0.62, 0.60, 0.54)
 OCHRE_PAINT = (0.86, 0.46, 0.02)
 INK = (0.030, 0.034, 0.040)
 
@@ -61,6 +61,15 @@ def side(art, x0, x1, y0, z, out, color):
     bar(art, x0, x1, y1 - 0.12, y1, lo, hi, frame, face + "y")
     for x in (x0, x1 - 0.16):
         bar(art, x, x + 0.16, y0 + 0.16, y1 - 0.12, lo, hi, frame, face + "xX")
+
+
+LINES = ("SLOWBOAT", "PELICAN", "OLD SALT", "TINFISH", "HALF MOON", "BARNACLE")
+
+
+def label(art, x, y0, z, out, which, color):
+    """Whose container it is: letters as they are painted on, over the ribs."""
+    ink = IVORY if max(color) < 0.45 or color[2] < 0.2 else INK
+    art.put("paint", text(LINES[which % len(LINES)], 1.15, 0.0, ink), (x, y0 + 1.55, z + out * 0.004), quat(0 if out > 0 else 180))
 
 
 def end(art, x, out, y0, z0, z1, color, doors=True):
@@ -112,6 +121,9 @@ def stack(art, piece, index):
             colors = [tint(r, family[0] if r.random() < 0.72 else family[1]) for _ in range(3)]
             side(art, a, b, y0, z0, -1, colors[0])
             side(art, a, b, y0, z1, 1, colors[2])
+            for z, out, color in ((z0, -1, colors[0]), (z1, 1, colors[2])):
+                if r.random() < 0.30 and b - a > 9:
+                    label(art, (a + b) / 2, y0, z, out, r.randrange(6), color)
             for lane, color in enumerate(colors):
                 w0, w1 = z0 + lane * (z1 - z0) / 3, z0 + (lane + 1) * (z1 - z0) / 3
                 if i == 0:
@@ -403,7 +415,7 @@ def sea_wall(art):
     bar(art, WEST, EAST, 8.4, 9.0, z - 0.02, z + 1.6, shade(CONCRETE, 1.05), "zyY", "concrete")
     bar(art, WEST, EAST, 1.1, 1.5, z - 0.01, z, IVORY, "z", "paint")
     for x, words in ((40, "DRYDOCK 7"), (-48, "DRYDOCK 7")):
-        art.put("paint", text(words, 3.4, 0.0, (0.16, 0.22, 0.27)), (x, 5.0, z - 0.03), quat(180))
+        art.put("paint", text(words, 3.4, 0.0, (0.16, 0.22, 0.27)), (x, 5.0, z - 0.09), quat(180))
 
 
 # ── The ship ───────────────────────────────────────────────────────────────
@@ -450,6 +462,30 @@ def ship(art):
         art.put("paint", text("PATIENCE", 2.3, 0.0, IVORY), (x0 + 13.5, 3.6, z + out * 0.02), quat(0 if out > 0 else 180))
     art.put("paint", text("PATIENCE", 2.0, 0.0, IVORY), (x1 + 0.02, 3.8, 25), quat(90))
     art.put("paint", text("PATIENCE", 2.0, 0.0, IVORY), (x0 - 0.02, 3.8, 25), quat(-90))
+    for z, out in ((z0, -1), (z1, 1)):
+        for i in range(9):  # how deep she lies, when she does
+            bar(art, x0 + 1.0, x0 + 1.0 + (0.7 if i % 2 else 0.4), -3.4 + i * 0.55, -3.33 + i * 0.55, *sorted((z, z + out * 0.014)), IVORY, "zZ", "paint")
+        for x in [x0 + 27 + i * 2.2 for i in range(4)] + [x1 - 24 + i * 2.2 for i in range(9)]:
+            if hx0 - 1 < x < hx1 + 1:
+                continue
+            art.put("steel", lathe([(0.34, 0), (0.34, 0.05), (0.25, 0.05)], IVORY, 14), (x, 3.9, z), quat(0, -90) if out > 0 else quat(180, -90))
+            art.put("glass", lathe([(0.25, 0.02), (0, 0.02)], (0.05, 0.07, 0.09), 14), (x, 3.9, z), quat(0, -90) if out > 0 else quat(180, -90))
+        # Where water has run down for years.
+        r = random.Random(17 + out)
+        for x in [x0 + 5 + i * 4.6 for i in range(20)]:
+            if hx0 - 1 < x < hx1 + 1:
+                continue
+            wide, long = r.uniform(0.10, 0.30), r.uniform(1.6, 4.2)
+            top = 4.9 if r.random() < 0.6 else 1.6
+            mesh = Mesh()
+            points = [(x - wide, top, z + out * 0.010), (x + wide, top, z + out * 0.010), (x + wide * 0.4, top - long, z + out * 0.010), (x - wide * 0.3, top - long * 0.9, z + out * 0.010)]
+            mesh.face(points[::-1] if out > 0 else points, (0.20, 0.085, 0.040) if top > 4 else (0.24, 0.05, 0.03))
+            art.put("steel", mesh)
+        # The anchor, up in its place.
+        ax = x0 + 4.6
+        art.put("steel", lathe([(0.75, 0), (0.75, 0.05), (0.5, 0.05)], shade(HULL, 0.6), 16), (ax, 4.7, z), quat(0, -90) if out > 0 else quat(180, -90))
+        for w, h, dx, dy in ((0.12, 0.95, 0, -0.75), (0.75, 0.16, 0, -1.65), (0.13, 0.36, -0.68, -1.35), (0.13, 0.36, 0.68, -1.35), (0.34, 0.09, 0, -0.10)):
+            bar(art, ax + dx - w, ax + dx + w, 4.7 + dy - h, 4.7 + dy + h, *sorted((z, z + out * 0.05)), INK, "xXyYzZ", "steel")
     # Her deck.
     for i in range(12):
         for k in range(3):
@@ -586,7 +622,8 @@ def far_away():
     for x, z in ((-120, -110), (128, -96), (30, -150)):  # chimneys, tanks
         art.put("plain", lathe([(3.0, 0), (2.2, 58), (0, 58)], (0.46, 0.44, 0.42), 12), (x, 0, z))
     # Water all round it, which the haze swallows.
-    art.put("plain", grid((-900, -3, 900), (1800, 0, 0), (0, 0, -1800), 1, 1, (0.16, 0.19, 0.20)))
+    for x0, x1, z0, z1 in ((-900, 900, NORTH, 900), (-900, 900, -900, SOUTH), (-900, WEST, SOUTH, NORTH), (EAST, 900, SOUTH, NORTH)):
+        art.put("plain", grid((x0, -3, z1), (x1 - x0, 0, 0), (0, 0, z0 - z1), 1, 1, (0.16, 0.19, 0.20)))
     return art
 
 
@@ -718,16 +755,15 @@ def curtain():
 # ── What moves by itself ───────────────────────────────────────────────────
 
 STEAM = (((56.6, 21.6, 25.0), 0, 0.8), ((56.6, 21.6, 25.0), 90, 0.8), ((-120, 58, -110), 45, 3.0), ((30, 58, -150), 0, 3.2), ((-62, 11.5, -64), 0, 0.9))
-DRIPS = (((-16, 1.2, 15.3), 0, 9.0), ((26, 0.2, 15.3), 0, 8.0), ((-20, 0.8, 34.7), 0, 9.0), ((34, 1.0, 34.7), 0, 9.0), ((9.0, 0.7, 15.3), 0, 8.0))
 
 
 def gulls(seed):
     """Birds as long as they are wide, all at one point: the shader lets them circle."""
     r, mesh = random.Random(seed + 70), Mesh()
     white, grey, tip = (0.95, 0.95, 0.93), (0.42, 0.46, 0.50), (0.05, 0.05, 0.06)
-    for _ in range(9):
+    for _ in range(11):
         dice = tuple(r.uniform(-1, 1) for _ in range(3))
-        size = r.uniform(0.9, 1.2)
+        size = r.uniform(1.3, 1.7)
 
         def flat(points, color):
             mesh.face([tuple(c * size for c in p) for p in points], color, normals=[dice] * len(points))
@@ -752,7 +788,7 @@ def flags():
             mesh.add(grid((0, y1, 0), (long, 0, 0), (0, y0 - y1, 0), n, 2, color))
         return mesh
     return (("flag_mast", cloth(3.4, 1.9, ((0.03, 0.16, 0.30), IVORY, (0.03, 0.16, 0.30))), (TOWER[0] + 3.1, TOWER[4] + 6.6, 25), 25),
-            ("flag_stern", cloth(4.2, 2.4, ((0.45, 0.06, 0.03), IVORY)), (SHIP[1] - 0.6, DECK + 6.0, 25), 10))
+            ("flag_stern", cloth(4.2, 2.4, (OCHRE, (0.03, 0.16, 0.30), (0.03, 0.16, 0.30), OCHRE)), (SHIP[1] - 0.6, DECK + 6.0, 25), 10))
 
 
 def mark():

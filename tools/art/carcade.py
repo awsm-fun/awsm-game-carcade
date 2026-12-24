@@ -291,9 +291,6 @@ def drydock():
     for i, ((x, y, z), yaw, size) in enumerate(port.STEAM):
         scene.mesh(f"steam_{i + 1}", things.particles(9, 0.5 * size, 60 + i, up=1.0), shader=shader["fx"], shadow=False, position=(x, y, z), rotation=kit.quat(yaw),
                    uniforms={**vapour, **{k: ("f32", v) for k, v in dict(loops=0.10, burst=0.8, rise=9.0 * size, drift=7.0 * size, size=0.6 * size, size_end=4.2 * size, alpha=0.55).items()}})
-    for i, ((x, y, z), yaw, fall) in enumerate(port.DRIPS):
-        scene.mesh(f"drips_{i + 1}", things.particles(16, 0.14, 80 + i), shader=shader["fx"], shadow=False, position=(x, y, z), rotation=kit.quat(yaw),
-                   uniforms={"spark": things.color3(0.75, 0.80, 0.85), **{k: ("f32", v) for k, v in dict(loops=0.9, burst=0.5, rise=0.0, fall=fall, size=0.035, stretch=7.0, heat=1.2, alpha=0.55).items()}})
 
     match(scene, shader, white_haze.SMOKE, 0.75)
     scene.camera((-60, 6, -8), 90, -8)
