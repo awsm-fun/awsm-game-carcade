@@ -17,8 +17,16 @@ typedef enum follow_mode {
     FOLLOW_MODES,
 } follow_mode;
 
+// How the player likes it. All zero: as made.
+typedef struct follow_taste {
+    float further, higher; // -0.3 .. 0.5: that much more of the distance and the height
+    bool steady;           // it doesn't follow the turn
+    bool reversed;         // looking around by hand goes the other way
+} follow_taste;
+
 typedef struct follow_camera {
     follow_mode mode;
+    follow_taste taste;
     bool settled; // false: jump to where it belongs, without gliding
     float yaw;    // which way it looks, 0 along +Z
     float height; // eased, so that a jump shows the car rising

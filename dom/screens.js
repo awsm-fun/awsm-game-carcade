@@ -105,7 +105,7 @@ export class Screens {
       { [SCREEN.TITLE]: 'title', [SCREEN.PAUSED]: 'pause', [SCREEN.RESULTS]: 'results', [SCREEN.GARAGE]: 'garage' }[this.#screen] ??
       null;
     // The settings lie over the title or a menu until they are left.
-    const over = ['settings', 'controls', 'sound', 'name'].includes(this.#open);
+    const over = ['settings', 'camera', 'controls', 'sound', 'name'].includes(this.#open);
     if (over && ['title', 'pause', 'menu'].includes(wanted)) return;
     const old =
       (wanted === 'title' && this.#news !== this.#titleNews()) ||
@@ -295,22 +295,36 @@ export class Screens {
 
   _settings() {
     const s = this.#settings;
-    const percent = (name, values) =>
-      [values.map((v) => `${v}%`), Math.max(0, values.indexOf(s.get(name))), (i) => s.set(name, values[i])];
     this.#add('h2', 'heading', 'Settings');
     const list = this.#add('nav', 'choices');
     list.append(
       this.#nameButton(),
-      stepper('Camera', CAMERAS, s.get('camera'), (i) => s.set('camera', i)),
-      stepper('Field of view', ...percent('wide', [85, 100, 115])),
-      stepper('Shake', ...percent('shake', [0, 50, 100])),
       stepper('Less motion', ['Off', 'On'], s.get('calm'), (i) => s.set('calm', i)),
       stepper('Larger text', ['Off', 'On'], s.get('large'), (i) => s.set('large', i)),
       stepper('Rumble', ['Off', 'On'], s.get('rumble'), (i) => s.set('rumble', i)),
+      button('Camera', () => this.#show('camera')),
       button('Controls', () => this.#show('controls')),
       button('Sound', () => this.#show('sound')),
       button('Graphics', () => document.getElementById('settings-btn').click()),
       button('Back', () => this.#back(), 'main back'),
+    );
+  }
+
+  _camera() {
+    const s = this.#settings;
+    const percent = (name, values) =>
+      [values.map((v) => `${v}%`), Math.max(0, values.indexOf(s.get(name))), (i) => s.set(name, values[i])];
+    this.#add('h2', 'heading', 'Camera');
+    const list = this.#add('nav', 'choices');
+    list.append(
+      stepper('Where', CAMERAS, s.get('camera'), (i) => s.set('camera', i)),
+      stepper('Distance', ...percent('distance', [80, 100, 120, 140])),
+      stepper('Height', ...percent('height', [80, 100, 120, 140])),
+      stepper('Field of view', ...percent('wide', [85, 100, 115])),
+      stepper('Follows the turn', ['Off', 'On'], 1 - s.get('steady'), (i) => s.set('steady', 1 - i)),
+      stepper('Look around', ['Normal', 'Reversed'], s.get('reversed'), (i) => s.set('reversed', i)),
+      stepper('Shake', ...percent('shake', [0, 50, 100])),
+      button('Back', () => this.#show('settings'), 'main back'),
     );
   }
 
@@ -483,7 +497,7 @@ export class Screens {
   #escape() {
     if (this.#open === 'title' || this.#open === null) return;
     this.#sound(BUTTON.BACK);
-    if (this.#open === 'sound' || this.#open === 'controls') this.#show('settings');
+    if (['camera', 'sound', 'controls'].includes(this.#open)) this.#show('settings');
     else if (this.#open === 'settings') this.#back();
     else if (this.#open === 'name') this.#root.querySelector('.back').click();
     else if (this.#open === 'menu' || this.#open === 'invite') this.#together.back();

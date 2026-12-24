@@ -34,6 +34,11 @@ enum {
     GAME_MENU_WIDE = 18,   // value: field of view, percent
     GAME_MENU_ARENA = 19,  // value: ARENA_*, for the next match
     GAME_MENU_CAR = 20,    // value: CAR_*, for me
+    // The camera behind the car.
+    GAME_MENU_DISTANCE = 21, // value: percent
+    GAME_MENU_HEIGHT = 22,   // value: percent
+    GAME_MENU_STEADY = 23,   // value: 1 = it looks where the car points, not where it goes
+    GAME_MENU_REVERSED = 24, // value: 1 = the stick that looks around works the other way
 };
 
 // The numbers of the HUD, by place.

@@ -66,6 +66,11 @@ test('settings are remembered, told to the game, and survive nonsense', () => {
   settings.set('car', 2);
   assert.ok(sent.some(([action, value]) => action === MENU.CAR && value === 2));
   assert.equal(new GameSettings(s, () => {}).get('car'), 2);
+  for (const [name, action, value] of [['distance', MENU.DISTANCE, 140], ['height', MENU.HEIGHT, 80], ['steady', MENU.STEADY, 1], ['reversed', MENU.REVERSED, 1]]) {
+    settings.set(name, value);
+    assert.ok(sent.some(([a, v]) => a === action && v === value), name);
+    assert.equal(new GameSettings(s, () => {}).get(name), value);
+  }
   settings.set('calm', 1); // less motion: no shake at all, whatever its setting
   assert.deepEqual(sent.at(-1), [MENU.SHAKE, 0]);
   assert.equal(new GameSettings(s, () => {}).get('shake'), 50);

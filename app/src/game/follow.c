@@ -83,7 +83,7 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
     // the car's side. Slow, backwards or tumbling, the nose is all there is.
     float wanted = nose_yaw;
     float trust = clampf((speed - 4.0f) / 8.0f, 0.0f, 1.0f);
-    if (car->speed > 0.0f) {
+    if (car->speed > 0.0f && !follow->taste.steady) {
         wanted += turn_between(nose_yaw, atan2f(v.x, v.z)) * trust * 0.62f;
     }
     bool upright = b3RotateVector(car->rotation, b3Vec3_axisY).y > 0.3f;
@@ -99,9 +99,11 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
     float longer = fmaxf(0.0f, car_get_spec(car->kind)->half_length - 2.35f);
     float distance =
         longer * 1.6f + (far ? 9.4f : 6.6f) + pace * 1.1f + (car->boosting ? 1.0f : 0.0f);
-    float height = far ? 4.6f : 2.9f;
+    distance *= 1.0f + follow->taste.further;
+    float height = (far ? 4.6f : 2.9f) * (1.0f + follow->taste.higher);
     float fov = 0.98f + 0.16f * pace + (car->boosting ? 0.13f : 0.0f);
-    float lean = -car->steer * pace * 0.9f; // the way it turns comes into view
+    // The way it turns comes into view.
+    float lean = follow->taste.steady ? 0.0f : -car->steer * pace * 0.9f;
 
     if (!follow->settled) {
         follow->settled = true;
@@ -127,6 +129,7 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
         return;
     }
 
+    look_x = follow->taste.reversed ? -look_x : look_x;
     float yaw = follow->yaw - look_x * 2.4f + (back ? MATH3D_PI : 0.0f);
     vec3 ahead = {sinf(yaw), 0.0f, cosf(yaw)};
     vec3 left = {cosf(yaw), 0.0f, -sinf(yaw)};
