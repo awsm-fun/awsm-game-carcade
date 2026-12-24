@@ -3,6 +3,8 @@
 
 #include "sim/bots.h"
 
+#include "sim/claw.h"
+
 #include "sim/fight.h"
 #include "sim/nav.h"
 #include "sim/tram.h"
@@ -350,10 +352,11 @@ sim_input bots_drive(sim_match *m, int index) {
         input.buttons &= (uint16_t)~SIM_BUTTON_HANDBRAKE;
     }
 
-    // ── The Ferris wheel ──
+    // ── The Ferris wheel, and the claw ──
     b3Vec3 out;
     if (wheel_comes_by(m, b3MulAdd(car->position, 0.4f, car->velocity),
-                       0.8f + 0.7f * (float)bot->skill, &out)) {
+                       0.8f + 0.7f * (float)bot->skill, &out) ||
+        claw_comes_by(m, b3MulAdd(car->position, 0.3f, car->velocity), &out)) {
         b3Vec3 aside = b3InvRotateVector(car->rotation, out);
         float turn = b3Atan2(-aside.x, aside.z);
         bool behind = b3AbsFloat(turn) > 1.9f && car->speed < 6.0f;

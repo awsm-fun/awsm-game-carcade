@@ -21,13 +21,28 @@
 static const struct {
     uint8_t arena, cars[SIM_CARS];
     uint64_t hash;
+    uint8_t boss;
 } EXPECTED[] = {
-    {ARENA_BOARDWALK, {0}, 0xe72d9fcd38c752abull},
+    {ARENA_BOARDWALK, {0}, 0xe72d9fcd38c752abull, SIM_BOSS_NONE},
     // And with one of each car.
-    {ARENA_BOARDWALK, {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, 0x63dc60f7b05df4a9ull},
+    {ARENA_BOARDWALK,
+     {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+     0x63dc60f7b05df4a9ull,
+     SIM_BOSS_NONE},
     // The other cars.
-    {ARENA_BOARDWALK, {CAR_KAHUNA, CAR_RIPTIDE, CAR_KAHUNA, CAR_RIPTIDE}, 0x271a7f7733347004ull},
-    {ARENA_NEON_MILE, {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, 0x96b98647447f1eeeull},
+    {ARENA_BOARDWALK,
+     {CAR_KAHUNA, CAR_RIPTIDE, CAR_KAHUNA, CAR_RIPTIDE},
+     0x271a7f7733347004ull,
+     SIM_BOSS_NONE},
+    {ARENA_NEON_MILE,
+     {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+     0x96b98647447f1eeeull,
+     SIM_BOSS_NONE},
+    // And with a boss there. No match with others has one, but the promise is for all.
+    {ARENA_BOARDWALK,
+     {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+     0x7c6f19449ee8aaf5ull,
+     SIM_BOSS_CLAW},
 };
 
 enum {
@@ -66,10 +81,12 @@ static void play(int tick, bool guess) {
     sim_step(in, &events);
 }
 
-static void test_match(uint8_t arena, const uint8_t cars[SIM_CARS], uint64_t expected) {
+static void test_match(uint8_t arena, const uint8_t cars[SIM_CARS], uint8_t boss,
+                       uint64_t expected) {
     static uint64_t truth[TICKS + 1];
     // Two of them bots, and a clock: everything there is takes part.
-    sim_setup setup = {.arena = arena, .seed = 7, .bots = {0, 0, 2, 3}, .length = TICKS - 400};
+    sim_setup setup = {
+        .arena = arena, .seed = 7, .bots = {0, 0, 2, 3}, .length = TICKS - 400, .boss = boss};
     memcpy(setup.cars, cars, sizeof setup.cars);
 
     sim_start(&setup);
@@ -111,7 +128,7 @@ static void test_match(uint8_t arena, const uint8_t cars[SIM_CARS], uint64_t exp
     printf("%d ticks, %d rewinds, %d different; the cars drove %.0f m; a save is %.2f MB\n", TICKS,
            rewinds, wrong, driven, (double)sim_save_size() / 1048576.0);
     if (sim_hash() != expected) {
-        printf("the match in arena %d now ends in 0x%016llxull\n", arena,
+        printf("the match in arena %d with boss %d now ends in 0x%016llxull\n", arena, boss,
                (unsigned long long)sim_hash());
         CHECK(sim_hash() == expected);
     }
@@ -120,7 +137,7 @@ static void test_match(uint8_t arena, const uint8_t cars[SIM_CARS], uint64_t exp
 
 int main(void) {
     for (size_t i = 0; i < sizeof EXPECTED / sizeof EXPECTED[0]; ++i) {
-        test_match(EXPECTED[i].arena, EXPECTED[i].cars, EXPECTED[i].hash);
+        test_match(EXPECTED[i].arena, EXPECTED[i].cars, EXPECTED[i].boss, EXPECTED[i].hash);
     }
     return check_report();
 }

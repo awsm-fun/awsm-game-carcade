@@ -181,12 +181,16 @@ static void test_screens(void) {
     CHECK(sim_get()->tick > tick + 50);
     CHECK_NEAR(f->outbox.last_clock, 1.0, 0.0);
 
-    // The end of the match, then the results, then another.
-    ((sim_match *)(uintptr_t)sim_get())->clock = 30;
-    run(f, 1.5f);
-    CHECK((int)hud(f, GAME_HUD_PHASE) == SIM_PHASE_OVER);
-    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY);
-    run(f, 3.0f);
+    // The end of the match, its boss, and the end of that; then the results, and another.
+    for (int i = 0; i < 2; ++i) {
+        sim_match *match = (sim_match *)(uintptr_t)sim_get();
+        match->phase = SIM_PHASE_PLAY;
+        match->clock = 30;
+        run(f, 1.5f);
+        CHECK((int)hud(f, GAME_HUD_PHASE) == SIM_PHASE_OVER);
+        CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY);
+        run(f, 2.0f);
+    }
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
     float before = hud(f, GAME_HUD_MATCH);
     headless_menu(f->bridge, GAME_MENU_RESTART, 0);
@@ -217,6 +221,7 @@ static void test_play_while_loading(void) {
     game_headless_scene(f->bridge, false);
     run(f, 0.1f);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->cars[1].bot.skill == 3);
+    CHECK((int)hud(f, GAME_HUD_STAGE) == 1 && (int)hud(f, GAME_HUD_STAGES) == 2); // a whole run
     // Only that once: the next scene opens on the title.
     headless_menu(f->bridge, GAME_MENU_TITLE, 0);
     run(f, 0.1f);
@@ -264,6 +269,173 @@ static void test_another_arena(void) {
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_BOARDWALK);
     CHECK(runtime_get_slot(&f->runtime, SLOT_WHEEL)->active);
     fixture_free(f);
+}
+
+// Ends the match with that many points for me, and waits for the results.
+static void finish(fixture *f, int score) {
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->phase = SIM_PHASE_PLAY;
+    match->clock = 1;
+    for (int c = 0; c < SIM_CARS; ++c) {
+        match->cars[c].health = 1.0e6f; // and nobody is wrecked in the last moment
+        match->cars[c].score = c == f->runtime.game.me ? score : 0;
+    }
+    run(f, 3.0f);
+}
+
+static void check_stage(const fixture *f, int stage, int score, int next) {
+    CHECK((int)hud(f, GAME_HUD_STAGE) == stage && (int)hud(f, GAME_HUD_STAGES) == 2);
+    CHECK((int)hud(f, GAME_HUD_RUN_SCORE) == score && (int)hud(f, GAME_HUD_NEXT_ARENA) == next);
+}
+
+// Arcade goes through all arenas, and the points add up.
+static void test_arcade(void) {
+    fixture *f = fixture_new();
+    CHECK((int)hud(f, GAME_HUD_STAGE) == 0); // the title is no stage
+    headless_menu(f->bridge, GAME_MENU_PLAY, 2);
+    run(f, 0.1f);
+    CHECK(sim_get()->length == 3 * 60 * SIM_HZ);
+    check_stage(f, 1, 0, ARENA_NEON_MILE);
+    headless_menu(f->bridge, GAME_MENU_NEXT, 0); // not before it is over
+    run(f, 0.1f);
+    check_stage(f, 1, 0, ARENA_NEON_MILE);
+
+    // Then the Boardwalk's boss, with the same rivals, and what everyone has stays.
+    CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_CLAW && hud(f, GAME_HUD_BOSS_HERE) == 0.0f);
+    int kinds[SIM_CARS], tempers[SIM_CARS];
+    for (int c = 0; c < SIM_CARS; ++c) {
+        kinds[c] = sim_get()->cars[c].kind;
+        tempers[c] = sim_get()->cars[c].bot.temper;
+    }
+    finish(f, 300);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && hud(f, GAME_HUD_BOSS_HERE) == 1.0f);
+    CHECK(sim_get()->boss.kind == SIM_BOSS_CLAW && sim_get()->length == 2 * 60 * SIM_HZ);
+    CHECK(
+        !runtime_get_slot(&f->runtime, SLOT_WHEEL)->active); // the sea has it, and what hung on it
+    CHECK(!runtime_get_slot(&f->runtime, SLOT_GONDOLAS)->active);
+    CHECK((int)hud(f, GAME_HUD_CARS + GAME_HUD_CAR_SCORE) == 300);
+    CHECK((int)hud(f, GAME_HUD_LEADER) == 0 && sim_get()->cars[3].bot.skill == 1);
+    for (int c = 0; c < SIM_CARS; ++c) {
+        CHECK(sim_get()->cars[c].kind == kinds[c]);
+        CHECK(c == 0 || sim_get()->cars[c].bot.temper == tempers[c]);
+    }
+    check_stage(f, 1, 0, ARENA_NEON_MILE);
+    finish(f, 100);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
+    run(f, 1.0f);
+    check_stage(f, 1, 400, ARENA_NEON_MILE); // counted once
+    CHECK((int)hud(f, GAME_HUD_CARS + GAME_HUD_CAR_SCORE) == 400);
+    CHECK(f->outbox.reloads == 0);
+    headless_menu(f->bridge, GAME_MENU_NEXT, 0);
+    run(f, 0.1f);
+    // The page sends its settings again with each scene.
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_BOARDWALK);
+    answer(f, "neon_mile", "neon_mile");
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_NEON_MILE);
+    CHECK(sim_get()->cars[0].score == 0 && sim_get()->cars[3].bot.skill == 2);
+    CHECK((int)hud(f, GAME_HUD_CARS + GAME_HUD_CAR_SCORE) == 0); // each stage from nothing
+    check_stage(f, 2, 400, -1);
+
+    CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_NONE); // nobody waits here
+    finish(f, 250);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
+    check_stage(f, 2, 650, -1);
+    headless_menu(f->bridge, GAME_MENU_NEXT, 0); // that was all
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
+
+    // Again: from the first arena on, with nothing.
+    headless_menu(f->bridge, GAME_MENU_RESTART, 0);
+    run(f, 0.1f);
+    answer(f, "scene", "scene");
+    check_stage(f, 1, 0, ARENA_NEON_MILE);
+    headless_menu(f->bridge, GAME_MENU_TITLE, 0);
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_STAGE) == 0 && (int)hud(f, GAME_HUD_NEXT_ARENA) == -1);
+
+    // It can begin with any.
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_NEON_MILE);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 2);
+    run(f, 0.1f);
+    answer(f, "neon_mile", "neon_mile");
+    check_stage(f, 1, 0, ARENA_BOARDWALK);
+    fixture_free(f);
+}
+
+// Back to the title while the next stage loads, and Play again: that is a new run.
+static void test_a_new_run_while_loading(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_PLAY, 2);
+    run(f, 0.1f);
+    finish(f, 200);
+    if (hud(f, GAME_HUD_BOSS_HERE) == 1.0f) {
+        finish(f, 100);
+    }
+    headless_menu(f->bridge, GAME_MENU_NEXT, 0);
+    run(f, 0.1f);
+    headless_menu(f->bridge, GAME_MENU_TITLE, 0);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "neon_mile", "neon_mile");
+    answer(f, "scene", "scene"); // where a run begins
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY);
+    CHECK((int)hud(f, GAME_HUD_STAGE) == 1 && (int)hud(f, GAME_HUD_RUN_SCORE) == 0);
+    CHECK(sim_get()->arena == ARENA_BOARDWALK);
+    fixture_free(f);
+}
+
+// The next arena can't be downloaded: the stage is played on the Boardwalk, and nobody
+// loses the points they have.
+static void test_a_stage_that_does_not_load(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_PLAY, 2);
+    run(f, 0.1f);
+    finish(f, 200);
+    finish(f, 100); // its boss
+    headless_menu(f->bridge, GAME_MENU_NEXT, 0);
+    run(f, 0.1f);
+    answer(f, "neon_mile", nullptr);
+    answer(f, "scene", "scene");
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_BOARDWALK);
+    check_stage(f, 2, 300, -1);
+    CHECK(f->outbox.reloads == 2);
+    fixture_free(f);
+}
+
+// And if not even that comes, the run ends there: with the results, and what one has.
+static void test_a_run_without_a_network(void) {
+    for (int first = 0; first < 2; ++first) {
+        fixture *f = fixture_new();
+        if (first == 1) {
+            headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_NEON_MILE);
+        }
+        headless_menu(f->bridge, GAME_MENU_PLAY, 2);
+        run(f, 0.1f);
+        if (first == 1) {
+            answer(f, "neon_mile", "neon_mile");
+        }
+        finish(f, 200);
+        bool boss = hud(f, GAME_HUD_BOSS_HERE) == 1.0f;
+        if (boss) {
+            finish(f, 100);
+        }
+        int points = boss ? 300 : 200;
+        CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
+        float match = hud(f, GAME_HUD_MATCH);
+        headless_menu(f->bridge, GAME_MENU_NEXT, 0);
+        run(f, 0.1f);
+        if (first == 0) {
+            answer(f, "neon_mile", nullptr);
+        }
+        answer(f, "scene", nullptr);
+        run(f, 1.0f);
+        CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
+        CHECK(hud(f, GAME_HUD_MATCH) != match); // or the page wouldn't show the new ones
+        CHECK((int)hud(f, GAME_HUD_STAGE) == 1 && (int)hud(f, GAME_HUD_STAGES) == 1);
+        CHECK((int)hud(f, GAME_HUD_RUN_SCORE) == points && hud(f, GAME_HUD_NEXT_ARENA) == -1.0f);
+        CHECK((int)hud(f, GAME_HUD_CARS + GAME_HUD_CAR_SCORE) == points);
+        fixture_free(f);
+    }
 }
 
 // The network can fail in the middle.
@@ -1046,7 +1218,11 @@ int main(void) {
     test_the_camera_follows();
     test_screens();
     test_play_while_loading();
+    test_a_new_run_while_loading();
     test_another_arena();
+    test_arcade();
+    test_a_stage_that_does_not_load();
+    test_a_run_without_a_network();
     test_an_arena_that_does_not_load();
     test_no_arena_loads();
     test_the_first_arena_does_not_load();

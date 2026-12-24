@@ -24,6 +24,18 @@ static vec3 hub(void) {
 
 void ferris_begin(runtime_state *runtime, game_state *game) {
     vec3 at = hub();
+    if (sim_get()->wheel.state == SIM_WHEEL_GONE) { // from the start: the boss is here
+        for (int i = SLOT_WHEEL; i < SLOT_GONDOLAS + GAME_GONDOLAS; ++i) {
+            if (runtime_get_slot(runtime, (uint32_t)i)->active) {
+                runtime_release_slot(runtime, (uint32_t)i);
+            }
+        }
+        for (int i = 0; i < GAME_GONDOLAS; ++i) {
+            game->gondolas[i] = (game_gondola){.flying = true};
+        }
+        game->ferris_rolls = true;
+        return;
+    }
     runtime_spawn_node(runtime, SLOT_WHEEL, "ferris_wheel", at, quat_identity());
     for (int i = 0; i < GAME_GONDOLAS; ++i) {
         runtime_spawn_node(runtime, (uint32_t)(SLOT_GONDOLAS + i), "gondola", at, quat_identity());

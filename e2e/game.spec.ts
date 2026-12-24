@@ -44,7 +44,7 @@ test('a match against bots starts, pauses and goes on', async ({ page }) => {
   await screen('title');
   await page.keyboard.press('Enter');
   await screen('play');
-  await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
+  await expect(page.locator('.match-clock')).toHaveText(/2:5\d/, { timeout: 15_000 });
   await page.keyboard.down('KeyW');
   await page.keyboard.down('KeyJ');
   await expect.poll(() => number(HUD.SPEED)).toBeGreaterThan(5);
@@ -294,7 +294,7 @@ test('two thumbs drive and shoot', async ({ playwright, channel }) => {
     }
     await page.getByRole('button', { name: 'Play', exact: true }).tap();
     await screen('play');
-    await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
+    await expect(page.locator('.match-clock')).toHaveText(/2:5\d/, { timeout: 15_000 });
 
     // It drives by itself.
     await expect.poll(() => number(HUD.SPEED)).toBeGreaterThan(5);
@@ -352,7 +352,7 @@ test('a key the player chose drives the car, also after a reload', async ({ page
   const speed = await page.evaluate(async (path) => (await import(path)).HUD.SPEED as number, layout);
   await page.keyboard.press('Enter');
   await screen('play');
-  await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
+  await expect(page.locator('.match-clock')).toHaveText(/2:5\d/, { timeout: 15_000 });
   await page.keyboard.down('KeyI');
   await expect.poll(() => page.evaluate((i) => (window as any).__awsm.hud[i] as number, speed)).toBeGreaterThan(5);
   await page.keyboard.up('KeyI');
@@ -432,7 +432,7 @@ test('Neon Mile is chosen on the title, loaded when a match starts, and remember
   await expect.poll(heard).toBe(true); // the sound is back, too
   // The Boardwalk's own things stay where they are.
   expect(asked.slice(before).filter((path) => path.endsWith('/bundle/scene.toml'))).toEqual([]);
-  await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
+  await expect(page.locator('.match-clock')).toHaveText(/2:5\d/, { timeout: 15_000 });
   expect(errors).toEqual([]);
 });
 
@@ -500,7 +500,8 @@ test('a high score is signed before the next match', async ({ page }) => {
     const root = document.createElement('div');
     root.id = 'mine';
     document.body.append(root);
-    const hud = new Float32Array(200);
+    const hud = new Float32Array(254);
+    hud[HUD.NEXT_ARENA] = -1;
     hud[HUD.SCREEN] = SCREEN.RESULTS;
     hud[HUD.CARS + CAR.SCORE] = 500;
     const { page } = (window as any).__awsm;
@@ -512,6 +513,56 @@ test('a high score is signed before the next match', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.locator('#mine')).toContainText('ZAP');
   await expect(page.locator('#mine')).toContainText('500');
+});
+
+// Arcade: from one arena's results to the next one, with the points one has.
+test('the results lead to the next arena', async ({ page }) => {
+  test.setTimeout(120_000);
+  const problems: string[] = [];
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
+  page.on('pageerror', (e) => problems.push(e.message));
+  await page.goto(GAME);
+  await expect(page.locator('body')).toHaveAttribute('data-screen', 'title', { timeout: 45_000 });
+  // `match`: 1 shows them on a new page, a later one on the page that is there.
+  const results = (stage: number, stages: number, points: number, next: number, match = 1) =>
+    page.evaluate(async ({ stage, stages, points, next, match, paths }) => {
+      const [{ Screens }, { HUD, SCREEN, ARENA }] = await Promise.all(paths.map((path) => import(path)));
+      const hud = new Float32Array(254);
+      Object.assign(hud, { [HUD.SCREEN]: SCREEN.RESULTS, [HUD.STAGE]: stage, [HUD.STAGES]: stages, [HUD.RUN_SCORE]: points, [HUD.MATCH]: match });
+      hud[HUD.ARENA] = stage === 1 ? ARENA.BOARDWALK : ARENA.NEON_MILE;
+      hud[HUD.NEXT_ARENA] = next;
+      const w = window as any;
+      if (match > 1) return w.mine.update(hud);
+      document.getElementById('mine')?.remove();
+      const root = document.createElement('div');
+      root.id = 'mine';
+      document.body.append(root);
+      w.sent = [];
+      const stand = { online: w.__awsm.page.online, storage: w.__awsm.page.storage, letGo() {}, sendMenu: (action: number) => w.sent.push(action) };
+      w.mine = new Screens(root, stand, { get: () => 'AAA', set() {} }, null, () => ({ text: '' }), () => {});
+      w.mine.update(hud);
+    }, { stage, stages, points, next, match, paths: ['./screens.js', './layout.js'] });
+  const mine = page.locator('#mine');
+
+  await results(1, 2, 700, 2);
+  await expect(mine).toContainText('Stage 1 of 2: The Boardwalk');
+  await expect(mine).toContainText('Your points so far: 700');
+  await expect(mine.locator('input')).toHaveCount(0); // not a high score yet
+  await expect(mine.getByRole('button', { name: 'On to Neon Mile' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const next = await page.evaluate(async (path) => (await import(path)).MENU.NEXT as number, './layout.js');
+  expect(await page.evaluate(() => (window as any).sent)).toEqual([next]);
+  // But no arena comes: the way ends here, and what one has counts.
+  await results(1, 1, 700, -1, 2);
+  await expect(mine.getByRole('button', { name: 'On to Neon Mile' })).toHaveCount(0);
+  await expect(mine.locator('input')).toBeFocused();
+  await expect(mine.getByRole('button', { name: 'Play again' })).toBeVisible();
+
+  await results(2, 2, 1150, -1);
+  await expect(mine).toContainText('Your points: 1150');
+  await expect(mine.locator('input')).toBeFocused();
+  await expect(mine.getByRole('button', { name: 'Play again' })).toBeVisible();
+  expect(problems).toEqual([]);
 });
 
 // The same screens in a real match: a friend's link, the names, and the menu that stops nobody.

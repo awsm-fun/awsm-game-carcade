@@ -22,6 +22,9 @@ void fight_move(sim_match *match, sim_events *events);
 void fight_hurt(sim_match *match, int victim, int by, float amount, sim_how how,
                 sim_events *events);
 
+// Points that aren't for a wreck. They count as they are, also in the last minute.
+void fight_give(sim_match *match, int index, int points, sim_events *events);
+
 // Wrecks a car at once: it fell off, say.
 void fight_wreck(sim_match *match, int victim, int by, sim_how how, sim_events *events);
 

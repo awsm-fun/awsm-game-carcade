@@ -4,7 +4,7 @@ export const LAYOUT = {
   // game_screen
   game_screen: { TITLE: 0, PLAY: 1, PAUSED: 2, RESULTS: 3, GARAGE: 4 },
   // GAME_MENU_*
-  game_menu: { PLAY: 1, PAUSE: 2, RESUME: 3, RESTART: 4, TITLE: 5, GARAGE: 6, SHAKE: 16, CAMERA: 17, WIDE: 18, ARENA: 19, CAR: 20 },
+  game_menu: { PLAY: 1, PAUSE: 2, RESUME: 3, RESTART: 4, TITLE: 5, GARAGE: 6, NEXT: 7, SHAKE: 16, CAMERA: 17, WIDE: 18, ARENA: 19, CAR: 20 },
   // ARENA_*
   arena: { BOARDWALK: 0, PROVING: 1, NEON_MILE: 2 },
   // GAME_HUD_*: where each number is
@@ -37,6 +37,14 @@ export const LAYOUT = {
     SPECIAL_KIND: 31,
     CARS: 32,
     SOUND: 76, // for audio/mixer/src/layout.rs
+    STAGE: 217,
+    STAGES: 218,
+    RUN_SCORE: 219,
+    ARENA: 220,
+    NEXT_ARENA: 221,
+    BOSS: 222,
+    BOSS_HERE: 223,
+    BOSS_HIT: 224,
   },
   // GAME_HUD_CAR_*: the same for each car
   game_hud_car: {
@@ -160,9 +168,12 @@ export const LAYOUT = {
     TRAM: 28,
     THROWN: 29,
     BURST: 30,
+    BOSS: 31,
   },
   // sim_wheel_news: what there is to say about the Ferris wheel
   sim_wheel_news: { HURT: 0, BREAKS: 1, LANDS: 2, CRASHES: 3, SPLASHES: 4 },
+  // sim_boss_news: and about a boss
+  sim_boss_news: { WARNS: 0, SLAMS: 1, DROPS: 2, HURT: 3, FALLS: 4 },
   // SIM_PICKUP_*: the weapons, then the rest
   sim_pickup: { ROCKET: 0, SEEKER: 1, PINBALL: 2, GUM: 3, ZAPPER: 4, REMOTE: 5, SKYROCKET: 6, REPAIR: 7, TURBO: 8, SHIELD: 9, JACKPOT: 10 },
   sim_jackpot: { NONE: 0, MOON: 1, SWAP: 2, TURBO: 3, ARSENAL: 4, TILT: 5 },
@@ -186,4 +197,5 @@ export const NET_HEALTH = LAYOUT.net_health;
 export const PHASE = LAYOUT.sim_phase;
 export const EVENT = LAYOUT.sim_event;
 export const WHEEL = LAYOUT.sim_wheel_news;
+export const BOSS = LAYOUT.sim_boss_news;
 export const PICKUP = LAYOUT.sim_pickup;

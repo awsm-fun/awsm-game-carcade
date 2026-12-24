@@ -5,10 +5,11 @@
 // (dom/runtime/main.js) owns the canvas, the workers, the input plumbing and
 // the panels, and reads what it needs from the exports below.
 
+import { Ahead, nextArenas } from './ahead.js';
 import { GameSound } from './audio.js';
 import { MatchHud, callThem } from './hud.js';
 import { Keys } from './keys.js';
-import { EVENT, HUD, MENU, SCREEN } from './layout.js';
+import { EVENT, HUD, MENU, PHASE, SCREEN } from './layout.js';
 import { Lessons } from './lessons.js';
 import { Net } from './net.js';
 import { Online } from './online.js';
@@ -44,6 +45,7 @@ let touch = null;
 let sound = null;
 let online = null;
 let net = null;
+let ahead = null;
 let gone = true; // no game yet, or a new one that knows no settings
 let lastFrame = 0;
 
@@ -55,6 +57,7 @@ export function installGame(page) {
   page.online = new Online(page.storage);
   net = new Net(page);
   sound = new GameSound();
+  ahead = new Ahead(new URL('./bundle/', import.meta.url).href);
   const tell = (action, value) => {
     if (action === MENU.CAR) page.online.car = value; // the one from the garage, there too
     page.sendMenu(action, value);
@@ -110,6 +113,8 @@ export function onGameFrame(hud) {
   match.online(bannerText(state), namesOf(state) ? state.seats : []);
   match.lesson(lessons.update(hud, dt));
   sound.frame(hud);
+  // Not while it counts down: the start should be smooth.
+  if (playing && hud[HUD.PHASE] === PHASE.PLAY) ahead.want(nextArenas(hud, state.stage === 'waiting'));
 }
 
 // The player pressed one of KEY_CODES or PAD_BUTTONS.

@@ -169,7 +169,8 @@ typedef enum sim_event_type {
     SIM_EVENT_SAVED,   // a shield or a parry took it: other = by whom or -1
     SIM_EVENT_PARRY,   // the bumper flashes; value = 1 when it threw something back
     SIM_EVENT_WRECK,   // other = by whom or -1, value = sim_how
-    SIM_EVENT_POINTS,  // value = how many, other = for a wreck: the multiplier; 0: for helping
+    SIM_EVENT_POINTS,  // value = how many, other = for a wreck: the multiplier;
+                       // 0: for helping; -1: from a boss
     SIM_EVENT_PICKUP,  // other = SIM_PICKUP_*
     SIM_EVENT_PHASE,   // value = the new sim_phase
     SIM_EVENT_ZAP,     // from `where` along `normal`, value = how far, other = car or -1
@@ -185,6 +186,7 @@ typedef enum sim_event_type {
     SIM_EVENT_TRAM,    // it is announced: value = seconds until it comes in at `where`
     SIM_EVENT_THROWN,  // a wave or a whirlpool threw a car: other = whose, value = how hard, 0 .. 1
     SIM_EVENT_BURST,   // the whirlpool of a car burst
+    SIM_EVENT_BOSS,    // other = sim_boss_news, car = whom it is about or -1
     SIM_EVENT_TYPES,
 } sim_event_type;
 
@@ -373,6 +375,36 @@ typedef struct sim_big_wheel {
     uint8_t threw[SIM_CARS]; // ticks in which it isn't said again that a shield held
 } sim_big_wheel;
 
+// Who waits at the end of an arena in Arcade, in a match of its own. Never online.
+enum { SIM_BOSS_NONE, SIM_BOSS_CLAW }; // claw.h
+
+typedef enum sim_boss_state {
+    SIM_BOSS_LOOKS, // for whom it is after
+    SIM_BOSS_AIMS,  // it stands still, and strikes next
+    SIM_BOSS_LIES,  // it missed
+    SIM_BOSS_RISES,
+    SIM_BOSS_LIFTS, // it has a car
+    SIM_BOSS_CARRIES,
+    SIM_BOSS_BEATEN,
+} sim_boss_state;
+
+typedef enum sim_boss_news {
+    SIM_BOSS_WARNS, // value = seconds until it strikes at `where`
+    SIM_BOSS_SLAMS, // car = whom it caught, or -1
+    SIM_BOSS_DROPS, // car = whom it held
+    SIM_BOSS_HURT,  // value = how often now
+    SIM_BOSS_FALLS, // value = seconds that were left
+} sim_boss_news;
+
+typedef struct sim_boss {
+    uint8_t kind, state;
+    uint8_t hit;    // a bit for each of its weak places that is done
+    int8_t holds;   // a car, or -1
+    uint16_t ticks; // in this state, or left of it
+    uint16_t near;  // ticks it has been over its prey
+    b3Vec3 at, to;  // where it is, and where it carries a car
+} sim_boss;
+
 typedef enum sim_phase {
     SIM_PHASE_FREE,      // no clock and no end: driving around, or waiting for others
     SIM_PHASE_COUNTDOWN, // everyone stands still
@@ -402,6 +434,7 @@ typedef struct sim_match {
     uint32_t clock; // ticks left of it
     uint32_t length;
     b3BodyId tram; // null: there is none in this arena
+    sim_boss boss;
 } sim_match;
 
 typedef struct sim_setup {
@@ -410,6 +443,7 @@ typedef struct sim_setup {
     uint8_t bots[SIM_CARS]; // 0: a person; 1 .. 3: a bot, and how good
     uint32_t seed;
     uint32_t length; // ticks; 0: no countdown, no clock, no end
+    uint8_t boss;    // SIM_BOSS_*
 } sim_setup;
 
 // Starts a match, dropping the one before it.
