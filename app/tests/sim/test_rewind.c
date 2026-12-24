@@ -35,11 +35,11 @@ static const struct {
     // The other cars.
     {ARENA_BOARDWALK,
      {CAR_KAHUNA, CAR_RIPTIDE, CAR_KAHUNA, CAR_RIPTIDE},
-     0xeb3796cfb51c49c9ull,
+     0xce82c4d22f3315f8ull,
      SIM_BOSS_NONE},
     {ARENA_BOARDWALK,
      {CAR_STRETCH, CAR_KAHUNA, CAR_STRETCH, CAR_STRETCH},
-     0xc59f0d256ff65cb7ull,
+     0x128f9db1c8428e66ull,
      SIM_BOSS_NONE},
     {ARENA_BOARDWALK,
      {CAR_MULCH, CAR_STRETCH, CAR_STRETCH, CAR_MULCH},
