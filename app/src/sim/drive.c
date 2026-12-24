@@ -343,6 +343,10 @@ static void drive_on_ground(sim_car *car, const car_spec *spec, const axes *a, f
         way = b3MulSub(way, car->steer * (car->drive > 0.0f ? 1.0f : -1.0f), a->left);
     }
     way = b3Normalize(b3MulSub(way, b3Dot(way, normal), normal));
+    // Wheels find a wall too, when the car climbs it. The engine doesn't push it up there.
+    if (normal.y < 0.6f && accel * way.y > 0.0f) {
+        accel = 0.0f;
+    }
 
     float mass = spec->mass;
     b3Pos centre = b3Body_GetWorldCenter(car->body);
