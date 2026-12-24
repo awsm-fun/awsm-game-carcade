@@ -58,6 +58,7 @@ fn make(family: Family, sr: f32) -> Box<dyn Runs> {
         Family::Flight => Box::new(flight::Flight::new(sr)),
         Family::Place => Box::new(place::Place::new(sr)),
         Family::Interface => Box::new(interface::Interface::new(sr)),
+        Family::Music => Box::new(music::Music::new(sr)),
     }
 }
 
@@ -244,11 +245,9 @@ impl Mixer {
         }
     }
 
-    /// The next block. `music` comes from elsewhere on the page. `watch` sees every
-    /// voice's part, for measuring.
+    /// The next block. `watch` sees every voice's part, for measuring.
     pub fn run(
         &mut self,
-        music: &Sides,
         left: &mut [f32; BLOCK],
         right: &mut [f32; BLOCK],
         mut watch: impl FnMut(Family, usize, &Sides),
@@ -289,11 +288,6 @@ impl Mixer {
                     }
                 }
                 watch(spec.family, index, &out);
-            }
-        }
-        for (side, music) in mix.iter_mut().zip(music) {
-            for (i, (sum, x)) in side.iter_mut().zip(music).enumerate() {
-                *sum += x * volume(Bus::Music, i);
             }
         }
         let [l, r] = &mix;
@@ -356,7 +350,7 @@ mod tests {
         let (mut all, mut each) = (0.0, [0.0; FAMILIES.len()]);
         for _ in 0..blocks {
             let [mut l, mut r] = [[0.0; BLOCK]; 2];
-            mixer.run(&[[0.0; BLOCK]; 2], &mut l, &mut r, |family, _, out| {
+            mixer.run(&mut l, &mut r, |family, _, out| {
                 let family = family as usize;
                 each[family] = peak(each[family], out, FAMILIES[family].name);
             });
@@ -402,6 +396,19 @@ mod tests {
         for (family, peak) in FAMILIES.iter().zip(each) {
             assert!(peak > HEARD, "{}: {peak}", family.name);
         }
+    }
+
+    #[test]
+    fn the_music_has_a_volume_of_its_own() {
+        let after = |music: f32| {
+            let mut mixer = Mixer::new(48_000.0);
+            mixer.tell(&[message::VOLUMES as f32, 1.0, 0.0, 0.0, music]);
+            loudest(&mut mixer, 400);
+            mixer.tell(&frame_message(&busy(game_screen::PLAY)));
+            loudest(&mut mixer, 1500)
+        };
+        assert!(after(1.0) > 0.01, "only the music is on");
+        assert!(after(0.0) < 1.0e-4, "nothing is on");
     }
 
     #[test]

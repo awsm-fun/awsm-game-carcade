@@ -92,7 +92,6 @@ fn main() {
     let mut mine: Vec<Stereo> = vec![Vec::new(); 2];
     let mut blocks: Vec<f64> = Vec::new();
     let (mut done, mut frame) = (0usize, 0usize);
-    let none = [[0.0f32; BLOCK]; 2];
 
     while let Some((mut hud, cues)) = recording.next() {
         // Somebody has to be driving: the recording's car is one of the bots.
@@ -106,7 +105,7 @@ fn main() {
         while done < frame * SR as usize / 60 && done < end {
             let (mut l, mut r) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
             let mut parts: Vec<(Family, usize, [[f32; BLOCK]; 2])> = Vec::with_capacity(64);
-            mixer.run(&none, &mut l, &mut r, |family, index, out| {
+            mixer.run(&mut l, &mut r, |family, index, out| {
                 parts.push((family, index, *out))
             });
             let took = begin.elapsed().as_secs_f64();

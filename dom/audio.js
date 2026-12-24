@@ -20,7 +20,7 @@ async function loadCode() {
 // The one node that all sound comes from.
 async function makeNode(ctx, module) {
   await ctx.audioWorklet.addModule(new URL('worklet.js', PARTS));
-  return new AudioWorkletNode(ctx, 'carcade-mixer', { outputChannelCount: [2], processorOptions: { module } });
+  return new AudioWorkletNode(ctx, 'carcade-mixer', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module } });
 }
 
 // Whether the browser would let sound start now.

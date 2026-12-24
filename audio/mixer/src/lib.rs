@@ -29,7 +29,6 @@ mod module {
     struct Module {
         mixer: Mixer,
         inbox: [f32; INBOX],
-        input: [[f32; BLOCK]; 2],
         output: [[f32; BLOCK]; 2],
     }
 
@@ -47,7 +46,6 @@ mod module {
         let module = Module {
             mixer: Mixer::new(sample_rate),
             inbox: [0.0; INBOX],
-            input: [[0.0; BLOCK]; 2],
             output: [[0.0; BLOCK]; 2],
         };
         MODULE.with_borrow_mut(|m| *m = Some(Box::new(module)));
@@ -61,10 +59,6 @@ mod module {
     #[no_mangle]
     pub extern "C" fn inbox_size() -> usize {
         INBOX
-    }
-    #[no_mangle]
-    pub extern "C" fn input() -> usize {
-        with(|m| m.input.as_ptr() as usize)
     }
     #[no_mangle]
     pub extern "C" fn output() -> usize {
@@ -81,12 +75,12 @@ mod module {
         with(|m| m.mixer.tell(&m.inbox[..count.min(INBOX)]));
     }
 
-    /// The next `BLOCK` samples, from the input (music) to the output.
+    /// The next `BLOCK` samples, to the output.
     #[no_mangle]
     pub extern "C" fn run() {
         with(|m| {
             let [left, right] = &mut m.output;
-            m.mixer.run(&m.input, left, right, |_, _, _| {});
+            m.mixer.run(left, right, |_, _, _| {});
         });
     }
 }

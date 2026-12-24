@@ -27,12 +27,16 @@ pub mod game_screen {
     pub const PLAY: u32 = 1;
     pub const PAUSED: u32 = 2;
     pub const RESULTS: u32 = 3;
+    pub const GARAGE: u32 = 4;
 }
 pub mod game_cue {
     pub const CAR: u32 = 0;
     pub const OTHER: u32 = 1;
     pub const NORMAL: u32 = 2;
     pub const MADE_OF: u32 = 5;
+}
+pub mod sim_points {
+    pub const DOUBLE_FOR: u32 = 60;
 }
 pub mod sim_phase {
     pub const FREE: u32 = 0;

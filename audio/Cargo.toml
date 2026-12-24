@@ -8,6 +8,7 @@
 #   sounds/weapon     what is fired and what blows up
 #   sounds/flight     what is in the air: rocket, seeker, pinball, remote, skyrocket
 #   sounds/interface  countdown, points, warnings, menus
+#   sounds/music      the band: title, match, last minute
 #   sounds/place      the sea and the gulls
 #   sounds/master     the last thing before the speakers: nothing gets louder than it may
 #   sounds/dsp        what they share: noise, filters, resonators; and the measuring
@@ -35,6 +36,7 @@ engine = { path = "sounds/engine" }
 flight = { path = "sounds/flight" }
 impact = { path = "sounds/impact" }
 interface = { path = "sounds/interface" }
+music = { path = "sounds/music" }
 master = { path = "sounds/master" }
 place = { path = "sounds/place" }
 road = { path = "sounds/road" }

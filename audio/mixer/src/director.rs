@@ -18,6 +18,7 @@ use dsp::settle;
 use flight::Kind as Fly;
 use impact::Kind as Blow;
 use interface::Kind as Say;
+use music::Scene;
 use weapon::Kind as Fire;
 
 const CARS: usize = 4;
@@ -89,6 +90,8 @@ mod level {
     pub const FLIGHT: f32 = 0.8;
     pub const PLACE: f32 = 0.24;
     pub const INTERFACE: f32 = 0.8;
+    pub const MUSIC: f32 = 0.7;
+    pub const MUSIC_TITLE: f32 = 1.1;
     /// Behind the title and the results.
     pub const BACKGROUND: f32 = 0.45;
 }
@@ -176,6 +179,10 @@ pub struct Director {
     back: Option<f32>,
     /// How far a blast has pushed the engines down.
     pressed: f32,
+    /// How far the music steps back for something that matters more.
+    bows: f32,
+    /// Which tune it is: another one for every match.
+    tune: f32,
     impacts: [Slot; 8],
     weapons: [Slot; 11],
     /// What you do, what the game tells you, and the slot machine.
@@ -208,6 +215,12 @@ pub struct Director {
 }
 
 const GUNS: usize = 4;
+const MUSIC: Voice = Voice {
+    family: Family::Music,
+    index: 0,
+};
+/// Seconds: points count double, and the music knows it.
+const LAST_MINUTE: f32 = crate::layout::sim_points::DOUBLE_FOR as f32;
 /// The slot machine's among the interface's voices.
 const MACHINE: usize = 2;
 
@@ -225,6 +238,8 @@ impl Default for Director {
             world: 0.0,
             back: Some(-RETURN),
             pressed: 0.0,
+            bows: 0.0,
+            tune: 0.0,
             impacts: Default::default(),
             weapons: Default::default(),
             words: Default::default(),
@@ -269,6 +284,14 @@ impl Director {
         let get = |i: u32| hud[i as usize];
         if get(game_hud::MATCH) != self.match_ {
             self.match_ = get(game_hud::MATCH);
+            // Only what is played gets another tune. The title counts a new match for every car
+            // one looks at.
+            if get(game_hud::SCREEN) as u32 == game_screen::PLAY || self.tune == 0.0 {
+                // When you started it is as good as dice.
+                self.tune = (self.match_ * 7919.0 + now * 1000.0)
+                    .floor()
+                    .rem_euclid(1.0e6);
+            }
             self.forget(stage);
             // What the interface said, it said of the old one.
             self.count = 0;
@@ -293,6 +316,7 @@ impl Director {
                 _ => level::BACKGROUND,
             };
         self.pressed = settle(self.pressed * (-dt / 0.22).exp());
+        self.bows = settle(self.bows * (-dt / 0.4).exp());
         self.listen(stage, sound);
         for car in 0..CARS {
             let health = hud[(game_hud::CARS
@@ -308,6 +332,7 @@ impl Director {
         self.fly(stage, &sound[game_sound::SHOT as usize..]);
         self.burn(stage, &sound[game_sound::FIRE as usize..]);
         self.ambience(stage);
+        self.music(stage, hud);
         if self.screen == game_screen::PLAY {
             self.warn(stage, hud);
         }
@@ -332,6 +357,7 @@ impl Director {
                 stage.set(Voice { family, index }, "gain", 0.0);
             }
         }
+        stage.set(MUSIC, "gain", 0.0);
         self.world = 0.0;
         self.back = None;
     }
@@ -617,6 +643,36 @@ impl Director {
         stage.set(voice, "gain", level::PLACE * self.world.max(0.0));
     }
 
+    /// The band knows which screen this is and how long the match still lasts.
+    fn music(&mut self, stage: &mut impl Stage, hud: &[f32]) {
+        let get = |i: u32| hud[i as usize];
+        // It stands still, and goes on from there.
+        let plays = self.screen != game_screen::PAUSED;
+        stage.set(MUSIC, "play", if plays { 1.0 } else { 0.0 });
+        if !plays {
+            return;
+        }
+        let clock = get(game_hud::CLOCK);
+        let (scene, left, level) = match self.screen {
+            game_screen::PLAY => match get(game_hud::PHASE) as u32 {
+                sim_phase::COUNTDOWN => (Scene::Wait, clock, level::MUSIC),
+                sim_phase::PLAY if clock > LAST_MINUTE => {
+                    (Scene::Match, clock - LAST_MINUTE, level::MUSIC)
+                }
+                sim_phase::PLAY => (Scene::Last, clock, level::MUSIC),
+                sim_phase::OVER => (Scene::Over, -1.0, level::MUSIC),
+                _ => (Scene::Match, -1.0, level::MUSIC),
+            },
+            game_screen::RESULTS => (Scene::Over, -1.0, level::MUSIC),
+            _ => (Scene::Title, -1.0, level::MUSIC_TITLE),
+        };
+        stage.set(MUSIC, "scene", scene as u32 as f32);
+        stage.set(MUSIC, "seed", self.tune);
+        stage.set(MUSIC, "clock", left);
+        stage.set(MUSIC, "duck", self.bows.max(self.pressed).min(1.0));
+        stage.set(MUSIC, "gain", level);
+    }
+
     /// What the numbers say that no event does.
     fn warn(&mut self, stage: &mut impl Stage, hud: &[f32]) {
         let get = |i: u32| hud[i as usize];
@@ -699,6 +755,9 @@ impl Director {
                     cue.made_of() as u32
                 };
                 self.blow(stage, kind, cue.value, cue.at, level::IMPACT);
+                if mine {
+                    self.bows = self.bows.max(dsp::ramp(cue.value, 6.0, 16.0));
+                }
             }
             sim_event::PROP => {
                 if fresh(&mut self.prop_hit, self.now, cue.value) {
@@ -751,6 +810,7 @@ impl Director {
                 let far = length(sub(cue.at, self.ear));
                 let press = 0.6 * (cue.value / 6.0).min(1.0) * (1.0 - far / 35.0).max(0.0);
                 self.pressed = self.pressed.max(press);
+                self.bows = self.bows.max(press);
             }
             sim_event::SAVED => self.fire(stage, Fire::Saved, 1.0, cue.at, mine, &REACH_IMPACT),
             sim_event::PARRY => {
@@ -1001,6 +1061,10 @@ impl Director {
             index,
         };
         self.words[index].count += 1.0;
+        // The countdown and the last seconds are on the beat: they need no room.
+        if index > 0 && !matches!(kind, Say::Count | Say::Tick) {
+            self.bows = self.bows.max(0.8);
+        }
         stage.set(voice, "kind", kind as u32 as f32);
         stage.set(voice, "power", power);
         stage.set(voice, "gain", level::INTERFACE);
@@ -1140,6 +1204,87 @@ mod tests {
         h[c + 2] = 30.0;
         d.frame(&mut s, &h, 1.1);
         assert!(s.get(Family::Engine, 3, "doppler") < 0.95);
+    }
+
+    #[test]
+    fn the_music_knows_where_it_is() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut h = hud(game_screen::TITLE);
+        let get = |s: &Heard, param| s.get(Family::Music, 0, param);
+        d.frame(&mut s, &h, 1.0);
+        assert_eq!(get(&s, "scene"), Scene::Title as u32 as f32);
+        let title = get(&s, "gain");
+        h[game_hud::SCREEN as usize] = game_screen::PLAY as f32;
+        for (phase, clock, scene, left) in [
+            (sim_phase::COUNTDOWN, 3.0, Scene::Wait, 3.0),
+            (sim_phase::PLAY, 299.0, Scene::Match, 239.0),
+            (sim_phase::PLAY, 60.0, Scene::Last, 60.0),
+            (sim_phase::PLAY, 5.0, Scene::Last, 5.0),
+            (sim_phase::OVER, 0.0, Scene::Over, -1.0),
+            (sim_phase::FREE, 0.0, Scene::Match, -1.0),
+        ] {
+            h[game_hud::PHASE as usize] = phase as f32;
+            h[game_hud::CLOCK as usize] = clock;
+            d.frame(&mut s, &h, 2.0);
+            assert_eq!(get(&s, "scene"), scene as u32 as f32, "{phase} {clock}");
+            assert_eq!(get(&s, "clock"), left, "{phase} {clock}");
+        }
+        assert!(get(&s, "gain") < title);
+
+        // It stands still in a pause, and goes on with the same tune.
+        let tune = get(&s, "seed");
+        h[game_hud::SCREEN as usize] = game_screen::PAUSED as f32;
+        d.frame(&mut s, &h, 3.0);
+        assert_eq!(get(&s, "play"), 0.0);
+        h[game_hud::SCREEN as usize] = game_screen::PLAY as f32;
+        d.frame(&mut s, &h, 9.0);
+        assert_eq!((get(&s, "play"), get(&s, "seed")), (1.0, tune));
+        // Another match, another tune, also if it is the first one on this page again. But the
+        // title goes on, however many cars one looks at.
+        for screen in [game_screen::TITLE, game_screen::GARAGE] {
+            for _ in 0..3 {
+                h[game_hud::SCREEN as usize] = screen as f32;
+                h[game_hud::MATCH as usize] += 1.0;
+                d.frame(&mut s, &h, 9.5);
+                assert_eq!(get(&s, "seed"), tune, "{screen}");
+                assert_eq!(get(&s, "scene"), Scene::Title as u32 as f32);
+            }
+        }
+        h[game_hud::SCREEN as usize] = game_screen::PLAY as f32;
+        h[game_hud::MATCH as usize] += 1.0;
+        d.frame(&mut s, &h, 10.0);
+        assert_ne!(get(&s, "seed"), tune);
+        d.leave(&mut s);
+        assert_eq!(get(&s, "gain"), 0.0);
+    }
+
+    #[test]
+    fn the_music_steps_back_for_a_blast_a_crash_and_a_warning() {
+        let quiet = |happens: &dyn Fn(&mut Director, &mut Heard, &mut Vec<f32>)| {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            let mut h = hud(game_screen::PLAY);
+            h[game_hud::PHASE as usize] = sim_phase::PLAY as f32;
+            h[game_hud::CLOCK as usize] = 100.0;
+            d.frame(&mut s, &h, 5.0);
+            assert_eq!(s.get(Family::Music, 0, "duck"), 0.0);
+            happens(&mut d, &mut s, &mut h);
+            d.frame(&mut s, &h, 5.016);
+            d.frame(&mut s, &h, 5.032);
+            let duck = s.get(Family::Music, 0, "duck");
+            for i in 1..60 {
+                d.frame(&mut s, &h, 5.0 + 0.1 * i as f32);
+            }
+            assert!(s.get(Family::Music, 0, "duck") < 0.01, "it comes back");
+            duck
+        };
+        let blast = quiet(&|d, s, _| {
+            d.cue(s, &cue(sim_event::EXPLODE, 1, 6.0, [3.0, 0.0, 0.0]));
+        });
+        let crash = quiet(&|d, s, _| d.cue(s, &cue(sim_event::HIT, 0, 15.0, [1.0, 0.0, 0.0])));
+        let warning = quiet(&|_, _, h| h[game_hud::THREAT as usize] = 1.0);
+        let touch = quiet(&|d, s, _| d.cue(s, &cue(sim_event::HIT, 0, 2.0, [1.0, 0.0, 0.0])));
+        println!("{blast} {crash} {warning} {touch}");
+        assert!(blast > 0.4 && crash > 0.5 && warning > 0.5 && touch == 0.0);
     }
 
     #[test]

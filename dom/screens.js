@@ -254,6 +254,7 @@ export class Screens {
       volume('Everything', 'volume'),
       volume('Effects', 'effects'),
       volume('Engines', 'engines'),
+      volume('Music', 'music'),
       button('Back', () => this.#show('settings'), 'main back'),
     );
   }

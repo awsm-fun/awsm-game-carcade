@@ -325,8 +325,9 @@ silent until then. If it makes no sound in the air, leave it out in `is_heard` i
 `app/src/game/sound.c`, so that it doesn't take the place of something that does.
 **A new car** is a row of numbers in `SPECS` (`audio/sounds/engine/`: how it fires, its gears,
 its pipes, its horn) and one in `BODIES` (`audio/sounds/road/`: its tyres and how it lands). A
-test counts the rows, and others say if two cars sound too much alike. Music goes into the
-worklet's input, which has its own volume.
+test counts the rows, and others say if two cars sound too much alike. The
+music is a voice as well (`audio/sounds/music/`): `score.rs` makes it up as it goes, from the
+match's own dice, and the director tells it how long the last minute is still away.
 
 ## The lobby
 
