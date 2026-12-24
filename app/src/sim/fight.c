@@ -429,7 +429,9 @@ static void end_shot(sim_match *m, sim_shot *shot, b3Vec3 at, int direct, sim_ev
         fight_hurt(m, direct, shot->owner, shot->damage, how, events);
     }
     if (shot->kind == SIM_WEAPON_PINBALL) {
-        explode(m, at, 2.5f, 0.0f, 4.0f + 0.12f * shot->damage, shot->owner, -1, how, events);
+        // Parried back and forth it does ever more harm, but it doesn't push ever harder.
+        float gained = b3MinFloat(shot->damage, PINBALL_DAMAGE + PINBALL_BOUNCES * PINBALL_GAIN);
+        explode(m, at, 2.5f, 0.0f, 4.0f + 0.12f * gained, shot->owner, -1, how, events);
     } else {
         // Whoever was hit has had its damage; the others get a part. A remote does all
         // of its harm this way: it hits nobody, it waits.
