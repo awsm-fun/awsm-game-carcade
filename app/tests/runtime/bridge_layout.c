@@ -472,7 +472,15 @@ int main(void) {
     entry("reels", SIM_EVENT_REELS);
     entry("jackpot", SIM_EVENT_JACKPOT);
     entry("ball", SIM_EVENT_BALL);
+    entry("wheel", SIM_EVENT_WHEEL);
     entry("tram", SIM_EVENT_TRAM);
+
+    group("sim_wheel_news");
+    entry("hurt", SIM_WHEEL_HURT);
+    entry("breaks", SIM_WHEEL_BREAKS);
+    entry("lands", SIM_WHEEL_LANDS);
+    entry("crashes", SIM_WHEEL_CRASHES);
+    entry("splashes", SIM_WHEEL_SPLASHES);
 
     group("sim_pickup");
     entry("rocket", SIM_WEAPON_ROCKET);

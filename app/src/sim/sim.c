@@ -12,6 +12,7 @@
 #include "sim/special.h"
 #include "sim/tram.h"
 #include "sim/tuning.h"
+#include "sim/wheel.h"
 
 // Lives in the block, so it is saved and restored with the physics. The block
 // never moves, so neither does this.
@@ -87,6 +88,7 @@ void sim_start(const sim_setup *setup) {
     match->clock = setup->length > 0 ? COUNTDOWN : 0;
     nav_build(match);
     fight_start(match);
+    wheel_start(match);
     bots_start(match);
 }
 
@@ -166,6 +168,10 @@ static void bring_back(int index, bool wreck, sim_events *events) {
                 room = b3MinFloat(
                     room, b3DistanceSquared(match->cars[c].position, (b3Vec3){p[0], p[1], p[2]}));
             }
+        }
+        b3Vec3 away;
+        if (wheel_comes_by(match, (b3Vec3){p[0], p[1], p[2]}, 3.0f, &away)) {
+            room = 0.0f; // not in front of the Ferris wheel
         }
         if (room > best_room) {
             best_room = room;
@@ -285,6 +291,7 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
     fight_rams(match, before, &hits, events);
     tram_hit(match, events);
     fight_move(match, events);
+    wheel_move(match, events);
     for (int i = 0; i < SIM_CARS; ++i) {
         sim_car *car = &match->cars[i];
         if (car->wrecked == 0 && car->position.y < fall) {
@@ -397,6 +404,9 @@ uint64_t sim_hash(void) {
     uint32_t clock[] = {match->phase, match->clock, match->jackpot, match->jackpot_reels,
                         match->jackpot_left};
     mix(&hash, clock, sizeof clock);
+    const sim_big_wheel *wheel = &match->wheel;
+    float rolls[] = {(float)wheel->state, wheel->health, wheel->way, wheel->height};
+    mix(&hash, rolls, sizeof rolls);
     for (int i = 0; i < match->prop_count; ++i) {
         mix_body(&hash, match->props[i].body);
     }

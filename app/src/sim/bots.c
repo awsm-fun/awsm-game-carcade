@@ -7,6 +7,7 @@
 #include "sim/nav.h"
 #include "sim/tram.h"
 #include "sim/tuning.h"
+#include "sim/wheel.h"
 
 // How good they are: by skill, 1 .. 3.
 static const struct {
@@ -324,6 +325,19 @@ sim_input bots_drive(sim_match *m, int index) {
         bot->back -= 1;
         drive = -1.0f;
         steer = steer > 0.0f ? -1.0f : 1.0f;
+        input.buttons &= (uint16_t)~SIM_BUTTON_HANDBRAKE;
+    }
+
+    // ── The Ferris wheel ──
+    b3Vec3 out;
+    if (wheel_comes_by(m, b3MulAdd(car->position, 0.4f, car->velocity),
+                       0.8f + 0.7f * (float)bot->skill, &out)) {
+        b3Vec3 aside = b3InvRotateVector(car->rotation, out);
+        float turn = b3Atan2(-aside.x, aside.z);
+        bool behind = b3AbsFloat(turn) > 1.9f && car->speed < 6.0f;
+        drive = behind ? -1.0f : 1.0f;
+        steer = b3ClampFloat(turn * 2.2f, -1.0f, 1.0f) * drive;
+        off = 1.0f; // no turbo
         input.buttons &= (uint16_t)~SIM_BUTTON_HANDBRAKE;
     }
 

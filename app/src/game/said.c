@@ -17,6 +17,8 @@ static uint32_t most_apart(const sim_event *event) {
     switch (event->type) {
     case SIM_EVENT_SHOT:
         return APART_SHOT;
+    case SIM_EVENT_WHEEL: // its hub is hit as often as the gun shoots
+        return event->other == SIM_WHEEL_HURT ? APART_SHOT : APART_RARE;
     case SIM_EVENT_HIT:
     case SIM_EVENT_PROP:
     case SIM_EVENT_HURT:

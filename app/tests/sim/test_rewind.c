@@ -22,10 +22,10 @@ static const struct {
     uint8_t arena, cars[SIM_CARS];
     uint64_t hash;
 } EXPECTED[] = {
-    {ARENA_BOARDWALK, {0}, 0xe1b756a46cf77b88ull},
+    {ARENA_BOARDWALK, {0}, 0xc71d7be0a05fdd48ull},
     // And with one of each car.
-    {ARENA_BOARDWALK, {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, 0x482fc1cf6547f6b5ull},
-    {ARENA_NEON_MILE, {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, 0x9317b909868ef9efull},
+    {ARENA_BOARDWALK, {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, 0x63dc60f7b05df4a9ull},
+    {ARENA_NEON_MILE, {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, 0x96b98647447f1eeeull},
 };
 
 enum {

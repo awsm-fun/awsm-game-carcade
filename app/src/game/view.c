@@ -4,6 +4,7 @@
 
 #include <math.h>
 
+#include "game/ferris.h"
 #include "game/hud.h"
 #include "sim/arena.h"
 #include "sim/cars.h"
@@ -11,6 +12,7 @@
 #include "sim/special.h"
 #include "sim/tram.h"
 #include "sim/tuning.h"
+#include "sim/wheel.h"
 
 // Scene nodes. Every slot is a copy. The four cars of a match differ in paint and
 // markings, so there is one node for each seat.
@@ -59,10 +61,6 @@ static const char *const PICKUP_NODES[SIM_PICKUP_KINDS] = {
     [SIM_PICKUP_JACKPOT] = "pickup_jackpot",
 };
 
-// The Ferris wheel's middle and size, as in tools/art/boardwalk.py.
-static const vec3 WHEEL_HUB = {0.0f, 17.5f, 4.0f};
-constexpr float WHEEL_RADIUS = 11.0f;
-constexpr float WHEEL_SPEED = 0.09f; // rad/s
 static const vec3 CAROUSEL = {-22.0f, 0.0f, 24.0f};
 constexpr float CAROUSEL_SPEED = 0.42f;
 
@@ -131,31 +129,39 @@ static float water(void) {
     return arena_get_spec(sim_get()->arena)->fall + 0.8f;
 }
 
-// The wheel turns, and what hangs from it stays upright.
-static void step_boardwalk(runtime_state *runtime, const game_state *game, bool teleport) {
-    float turned = fmodf(game->time * WHEEL_SPEED, 2.0f * MATH3D_PI);
-    runtime_set_pose(runtime, SLOT_WHEEL, WHEEL_HUB,
-                     quat_from_axis_angle((vec3){1.0f, 0.0f, 0.0f}, turned), teleport);
+static void add_puff(runtime_state *runtime, game_state *game, const char *node, vec3 at,
+                     float size, int life);
+
+// The Ferris wheel's gondolas burst, dust comes from under it, and the ground shakes for
+// whoever is near.
+static void step_rolling(runtime_state *runtime, game_state *game) {
+    const sim_match *match = sim_get();
     for (int i = 0; i < GAME_GONDOLAS; ++i) {
-        float angle = turned + 2.0f * MATH3D_PI * (float)i / (float)GAME_GONDOLAS;
-        vec3 at = {0.0f, WHEEL_RADIUS * cosf(angle), WHEEL_RADIUS * sinf(angle)};
-        float swing = 0.05f * sinf(game->time * 0.9f + (float)i * 1.7f);
-        runtime_set_pose(runtime, (uint32_t)(SLOT_GONDOLAS + i), vec3_add(WHEEL_HUB, at),
-                         quat_from_axis_angle((vec3){1.0f, 0.0f, 0.0f}, swing), teleport);
+        if (game->gondolas[i].burst) {
+            add_puff(runtime, game, i % 2 == 0 ? "fx_spark" : "fx_dust", game->gondolas[i].position,
+                     2.6f, 50);
+        }
     }
+    if (!wheel_is_loose(match) || match->wheel.speed < 4.0f || match->tick % 7 != 0) {
+        return;
+    }
+    vec3 foot = to_vec3(wheel_look(match).hub);
+    foot.y -= WHEEL_RADIUS;
+    if (foot.y > water()) {
+        add_puff(runtime, game, match->tick % 3 == 0 ? "fx_spark" : "fx_dust",
+                 vec3_add(foot, (vec3){0.0f, 0.6f, 0.0f}), 2.4f, 48);
+        float far = vec3_length(vec3_sub(foot, to_vec3(match->cars[game->me].position)));
+        follow_shake(&game->follow, 0.3f * clampf(1.0f - far / 45.0f, 0.0f, 1.0f) * game->shake);
+    }
+}
+
+static void step_boardwalk(runtime_state *runtime, game_state *game, bool teleport) {
+    ferris_step(runtime, game, teleport);
+    step_rolling(runtime, game);
     runtime_set_pose(runtime, SLOT_CAROUSEL, CAROUSEL,
                      quat_from_axis_angle((vec3){0.0f, 1.0f, 0.0f},
                                           fmodf(game->time * CAROUSEL_SPEED, 2.0f * MATH3D_PI)),
                      teleport);
-}
-
-static void begin_boardwalk(runtime_state *runtime) {
-    runtime_spawn_node(runtime, SLOT_WHEEL, "ferris_wheel", WHEEL_HUB, quat_identity());
-    for (int i = 0; i < GAME_GONDOLAS; ++i) {
-        runtime_spawn_node(runtime, (uint32_t)(SLOT_GONDOLAS + i), "gondola", WHEEL_HUB,
-                           quat_identity());
-    }
-    runtime_spawn_node(runtime, SLOT_CAROUSEL, "carousel", CAROUSEL, quat_identity());
 }
 
 // The tram, the gates that let it in and out, and the lamps that warn of it.
@@ -270,7 +276,8 @@ void view_begin(runtime_state *runtime, game_state *game) {
         runtime_release_slot(runtime, (uint32_t)(SLOT_SKIDS + i));
     }
     if (match->arena == ARENA_BOARDWALK) {
-        begin_boardwalk(runtime);
+        ferris_begin(runtime, game);
+        runtime_spawn_node(runtime, SLOT_CAROUSEL, "carousel", CAROUSEL, quat_identity());
     } else if (match->arena == ARENA_NEON_MILE) {
         begin_tram(runtime);
     }
@@ -566,6 +573,23 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
                      to_vec3(event->where), clampf(event->value / 8.0f, 0.5f, 1.5f), 26);
             shake = mine || event->other == game->me ? event->value * 0.012f : 0.0f;
             break;
+        case SIM_EVENT_WHEEL: {
+            static const struct {
+                const char *node;
+                float size, shake;
+            } NEWS[] = {
+                [SIM_WHEEL_HURT] = {"fx_spark", 2.2f, 0.0f},
+                [SIM_WHEEL_BREAKS] = {"fx_blast", 1.6f, 0.3f},
+                [SIM_WHEEL_LANDS] = {"fx_dust", 5.0f, 1.0f},
+                [SIM_WHEEL_CRASHES] = {"fx_dust", 6.0f, 1.0f},
+                [SIM_WHEEL_SPLASHES] = {"fx_splash", 5.0f, 0.5f},
+            };
+            add_puff(runtime, game, NEWS[event->other].node, to_vec3(event->where),
+                     NEWS[event->other].size, 90);
+            float far = b3Distance(event->where, match->cars[game->me].position);
+            shake = NEWS[event->other].shake * clampf(1.0f - far / 70.0f, 0.0f, 1.0f);
+            break;
+        }
         case SIM_EVENT_HOOK:
             add_puff(runtime, game, "fx_spark", to_vec3(event->where), 1.3f, 24);
             break;
