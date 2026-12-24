@@ -47,7 +47,7 @@ static const sim_shot *find_threat(const sim_match *match, int me) {
     for (int i = 0; i < SIM_SHOTS; ++i) {
         const sim_shot *shot = &match->shots[i];
         if (!shot->live || shot->stuck || (shot->owner == me && shot->bounces == 0) ||
-            car->wrecked > 0) {
+            sim_is_out(car)) {
             continue;
         }
         vec3 to = vec3_sub(from_b3(car->position), from_b3(shot->position));
@@ -120,7 +120,7 @@ void hud_step(runtime_state *runtime, const game_state *game) {
         hud[GAME_HUD_THREAT_AT] = angle_to(camera, from_b3(threat->position));
     }
     b3Vec3 away;
-    if (me->wrecked == 0 && wheel_comes_by(match, me->position, 2.0f, &away)) {
+    if (!sim_is_out(me) && wheel_comes_by(match, me->position, 2.0f, &away)) {
         hud[GAME_HUD_THREAT] = 1.0f; // worse than anything that flies
         hud[GAME_HUD_THREAT_AT] = angle_to(camera, from_b3(wheel_look(match).hub));
     }

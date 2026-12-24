@@ -598,6 +598,27 @@ static void test_shooting(void) {
     fixture_free(f);
 }
 
+// The arrow warns of what flies at me, unless I am where nothing can hit me.
+static void test_warned_of_a_rocket(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    for (int inside = 0; inside < 2; ++inside) {
+        b3Vec3 from = b3Add(match->cars[0].position, (b3Vec3){0.0f, 3.0f, 30.0f});
+        b3Vec3 way = b3Normalize(b3Sub(match->cars[0].position, from));
+        match->shots[0] = (sim_shot){.live = true,
+                                     .kind = SIM_WEAPON_ROCKET,
+                                     .owner = 1,
+                                     .target = -1,
+                                     .on = -1,
+                                     .position = from,
+                                     .velocity = b3MulSV(25.0f, way)};
+        match->cars[0].inside = inside == 1 ? 1 : -1;
+        run(f, 0.1f);
+        CHECK(match->shots[0].live && hud(f, GAME_HUD_THREAT) == (inside == 1 ? 0.0f : 1.0f));
+    }
+    fixture_free(f);
+}
+
 // What the page draws over each car is where the camera sees it.
 static void test_marks_over_rivals(void) {
     fixture *f = fixture_driving();
@@ -1376,6 +1397,7 @@ int main(void) {
     test_the_first_arena_does_not_load();
     test_a_new_app_stays_in_the_arena();
     test_special_meter();
+    test_warned_of_a_rocket();
     test_shooting();
     test_marks_over_rivals();
     test_sound_hears_the_car();

@@ -456,14 +456,77 @@ bool special_is_open(const sim_car *car) {
 
 // ── The Compactor ──────────────────────────────────────────────────────────
 
-// Whoever is inside is in the world again, where it is, and can be hit.
+static bool wall_between(b3Vec3 from, b3Vec3 to) {
+    float fraction;
+    b3Vec3 normal;
+    return sim_look(from, b3Sub(to, from), &fraction, &normal);
+}
+
+static bool found(b3ShapeId shape, void *context) {
+    (void)shape;
+    *(bool *)context = true;
+    return false;
+}
+
+// Whether all of a car has room there, and no wall is between it and the dustcart.
+static bool has_room(const sim_match *m, const sim_car *car, const sim_car *meal, b3Vec3 at,
+                     b3Quat turned) {
+    const car_spec *spec = car_get_spec(meal->kind);
+    b3Vec3 corners[8];
+    for (int i = 0; i < 8; ++i) {
+        corners[i] =
+            b3RotateVector(turned, (b3Vec3){i & 1 ? spec->half_width : -spec->half_width,
+                                            i & 2 ? spec->roof : spec->floor,
+                                            i & 4 ? spec->half_length : -spec->half_length});
+    }
+    b3ShapeProxy proxy = {.points = corners, .count = 8};
+    b3QueryFilter filter = b3DefaultQueryFilter();
+    filter.maskBits = SIM_CATEGORY_WORLD;
+    bool full = false;
+    b3World_OverlapShape(m->world, b3ToPos(at), &proxy, filter, found, &full);
+    return !full && !wall_between(car_middle(car), b3MulAdd(at, 0.7f, b3Vec3_axisY));
+}
+
+// Puts it over the cab, facing `way`, or where there is a roof above or a wall ahead, to
+// the first side that has room. Returns where it faces then.
+static b3Vec3 put_out(sim_match *m, const sim_car *car, sim_car *meal, b3Vec3 way) {
+    const car_spec *mine = car_get_spec(car->kind), *its = car_get_spec(meal->kind);
+    b3Vec3 ahead = b3RotateVector(car->rotation, b3Vec3_axisZ);
+    ahead = b3Normalize((b3Vec3){ahead.x, 0.0f, ahead.z});
+    b3Vec3 left = b3Cross(b3Vec3_axisY, ahead);
+    const b3Vec3 ways[] = {way, way, ahead, b3Neg(ahead), left, b3Neg(left)};
+    for (int i = 0; i < 6; ++i) {
+        float far = (i < 4 ? mine->half_length : mine->half_width) + its->half_length + 0.4f;
+        b3Vec3 at = b3MulAdd(car->position, i == 0 ? 0.0f : far, i == 1 ? ahead : ways[i]);
+        at.y += i == 0 ? mine->roof + 0.5f : 0.4f;
+        b3Quat turned = b3MakeQuatFromAxisAngle(b3Vec3_axisY, b3Atan2(ways[i].x, ways[i].z));
+        if (has_room(m, car, meal, at, turned)) {
+            car_place(meal, at, turned);
+            return ways[i];
+        }
+    }
+    // No room anywhere: where the dustcart is, there must be some.
+    car_place(meal, b3MulAdd(car->position, 0.4f, b3Vec3_axisY), car->rotation);
+    return ahead;
+}
+
+// Whoever is inside is in the world again, and can be hit.
+static sim_car *open_up(sim_match *m, sim_car *car) {
+    sim_car *meal = &m->cars[car->meal];
+    car->meal = meal->inside = -1;
+    car->special_left = 0;
+    b3Body_Enable(meal->body);
+    return meal;
+}
+
+// Where it is, if it has room there.
 static void let_go(sim_match *m, int index) {
     sim_car *car = &m->cars[index];
     if (car->meal >= 0) {
-        sim_car *meal = &m->cars[car->meal];
-        car->meal = meal->inside = -1;
-        car->special_left = 0;
-        b3Body_Enable(meal->body);
+        sim_car *meal = open_up(m, car);
+        if (!has_room(m, car, meal, meal->position, meal->rotation)) {
+            put_out(m, car, meal, b3RotateVector(car->rotation, b3Vec3_axisZ));
+        }
     }
 }
 
@@ -478,10 +541,24 @@ static void gulp(sim_match *m, int index, sim_events *events) {
         float along = b3AbsFloat(b3Dot(nose, b3RotateVector(car->rotation, b3Vec3_axisZ)));
         const car_spec *its = car_get_spec(other->kind);
         float half = b3LerpFloat(its->half_width, its->half_length, along);
-        if (i == index || sim_is_out(other) || other->meal >= 0 || other->parry > 0 ||
-            other->shield > 0 || to.z < 0.0f || to.z > spec->half_length + half + GULP_REACH ||
-            b3AbsFloat(to.x) > GULP_WIDE || b3AbsFloat(to.y) > 1.6f) {
+        if (i == index || sim_is_out(other) || other->meal >= 0 || other->shield > 0 ||
+            to.z < 0.0f || to.z > spec->half_length + half + GULP_REACH ||
+            b3AbsFloat(to.x) > GULP_WIDE || b3AbsFloat(to.y) > 1.6f ||
+            wall_between(car_middle(car), car_middle(other))) {
             continue;
+        }
+        if (other->parry > 0) {
+            // On the bumper: it shuts, and that was all.
+            car->special_left = 0;
+            other->parry_wait = 0;
+            sim_emit(m, events,
+                     (sim_event){.type = SIM_EVENT_PARRY,
+                                 .car = (int8_t)i,
+                                 .other = (int16_t)index,
+                                 .value = 1.0f,
+                                 .where = other->position,
+                                 .normal = b3Neg(car_nose(car))});
+            return;
         }
         special_drop(m, i, events);
         other->special_left = 0;
@@ -520,18 +597,7 @@ static void spit(sim_match *m, int index, sim_events *events) {
     if (fight_aim(m, index, 45.0f, 0.85f, &way) >= 0) {
         way = b3Normalize((b3Vec3){way.x, 0.0f, way.z});
     }
-    // Over its own cab, or straight out where there is a roof above.
-    float up = car_get_spec(car->kind)->roof + 0.5f, part;
-    b3Vec3 normal, at = {0.0f, up, 0.0f};
-    if (sim_look(car->position, (b3Vec3){0.0f, up + 2.0f, 0.0f}, &part, &normal)) {
-        at = b3MulSV(car_get_spec(car->kind)->half_length + car_get_spec(meal->kind)->half_length +
-                         0.4f,
-                     ahead);
-        at.y = 0.4f;
-    }
-    let_go(m, index);
-    car_place(meal, b3Add(car->position, at),
-              b3MakeQuatFromAxisAngle(b3Vec3_axisY, b3Atan2(way.x, way.z)));
+    way = put_out(m, car, open_up(m, car), way);
     b3Vec3 v = b3MulSV(SPIT_SPEED + b3MaxFloat(car->speed, 0.0f), way);
     v.y = SPIT_UP;
     b3Body_SetLinearVelocity(meal->body, v);
