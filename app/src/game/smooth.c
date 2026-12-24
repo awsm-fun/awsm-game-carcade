@@ -103,8 +103,8 @@ void smooth_draw(smooth_state *smooth, runtime_state *runtime, float dt) {
         }
         if (i < SIM_CARS) {
             // The car, and all that is on it.
-            static const int ON_A_CAR[] = {SLOT_CARS,   SLOT_SHIELDS, SLOT_BURNS,
-                                           SLOT_TURBOS, SLOT_GUMMED,  SLOT_LIDS};
+            static const int ON_A_CAR[] = {SLOT_CARS,   SLOT_FITTINGS, SLOT_SHIELDS, SLOT_BURNS,
+                                           SLOT_TURBOS, SLOT_GUMMED,   SLOT_LIDS};
             for (size_t s = 0; s < sizeof ON_A_CAR / sizeof ON_A_CAR[0]; ++s) {
                 move_slot(runtime, (uint32_t)(ON_A_CAR[s] + i), body, body->was);
             }

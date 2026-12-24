@@ -12,4 +12,7 @@ void view_begin(runtime_state *runtime, game_state *game);
 // After every tick.
 void view_step(runtime_state *runtime, game_state *game, const sim_events *events, float dt);
 
+// The scene node of a wheel of a CAR_*.
+const char *view_wheel_node(int kind);
+
 #endif // GAME_VIEW_H

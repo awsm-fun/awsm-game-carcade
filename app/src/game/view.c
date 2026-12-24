@@ -6,6 +6,7 @@
 
 #include <math.h>
 
+#include "game/bits.h"
 #include "game/ferris.h"
 #include "game/hud.h"
 #include "sim/arena.h"
@@ -28,6 +29,26 @@ static const char *const CAR_NODES[CAR_KINDS][SIM_CARS] = {
     [CAR_RIPTIDE] = {"car_riptide_1", "car_riptide_2", "car_riptide_3", "car_riptide_4"},
     [CAR_STRETCH] = {"car_stretch_1", "car_stretch_2", "car_stretch_3", "car_stretch_4"},
     [CAR_MULCH] = {"car_mulch_1", "car_mulch_2", "car_mulch_3", "car_mulch_4"},
+};
+// The same after some hard hits.
+static const char *const BEATEN_NODES[CAR_KINDS][SIM_CARS] = {
+    [CAR_MARLIN] = {"beaten_marlin_1", "beaten_marlin_2", "beaten_marlin_3", "beaten_marlin_4"},
+    [CAR_ZEST] = {"beaten_zest_1", "beaten_zest_2", "beaten_zest_3", "beaten_zest_4"},
+    [CAR_REPO] = {"beaten_repo_1", "beaten_repo_2", "beaten_repo_3", "beaten_repo_4"},
+    [CAR_COMET] = {"beaten_comet_1", "beaten_comet_2", "beaten_comet_3", "beaten_comet_4"},
+    [CAR_KAHUNA] = {"beaten_kahuna_1", "beaten_kahuna_2", "beaten_kahuna_3", "beaten_kahuna_4"},
+    [CAR_RIPTIDE] = {"beaten_riptide_1", "beaten_riptide_2", "beaten_riptide_3",
+                     "beaten_riptide_4"},
+    [CAR_STRETCH] = {"beaten_stretch_1", "beaten_stretch_2", "beaten_stretch_3",
+                     "beaten_stretch_4"},
+    [CAR_MULCH] = {"beaten_mulch_1", "beaten_mulch_2", "beaten_mulch_3", "beaten_mulch_4"},
+};
+// Its bumpers, grille and exhausts: the same for every seat, and for a beaten car.
+static const char *const FITTINGS_NODES[CAR_KINDS] = {
+    [CAR_MARLIN] = "fittings_marlin",   [CAR_ZEST] = "fittings_zest",
+    [CAR_REPO] = "fittings_repo",       [CAR_COMET] = "fittings_comet",
+    [CAR_KAHUNA] = "fittings_kahuna",   [CAR_RIPTIDE] = "fittings_riptide",
+    [CAR_STRETCH] = "fittings_stretch", [CAR_MULCH] = "fittings_mulch",
 };
 static const char *const WRECK_NODES[CAR_KINDS] = {
     [CAR_MARLIN] = "wreck_marlin",   [CAR_ZEST] = "wreck_zest",     [CAR_REPO] = "wreck_repo",
@@ -121,13 +142,32 @@ static sim_car get_car(const game_state *game, int index) {
     return car;
 }
 
+const char *view_wheel_node(int kind) {
+    return WHEEL_NODES[kind];
+}
+
+// One can read from its body how a car is doing: below half its health it is dented.
+static game_body body_of(const sim_car *car) {
+    if (car->wrecked > 0) {
+        return GAME_BODY_WRECK;
+    }
+    return car->health < 0.5f * car_get_spec(car->kind)->health ? GAME_BODY_BEATEN
+                                                                : GAME_BODY_WHOLE;
+}
+
 static void show_car(runtime_state *runtime, game_state *game, int index) {
     const sim_car shown = get_car(game, index), *car = &shown;
-    bool wreck = car->wrecked > 0;
-    game->shown_wrecks[index] = wreck ? 1 : 0;
+    game_body body = body_of(car);
+    game->shown_bodies[index] = (uint8_t)body;
     runtime_spawn_node(runtime, (uint32_t)(SLOT_CARS + index),
-                       wreck ? WRECK_NODES[car->kind] : CAR_NODES[car->kind][index],
+                       body == GAME_BODY_WRECK    ? WRECK_NODES[car->kind]
+                       : body == GAME_BODY_BEATEN ? BEATEN_NODES[car->kind][index]
+                                                  : CAR_NODES[car->kind][index],
                        to_vec3(car->position), to_quat(car->rotation));
+    // A wreck is one piece.
+    show(runtime, (uint32_t)(SLOT_FITTINGS + index),
+         body == GAME_BODY_WRECK ? nullptr : FITTINGS_NODES[car->kind], to_vec3(car->position),
+         to_quat(car->rotation));
 }
 
 // Where a car that falls meets the water.
@@ -287,6 +327,7 @@ void view_begin(runtime_state *runtime, game_state *game) {
         game->effects[i].left = 0;
         runtime_release_slot(runtime, (uint32_t)(SLOT_EFFECTS + i));
     }
+    bits_clear(runtime, game);
     game->shown_crown = false;
     runtime_release_slot(runtime, SLOT_CROWN);
     for (int c = 0; c < SIM_CARS; ++c) {
@@ -960,11 +1001,20 @@ void view_step(runtime_state *runtime, game_state *game, const sim_events *event
     read_events(runtime, game, events, jumped);
     for (int c = 0; c < SIM_CARS; ++c) {
         const sim_car shown = get_car(game, c), *car = &shown;
-        if ((car->wrecked > 0) != (game->shown_wrecks[c] != 0)) {
+        game_body before = (game_body)game->shown_bodies[c], now = body_of(car);
+        if (now != before) {
+            // Worse than before: something comes off.
+            if (now > before && car->position.y > water()) {
+                bits_burst(runtime, game, c, now == GAME_BODY_WRECK ? 6 : 2);
+            }
             show_car(runtime, game, c);
         }
         runtime_set_pose(runtime, (uint32_t)(SLOT_CARS + c), to_vec3(car->position),
                          to_quat(car->rotation), jumped[c]);
+        if (now != GAME_BODY_WRECK) {
+            runtime_set_pose(runtime, (uint32_t)(SLOT_FITTINGS + c), to_vec3(car->position),
+                             to_quat(car->rotation), jumped[c]);
+        }
         for (int w = 0; w < SIM_WHEELS; ++w) {
             float *angle = &game->wheel_angles[c][w];
             *angle = fmodf(*angle + car->wheels[w].spin * dt, 2.0f * MATH3D_PI);
@@ -987,5 +1037,6 @@ void view_step(runtime_state *runtime, game_state *game, const sim_events *event
     step_specials(runtime, game);
     step_burns(runtime, game);
     step_effects(runtime, game);
+    bits_step(runtime, game);
     step_scenery(runtime, game, false);
 }

@@ -327,6 +327,10 @@ Effects are small clouds of flat pieces in one mesh. Their shader moves each pie
 age and turns it to the camera, so the game only says what happened, where and how long
 ago. Tyre marks are strips, laid down where a wheel slides; the oldest go first.
 
+A car has a second body, dented and scraped, for when it is below half its health. What
+comes off then, or when it is wrecked, bounces off the arena and lies about for a while
+(`bits.c`). It is only drawn, so nobody can drive into it.
+
 Anti-aliasing, automatic resolution, the Settings window and the Stats panel come from
 [awsm-renderer-kit](https://github.com/awsm-fun/awsm-renderer-kit).
 
