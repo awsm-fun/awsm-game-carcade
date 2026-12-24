@@ -753,6 +753,52 @@ static void test_over_the_tram(void) {
     CHECK(camera.eye.y < 3.4f);
 }
 
+// Where the camera stands behind a car that slides to its left, by the player's taste.
+static view_camera tasted(follow_taste taste, float look_x) {
+    sim_start(&(sim_setup){.arena = ARENA_PROVING, .seed = 1});
+    sim_car car = sim_get()->cars[0];
+    car.position = (b3Vec3){0.0f, 0.1f, 0.0f};
+    car.rotation = b3Quat_identity;
+    car.velocity = (b3Vec3){12.0f, 0.0f, 12.0f};
+    car.speed = 12.0f;
+    car.grounded = SIM_WHEELS;
+    follow_camera follow = {.taste = taste};
+    view_camera camera = {0};
+    for (int i = 0; i < 240; ++i) {
+        follow_step(&follow, &camera, &car, look_x, false, SIM_DT);
+    }
+    return camera;
+}
+
+static void test_the_cameras_taste(void) {
+    float eye = 0.1f; // the height counts from the car
+    view_camera made = tasted((follow_taste){0}, 0.0f);
+    view_camera changed = tasted((follow_taste){.further = 0.4f, .higher = 0.4f}, 0.0f);
+    float made_far = hypotf(made.eye.x, made.eye.z);
+    CHECK_NEAR(hypotf(changed.eye.x, changed.eye.z), 1.4f * made_far, 0.05f);
+    CHECK_NEAR(changed.eye.y - eye, 1.4f * (made.eye.y - eye), 0.05f);
+    CHECK(made.eye.x < -1.0f); // it looks where the car goes
+    CHECK_NEAR(tasted((follow_taste){.steady = true}, 0.0f).eye.x, 0.0f, 0.05f);
+    view_camera left = tasted((follow_taste){.steady = true}, 0.5f);
+    view_camera right = tasted((follow_taste){.steady = true, .reversed = true}, 0.5f);
+    CHECK(fabsf(left.eye.x) > 1.0f);
+    CHECK_NEAR(left.eye.x, -right.eye.x, 0.05f);
+
+    // The menu sets them, and they outlive the scene.
+    fixture *f = fixture_driving();
+    headless_menu(f->bridge, GAME_MENU_DISTANCE, 140);
+    headless_menu(f->bridge, GAME_MENU_HEIGHT, 80);
+    headless_menu(f->bridge, GAME_MENU_STEADY, 1);
+    headless_menu(f->bridge, GAME_MENU_REVERSED, 1);
+    run(f, 0.1f);
+    game_scene_begin(&f->runtime, &f->runtime.game);
+    const follow_taste *taste = &f->runtime.game.follow.taste;
+    CHECK_NEAR(taste->further, 0.4f, 0.001f);
+    CHECK_NEAR(taste->higher, -0.2f, 0.001f);
+    CHECK(taste->steady && taste->reversed);
+    fixture_free(f);
+}
+
 static void test_settings(void) {
     fixture *f = fixture_driving();
     run(f, 1.0f);
@@ -1277,6 +1323,7 @@ int main(void) {
     test_tempo();
     test_tempo_in_a_match();
     test_over_the_tram();
+    test_the_cameras_taste();
     test_settings();
     test_the_garage();
     test_the_camera_looks_at_who_did_it();

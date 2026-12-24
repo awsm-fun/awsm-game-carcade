@@ -641,6 +641,7 @@ body:not([data-screen='play']) .match {
 
 .screen[data-name='pause'],
 .screen[data-name='settings'],
+.screen[data-name='camera'],
 .screen[data-name='controls'],
 .screen[data-name='sound'],
 .screen[data-name='name'],
@@ -1041,7 +1042,7 @@ body.calm .match-threat span {
 
 /* A phone on its side is low: two columns, and nothing in the corners but the title's. */
 @media (max-height: 480px) {
-  .screen:is([data-name='settings'], [data-name='sound'], [data-name='pause'], [data-name='title']) .choices {
+  .screen:is([data-name='settings'], [data-name='camera'], [data-name='sound'], [data-name='pause'], [data-name='title']) .choices {
     display: grid;
     grid-template-columns: repeat(2, 15em);
     gap: 0.35em 0.9em;

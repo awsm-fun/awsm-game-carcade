@@ -67,7 +67,7 @@ void game_scene_begin(runtime_state *runtime, game_state *game) {
         .screen = online_running() ? game->screen : 0,
         .match = game->match, // the page tells by it that another one began
         .me = online_running() ? game->me : 0,
-        .follow = {.mode = game->follow.mode},
+        .follow = {.mode = game->follow.mode, .taste = game->follow.taste},
         .skill = game->skill,
         .arena = game->arena,
         .asked = game->asked,
@@ -292,6 +292,18 @@ void game_menu(runtime_state *runtime, game_state *game, uint32_t action, uint32
         return;
     case GAME_MENU_WIDE:
         game->wide = clampf((float)value / 100.0f, 0.7f, 1.3f);
+        return;
+    case GAME_MENU_DISTANCE:
+        game->follow.taste.further = clampf((float)value / 100.0f, 0.7f, 1.5f) - 1.0f;
+        return;
+    case GAME_MENU_HEIGHT:
+        game->follow.taste.higher = clampf((float)value / 100.0f, 0.7f, 1.5f) - 1.0f;
+        return;
+    case GAME_MENU_STEADY:
+        game->follow.taste.steady = value == 1;
+        return;
+    case GAME_MENU_REVERSED:
+        game->follow.taste.reversed = value == 1;
         return;
     case GAME_MENU_ARENA:
         game->arena = value < ARENA_COUNT ? (int)value : game->arena;

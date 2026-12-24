@@ -15,6 +15,10 @@ const DEFAULTS = {
   car: 0,
   camera: 0,
   wide: 100,
+  distance: 100,
+  height: 100,
+  steady: 0,
+  reversed: 0,
   shake: 100,
   calm: 0,
   large: 0,
@@ -63,7 +67,7 @@ export class GameSettings {
 
   // Tells the page and the game everything: after a change, and to a new game.
   apply() {
-    const { arena, car, camera, wide, shake, calm, large, volume, effects, engines, music } = this.#values;
+    const { arena, car, camera, wide, distance, height, steady, reversed, shake, calm, large, volume, effects, engines, music } = this.#values;
     if (typeof document !== 'undefined') {
       document.body.classList.toggle('calm', calm === 1);
       document.body.classList.toggle('large', large === 1);
@@ -73,6 +77,10 @@ export class GameSettings {
     this.#send(MENU.CAR, car);
     this.#send(MENU.CAMERA, camera);
     this.#send(MENU.WIDE, wide);
+    this.#send(MENU.DISTANCE, distance);
+    this.#send(MENU.HEIGHT, height);
+    this.#send(MENU.STEADY, steady);
+    this.#send(MENU.REVERSED, reversed);
     this.#send(MENU.SHAKE, calm === 1 ? 0 : shake);
   }
 }

@@ -286,6 +286,10 @@ int main(void) {
     entry("shake", GAME_MENU_SHAKE);
     entry("camera", GAME_MENU_CAMERA);
     entry("wide", GAME_MENU_WIDE);
+    entry("distance", GAME_MENU_DISTANCE);
+    entry("height", GAME_MENU_HEIGHT);
+    entry("steady", GAME_MENU_STEADY);
+    entry("reversed", GAME_MENU_REVERSED);
     entry("arena", GAME_MENU_ARENA);
     entry("car", GAME_MENU_CAR);
 
