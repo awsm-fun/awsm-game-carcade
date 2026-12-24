@@ -11,7 +11,7 @@ export const SEATS = [
   { shape: 'M12 1.5L22.5 12L12 22.5L1.5 12z' }, // a diamond
 ];
 const BOT_NAMES = ['Rook', 'Mika', 'Tarn', 'Bruna']; // by temper
-const PICKUP_NAMES = ['Rocket', 'Seeker', 'Pinball', 'Gum', 'Zapper', 'Remote', 'Skyrocket', 'Repair', 'Turbo', 'Shield'];
+const PICKUP_NAMES = ['Rocket', 'Seeker', 'Pinball', 'Gum', 'Zapper', 'Remote', 'Skyrocket', 'Repair', 'Turbo', 'Shield', 'Jackpot'];
 const WEAPON_ICONS = [
   'M4 14l9-9c3-2 6-2 7-1s1 4-1 7l-9 9-2-4z M4 20l3-3',
   'M3 12h6m6 0h6M12 3v6m0 6v6 M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10',
@@ -22,7 +22,15 @@ const WEAPON_ICONS = [
   'M12 21v-7 M9 14V7l3-4l3 4v7z M4 6l2 2 M20 6l-2 2 M3 12h2 M21 12h-2',
 ];
 // How a rival was wrecked (sim_how).
-const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the sea'];
+const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the sea', 'pipped', 'hooked', 'flattened', 'fried'];
+// The special moves, in the order of CAR_SPECIAL_*.
+const SPECIALS = ['Harpoon', 'Pips', 'Wrecking ball', 'Afterburn'];
+
+// How full the meter is, and whether the move is '', 'ready' or running 'now'.
+export function specialOf(hud) {
+  const value = hud[HUD.SPECIAL];
+  return { full: value > 1 ? value - 1 : value, state: value < 1 ? '' : value > 1 ? 'now' : 'ready' };
+}
 
 export const car = (hud, index, what) => hud[HUD.CARS + index * CAR.SIZE + what];
 
@@ -44,6 +52,22 @@ export function carried(hud) {
     const count = hud[HUD.AMMO + weapon];
     return { weapon, count: count < 0 ? -1 - count : count, out: count < 0 };
   }).filter(({ count, out }) => count > 0 || out);
+}
+
+// What the slot machine can say, in the order of sim_jackpot.
+export const JACKPOTS = [
+  null,
+  { icon: 'M15 3a9 9 0 1 0 6 13a8 8 0 0 1-6-13z', name: 'Low gravity', small: 'mind the sea' },
+  { icon: 'M4 8h13l-3-4 M20 16H7l3 4', name: 'Swap', small: "someone else's weapons are yours now" },
+  { icon: 'M4 5l7 7l-7 7z M12 5l7 7l-7 7z', name: 'Endless turbo', small: 'for everyone' },
+  { icon: 'M12 3l2.6 5.8l6.4.7l-4.8 4.3l1.4 6.2L12 16.8L6.4 20l1.4-6.2L3 9.5l6.4-.7z', name: 'Full arsenal', small: 'for everyone' },
+  { icon: 'M12 3l7 8h-4v10H9V11H5z', name: 'TILT', small: 'wheels down before you land' },
+];
+const REEL = 12; // pictures on one reel
+
+/** The pictures of reel `nth`, top to bottom: it stops at the last one, the result. */
+export function reel(result, nth) {
+  return Array.from({ length: REEL }, (_, i) => (i === REEL - 1 ? result : 1 + ((i * 2 + nth * 3) % (JACKPOTS.length - 1))));
 }
 
 export function clockText(seconds) {
@@ -101,6 +125,7 @@ export class MatchHud {
       'match-status',
       `<div class="bar health"><i></i><span>Health</span></div>
        <div class="bar turbo"><i></i><span>Turbo</span></div>
+       <div class="bar special"><i></i><span></span></div>
        <div class="chips"><span class="chip parry">Bumper</span><span class="chip shield">Shield</span></div>`,
     );
     p.arms = make(
@@ -177,6 +202,12 @@ export class MatchHud {
     this.#fill(p.status.querySelector('.health'), hud[HUD.HEALTH]);
     p.status.querySelector('.health').classList.toggle('low', hud[HUD.HEALTH] < 0.3);
     this.#fill(p.status.querySelector('.turbo'), hud[HUD.TURBO]);
+    const special = p.status.querySelector('.special');
+    const { full, state } = specialOf(hud);
+    this.#fill(special, full);
+    special.classList.toggle('ready', state === 'ready');
+    special.classList.toggle('now', state === 'now');
+    this.#say(special.querySelector('span'), SPECIALS[hud[HUD.SPECIAL_KIND]] ?? '');
     p.status.querySelector('.parry').classList.toggle('on', hud[HUD.PARRY] >= 1);
     p.status.querySelector('.shield').classList.toggle('on', hud[HUD.SHIELD] > 0);
     const arms = carried(hud);
@@ -220,6 +251,22 @@ export class MatchHud {
   }
 
   // Short, loud words in the middle. At most three at a time.
+  // Three reels that stop one after the other, `seconds` until the last one does.
+  #spin(who, result, seconds) {
+    const machine = make(this.#parts.words, 'reels');
+    machine.style.setProperty('--turn', `${seconds.toFixed(2)}s`);
+    for (let nth = 0; nth < 3; nth++) {
+      const strip = make(make(machine, 'reel'), 'strip');
+      strip.style.setProperty('--stop', (0.6 + 0.2 * nth).toFixed(1));
+      strip.innerHTML = reel(result, nth)
+        .map((kind) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${JACKPOTS[kind].icon}"/></svg>`)
+        .join('');
+    }
+    make(machine, 'small').textContent = `${who} pulled the lever`;
+    this.#words.push({ element: machine, until: performance.now() + seconds * 1000 + 250 });
+    if (this.#words.length > 3) this.#words.shift().element.remove();
+  }
+
   shout(text, kind = '', ms = 1700, small = '') {
     const element = make(this.#parts.words, `shout ${kind}`);
     element.append(text);
@@ -276,6 +323,16 @@ export class MatchHud {
         break;
       case EVENT.JAM:
         if (who === me) this.shout('Overheated', 'took', 900);
+        break;
+      case EVENT.REELS:
+        this.#spin(nameOf(hud, who), other, value);
+        break;
+      case EVENT.JACKPOT:
+        if (JACKPOTS[other]) this.shout(JACKPOTS[other].name, 'jackpot', 2600, JACKPOTS[other].small);
+        break;
+      case EVENT.HOOK:
+        if (other === me) this.shout('Hooked', 'bad', 1200, `by ${nameOf(hud, who)}`);
+        else if (who === me && other >= 0) this.shout('Got you', 'good', 1100, 'again to let go');
         break;
       case EVENT.STICK:
         // On your car, or passed on to someone.

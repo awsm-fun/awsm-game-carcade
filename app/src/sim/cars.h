@@ -13,10 +13,21 @@ enum {
     CAR_KINDS,
 };
 
+// Each kind of car has one special move. It is ready again after a while, sooner if hit.
+enum {
+    CAR_SPECIAL_HARPOON,   // hooks a rival on a rope
+    CAR_SPECIAL_PIPS,      // six little seekers, each after someone
+    CAR_SPECIAL_BALL,      // a wrecking ball on a chain
+    CAR_SPECIAL_AFTERBURN, // a burst of speed that leaves the road burning
+    CAR_SPECIALS,
+};
+
 typedef struct car_spec {
     const char *name;
     // What the garage shows, 1 .. 5: the numbers below in short.
     uint8_t speed_marks, armour_marks, grip_marks;
+
+    uint8_t special; // CAR_SPECIAL_*
 
     // ── Shape, metres ──
     // The car's own origin is on the ground, in the middle, at rest.

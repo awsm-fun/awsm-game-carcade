@@ -216,10 +216,82 @@ def lightning(seed, long=3.0):
     return art["glow"]
 
 
+ROPE_LONG, CHAIN_LONG = 48.0, 6.0  # m, as the game's greatest distances
+
+
+def rope():
+    """Two strands around each other, along +Z."""
+    mesh = Mesh()
+    steps = 160
+    for side in (0, math.pi):
+        points = [(0.028 * math.cos(i * 1.5 + side), 0.028 * math.sin(i * 1.5 + side), ROPE_LONG * i / steps) for i in range(steps + 1)]
+        mesh.add(tube(points, 0.036, (0.42, 0.32, 0.18) if side else (0.32, 0.23, 0.12), 5))
+    return mesh
+
+
+def chain():
+    """Links in turn upright and flat."""
+    mesh, links = Mesh(), 34
+    pitch = CHAIN_LONG / links
+    for i in range(links):
+        ring = []
+        for k in range(10):
+            a = 2 * math.pi * k / 9
+            ring.append((0.072 * math.sin(a), 0.0, pitch * (i + 0.5) + pitch * 0.72 * math.cos(a)))
+        if i % 2:
+            ring = [(y, x, z) for x, y, z in ring]
+        mesh.add(tube(ring, 0.024, (0.20, 0.19, 0.19), 5, caps=False))
+    return mesh
+
+
+def wrecking_ball(r=0.72):
+    art, dark = Art(19), (0.10, 0.10, 0.11)
+    art.put("metal", ball(r, dark, sides=28))
+    art.put("bright", lathe([(r * 1.004, -0.09), (r * 1.012, 0.0), (r * 1.004, 0.09)], (0.95, 0.60, 0.05), 32))
+    art.put("metal", lathe([(0.20, r * 0.94), (0.22, r * 1.06), (0.13, r * 1.12), (0.0, r * 1.12)], (0.30, 0.29, 0.28), 18))
+    return art
+
+
+def harpoon():
+    """Flies towards +Z: a shaft, a head and two barbs."""
+    art, steel = Art(20), (0.72, 0.73, 0.76)
+    art.put("metal", tube([(0, 0, -0.75), (0, 0, 0.35)], 0.045, (0.32, 0.33, 0.36), 10))
+    art.put("metal", lathe([(0.10, 0.30), (0.085, 0.42), (0.0, 0.80)], steel, 10), (0, 0, 0), quat(0, -90))
+    for i in range(3):
+        a = i * 2 * math.pi / 3
+        x, y = math.sin(a), math.cos(a)
+        art.put("metal", tube([(0.06 * x, 0.06 * y, 0.46), (0.22 * x, 0.22 * y, 0.20), (0.27 * x, 0.27 * y, 0.05)], [0.045, 0.035, 0.008], steel, 7))
+    art.put("bright", lathe([(0.055, -0.62), (0.075, -0.60), (0.075, -0.44), (0.055, -0.42)], (0.0, 0.42, 0.85), 12), (0, 0, 0), quat(0, -90))
+    return art
+
+
+def pip():
+    """A lemon seed with a will of its own. Flies towards +Z."""
+    art = Art(21)
+    art.put("bright", lathe([(0.0, -0.22), (0.085, -0.15), (0.125, -0.02), (0.10, 0.12), (0.04, 0.22), (0.0, 0.25)], (1.0, 0.84, 0.30), 14), (0, 0, 0), quat(0, -90))
+    return art
+
+
+def slot_machine():
+    """One armed, and fatter than life."""
+    art, body, trim = Art(22), (0.09, 0.03, 0.16), (1.0, 0.72, 0.16)
+    art.put("bright", beam((0.52, 0.62, 0.36), 0.06, body))
+    art.put("gold", beam((0.44, 0.24, 0.03), 0.01, trim), (0, 0.06, 0.185))
+    for x in (-0.135, 0, 0.135):
+        art.put("glow", beam((0.115, 0.19, 0.02), 0.005, (1.0, 0.92, 0.75)), (x, 0.06, 0.200))
+        art.put("bright", ball(0.036, (0.9, 0.05, 0.08), sides=10), (x, 0.06, 0.212))
+    art.put("gold", beam((0.34, 0.07, 0.10), 0.02, trim), (0, -0.20, 0.19))
+    art.put("glow", ball(0.09, (1.0, 0.20, 0.60), sides=14), (0, 0.36, 0))
+    art.put("chrome", tube([(0.27, -0.02, 0), (0.36, 0.0, 0), (0.38, 0.30, 0)], 0.026, (0.9, 0.9, 0.92), 8))
+    art.put("bright", ball(0.062, (0.95, 0.10, 0.08), sides=14), (0.38, 0.33, 0))
+    return art
+
+
 def pickup(color, thing, size=1.0):
     """What you get, over a ring of light with a beam you see from afar."""
     art = Art(6)
     for name, mesh in thing.surfaces.items():
+        mesh.positions = [tuple(v * size for v in p) for p in mesh.positions]
         art.put(name, mesh, (0, 0.06, 0), quat(20, 24))
     art.put("glow", lathe([(0.86, -0.90), (0.86, -0.86), (0.74, -0.86), (0.74, -0.90)], color, 40, sharp=10))
     art.put("glow", lathe([(0.64, -0.90), (0.64, -0.885), (0.60, -0.885)], shade(color, 0.55), 40))
@@ -355,6 +427,11 @@ EFFECTS = {
         (20, 1.7, {"flat": 0.3, "up": 1.0}, dict(size=0.46, size_end=0.20, loops=0.8, burst=0.7, rise=2.9, burn=0.85, heat=1.5, alpha=0.10)),
         (20, 1.0, {"flat": 0.3, "up": 1.0}, dict(size=0.60, size_end=2.3, loops=0.36, burst=0.8, rise=6.5, alpha=0.85, drift=2.4, tint=color3(0.12, 0.11, 0.11))),
     ],
+    # A burning patch of road.
+    "road_fire": [
+        (12, 1.5, {"flat": 0.12, "up": 1.0}, dict(size=0.62, size_end=0.16, loops=1.2, burst=0.6, rise=2.3, burn=0.9, heat=3.2, alpha=0.08)),
+        (4, 1.2, {"flat": 0.05, "up": 1.0}, dict(size=0.95, size_end=0.70, loops=0.7, burst=0.4, rise=0.3, burn=1.0, heat=2.4, alpha=0.0)),
+    ],
     "fx_smoke": [(7, 0.25, {"flat": 0.4, "up": 1.0}, dict(size=0.16, size_end=0.85, loops=0.8, burst=0.8, rise=1.9, alpha=0.6, drift=1.0, tint=color3(0.30, 0.29, 0.29)))],
 }
 
@@ -405,6 +482,13 @@ def add(scene, shader, surface):
     fire = skyrocket(1.5)
     flame(fire, AQUA)
     show("shot_skyrocket", fire, 9.0)
+    seed = pip()
+    flame(seed, YELLOW)
+    show("shot_pip", seed, 9.0)
+    show("shot_harpoon", harpoon())
+    show("wrecking_ball", wrecking_ball())
+    for name, mesh, whole in (("rope", rope(), ROPE_LONG), ("chain", chain(), CHAIN_LONG)):
+        scene.mesh(name, mesh, template=True, shader=shader["rope"], uniforms={"whole": ("f32", whole), "long": ("f32", whole)})
     for i in range(3):
         scene.mesh(f"fx_zap_{i + 1}", lightning(31 + i), template=True, shader=shader["glow"], uniforms={"strength": ("f32", 22.0)}, shadow=False)
     show("pickup_rocket", pickup(RED, rocket(RED, 1.25)))
@@ -417,6 +501,7 @@ def add(scene, shader, surface):
     show("pickup_repair", pickup((1.0, 0.86, 0.80), bolt()))
     show("pickup_turbo", pickup(ORANGE, bottle()))
     show("pickup_shield", pickup(BLUE, badge()))
+    show("pickup_jackpot", pickup((1.0, 0.30, 0.10), slot_machine(), 1.45))
     show("crown", crown())
 
     for name, layers in EFFECTS.items():

@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "sim/cars.h"
+#include "sim/special.h"
 #include "sim/tuning.h"
 
 static void put(float *out, b3Vec3 v) {
@@ -72,7 +73,7 @@ static void put_car(float *out, const sim_car *car) {
     }
     out[GAME_SOUND_CAR_SPEED] = car->speed;
     out[GAME_SOUND_CAR_DRIVE] = car->drive;
-    out[GAME_SOUND_CAR_BOOST] = car->boosting ? 1.0f : 0.0f;
+    out[GAME_SOUND_CAR_BOOST] = car->boosting || special_burns(car) ? 1.0f : 0.0f;
     out[GAME_SOUND_CAR_WHEELS] = (float)car->grounded / (float)SIM_WHEELS;
     out[GAME_SOUND_CAR_SLIP_FRONT] = fmaxf(fabsf(w[0].slip), fabsf(w[1].slip));
     out[GAME_SOUND_CAR_SLIP_BACK] = fmaxf(fabsf(w[2].slip), fabsf(w[3].slip));
@@ -93,7 +94,7 @@ static void put_shot(float *out, const sim_match *match, int slot) {
     // What sticks to a car goes where the car goes.
     put(&out[GAME_SOUND_SHOT_VELOCITY],
         shot->stuck && shot->on >= 0 ? match->cars[shot->on].velocity : shot->velocity);
-    if (shot->kind == SIM_WEAPON_SEEKER && shot->target >= 0) {
+    if ((shot->kind == SIM_WEAPON_SEEKER || shot->kind == SIM_SHOT_PIP) && shot->target >= 0) {
         float far = b3Distance(match->cars[shot->target].position, shot->position);
         out[GAME_SOUND_SHOT_CLOSE] = 1.0f - fminf(far / 60.0f, 1.0f);
     } else if (shot->kind == SIM_WEAPON_REMOTE) {
@@ -110,7 +111,32 @@ static bool is_heard(const sim_shot *shot) {
 // The least goes first: the nearest, but what comes in swarms only takes what is left.
 static float rank(const sim_shot *shot, b3Vec3 eye) {
     float far = b3DistanceSquared(shot->position, eye);
-    return shot->kind == SIM_WEAPON_SKYROCKET ? 1.0e6f + far : far;
+    bool swarm = shot->kind == SIM_WEAPON_SKYROCKET || shot->kind == SIM_SHOT_PIP;
+    return swarm ? 1.0e6f + far : far;
+}
+
+// One place for all of the burning road: the nearest, louder the more there is around it.
+static void put_fire(float *out, const sim_match *match, b3Vec3 eye) {
+    const sim_flame *nearest = nullptr;
+    float least = INFINITY;
+    for (int i = 0; i < SIM_FLAMES; ++i) {
+        float far = b3DistanceSquared(match->flames[i].position, eye);
+        if (match->flames[i].left > 0 && far < least) {
+            least = far;
+            nearest = &match->flames[i];
+        }
+    }
+    if (nearest == nullptr) {
+        return;
+    }
+    put(out, nearest->position);
+    for (int i = 0; i < SIM_FLAMES; ++i) {
+        const sim_flame *flame = &match->flames[i];
+        if (flame->left > 0 && b3Distance(flame->position, nearest->position) < 12.0f) {
+            out[3] += 0.2f * fminf((float)flame->left / 60.0f, 1.0f); // it goes out slowly
+        }
+    }
+    out[3] = fminf(out[3], 1.0f);
 }
 
 void sound_step(float *out, const game_state *game, const view_camera *camera) {
@@ -125,6 +151,7 @@ void sound_step(float *out, const game_state *game, const view_camera *camera) {
     for (int c = 0; c < SIM_CARS; ++c) {
         put_car(&out[GAME_SOUND_CARS + c * GAME_SOUND_CAR_SIZE], &match->cars[c]);
     }
+    put_fire(&out[GAME_SOUND_FIRE], match, eye);
     bool taken[SIM_SHOTS] = {0};
     for (int n = 0; n < GAME_SOUND_SHOTS; ++n) {
         int nearest = -1;

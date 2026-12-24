@@ -19,6 +19,7 @@ const ACTIONS = [
   { id: 'hop', label: 'Hop', key: KEY.HOP, keys: ['KeyE'], pad: 0 },
   { id: 'fire', label: 'Gun', key: KEY.FIRE, keys: ['KeyJ'], pad: 5 },
   { id: 'weapon', label: 'Weapon', key: KEY.WEAPON, keys: ['KeyK'], pad: 3 },
+  { id: 'special', label: 'Special', key: KEY.SPECIAL, keys: ['KeyR', 'KeyL'], pad: 12 },
   { id: 'parry', label: 'Bumper', key: KEY.PARRY, keys: ['KeyQ'], pad: 4 },
   { id: 'horn', label: 'Horn', key: KEY.HORN, keys: ['KeyH'], pad: 13 },
   { id: 'camera', label: 'Camera', key: KEY.CAMERA, keys: ['KeyC'] },

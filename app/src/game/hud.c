@@ -6,6 +6,7 @@
 
 #include "sim/cars.h"
 #include "sim/fight.h"
+#include "sim/special.h"
 #include "sim/tuning.h"
 
 static vec3 from_b3(b3Vec3 v) {
@@ -90,6 +91,8 @@ void hud_step(runtime_state *runtime, const game_state *game) {
         [GAME_HUD_SPEED_MARKS] = (float)car_get_spec(me->kind)->speed_marks,
         [GAME_HUD_ARMOUR_MARKS] = (float)car_get_spec(me->kind)->armour_marks,
         [GAME_HUD_GRIP_MARKS] = (float)car_get_spec(me->kind)->grip_marks,
+        [GAME_HUD_SPECIAL] = me->special_left > 0 ? 1.0f + special_get_left(me) : me->special,
+        [GAME_HUD_SPECIAL_KIND] = (float)car_get_spec(me->kind)->special,
         [GAME_HUD_CHAIN] = me->chain_left > 0 ? (float)me->chain : 0.0f,
     };
     for (int w = 0; w < SIM_WEAPONS; ++w) {

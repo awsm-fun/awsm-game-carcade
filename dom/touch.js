@@ -1,6 +1,7 @@
 // touch.js — driving with two thumbs: the left one steers, wherever it lands; the
 // right one has the buttons. The car drives by itself, and brakes when the left
 // thumb pulls down. Appears with the first touch, and goes when a key is pressed.
+import { specialOf } from './hud.js';
 import { HUD, SCREEN } from './layout.js';
 import { KEY } from './runtime/bridge.js';
 
@@ -14,6 +15,7 @@ const BUTTONS = [
   { name: 'slide', label: 'Slide', key: KEY.HANDBRAKE },
   { name: 'hop', label: 'Hop', key: KEY.HOP },
   { name: 'parry', label: 'Bumper', key: KEY.PARRY },
+  { name: 'special', label: 'Special', key: KEY.SPECIAL },
   { name: 'next', label: 'Switch', key: KEY.WEAPON_NEXT },
   { name: 'pause', label: 'Pause', key: KEY.PAUSE },
 ];
@@ -136,6 +138,7 @@ export class Touch {
       if (playing) this.#sticks = { steer: 0, drive: 1 };
     }
     if (!playing && this.#sent === '') return;
+    this.#root.querySelector('.touch-special').classList.toggle('ready', specialOf(hud).state !== '');
     const sent = `${this.#sticks.steer.toFixed(2)},${this.#sticks.drive}`;
     if (sent !== this.#sent && this.#page.sendSticks(this.#sticks) !== false) this.#sent = playing ? sent : '';
   }

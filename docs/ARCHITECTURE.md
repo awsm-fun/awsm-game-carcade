@@ -5,7 +5,7 @@ server is in [MULTIPLAYER.md](MULTIPLAYER.md). The runtime's finer points are in
 [TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
 
 **What exists today:** everything on this page except what is marked *planned*. The
-game itself is a match against three bots, with one car and one arena. The game can also
+game itself is a match against three bots, with four cars and one arena. The game can also
 run a match with three other browsers, but nothing connects them to it yet.
 
 ## The idea
@@ -121,8 +121,8 @@ flowchart LR
 
 The code is in [`app/src/sim/`](../app/src/sim/sim.h). `drive.c` moves the cars, `fight.c`
 has weapons, damage and points, and `bots.c` drives whoever has no player, by a map of
-the arena that `nav.c` works out from its shapes. A special move for each car is
-*planned*.
+the arena that `nav.c` works out from its shapes. `special.c` has each car's special
+move, `jackpot.c` the slot machine.
 
 Everything that decides a match happens in one function: the old state and the players'
 inputs go in, the new state and a list of events come out.
@@ -191,6 +191,20 @@ away from where it is comes back somewhere else, like one that fell in the sea.
   | Zapper | Lightning that jumps on to cars close to the first |
   | Remote | Sticks to what it hits and goes off when you press again. Whoever carries it can ram someone to pass it on |
   | Skyrocket | Fireworks that come down behind walls |
+
+- **Each car has a special move** (R). It is ready every 25 seconds, sooner if you are being
+  hit.
+
+  | Car | Special |
+  | --- | --- |
+  | Marlin | A harpoon: it ties a rival to you with a rope, and off you go |
+  | Zest | Six pips that each look for somebody to hit |
+  | Repo | A wrecking ball on a chain. How hard it hits is up to your driving |
+  | Comet | Afterburn: a burst of speed that leaves the road on fire |
+
+- **The slot machine** turns up among the good things. Whoever takes it pulls the lever for
+  all four: low gravity, endless turbo, a full rack each, everyone's weapons swapped, or
+  everyone goes flying. The reels turn for a moment first, so everyone sees it coming.
 
 - **The bumper** (Q) sends a rocket back if you hit the key just before it arrives.
 - **Bots** press the same buttons as a player. They know where everyone is, as the marks
@@ -284,7 +298,7 @@ flowchart LR
     end
 ```
 
-- **Voices are never made or thrown away.** There are 36 from the start: an engine, tyres and
+- **Voices are never made or thrown away.** There are 38 from the start: an engine, tyres and
   a gun for each car, and a few for blows, explosions, rockets, the sea and the menus. A
   silent one costs next to nothing. When too much happens at once, what is quiet or
   nearly over gives way.

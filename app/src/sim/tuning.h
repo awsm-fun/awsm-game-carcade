@@ -103,6 +103,52 @@ static constexpr float SKYROCKET_TIME = 2.2f; // s in the air, the first
 static constexpr float HIT_RADIUS = 1.75f;    // of a car, for what flies
 static constexpr int WEAPON_EVERY = 24;       // ticks
 
+// ── Special moves ──
+static constexpr float SPECIAL_EVERY = 25.0f; // s
+static constexpr float SPECIAL_START = 0.4f;
+static constexpr float SPECIAL_HURT = 0.006f; // for each point of damage it takes
+static constexpr float HOOK_SPEED = 80.0f;
+static constexpr float HOOK_CONE = 0.93f;
+static constexpr float HOOK_RANGE = 45.0f;
+static constexpr uint16_t HOOK_LIFE = 36; // ticks
+static constexpr float HOOK_DAMAGE = 10.0f;
+static constexpr float HOOK_BACK = 0.6f; // of the charge, when it holds nobody
+static constexpr int ROPE_LASTS = 330;   // ticks
+static constexpr float ROPE_REEL = 6.0f; // m/s
+static constexpr float ROPE_SHORT = 6.5f;
+static constexpr int ROPE_HIDDEN = 24; // ticks round a corner, and it breaks
+static constexpr int PIPS = 6;
+static constexpr int PIP_EVERY = 6; // ticks
+static constexpr float PIP_SPEED = 25.0f;
+static constexpr float PIP_TURN = 3.6f; // rad/s
+static constexpr float PIP_RANGE = 70.0f;
+static constexpr float PIP_DAMAGE = 4.0f;
+static constexpr int BALL_LASTS = 540; // ticks, the last ones without the chain
+static constexpr int BALL_FREE = 60;
+static constexpr float BALL_RADIUS = 0.72f;
+static constexpr float BALL_MASS = 620.0f; // kg
+static constexpr float BALL_CHAIN = 5.0f;  // m
+static constexpr float BALL_FROM = 4.0f;   // m/s that does nothing yet
+static constexpr float BALL_DAMAGE = 3.1f; // a m/s above that
+static constexpr float BALL_MOST = 45.0f;
+static constexpr float BALL_OWN = 0.35f; // of it, to the car that swings it
+static constexpr int BURN_TICKS = 96;
+static constexpr float BURN_SPEED = 56.0f; // m/s
+static constexpr float BURN_ACCEL = 55.0f;
+static constexpr float BURN_RAM = 1.4f;    // how much harder it rams
+static constexpr float BURN_TAKES = 0.35f; // of a ram
+static constexpr float FLAME_EVERY = 2.6f; // m
+static constexpr int FLAME_LASTS = 300;    // ticks
+static constexpr float FLAME_REACH = 2.2f; // m
+static constexpr int FLAME_BITES = 10;     // ticks
+static constexpr float FLAME_DAMAGE = 4.0f;
+
+// ── The jackpot ──
+static constexpr int REELS_TURN = 110;       // ticks
+static constexpr int JACKPOT_LASTS = 720;    // ticks
+static constexpr float MOON_GRAVITY = 0.28f; // of the usual
+static constexpr float TILT_UP = 12.0f;      // m/s
+
 // ── Parry, shield ──
 static constexpr int PARRY_TICKS = 15;
 static constexpr int PARRY_WAIT = 180;

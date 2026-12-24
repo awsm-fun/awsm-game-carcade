@@ -316,6 +316,8 @@ int main(void) {
     entry("speed_marks", GAME_HUD_SPEED_MARKS);
     entry("armour_marks", GAME_HUD_ARMOUR_MARKS);
     entry("grip_marks", GAME_HUD_GRIP_MARKS);
+    entry("special", GAME_HUD_SPECIAL);
+    entry("special_kind", GAME_HUD_SPECIAL_KIND);
     entry("cars", GAME_HUD_CARS);
     entry("sound", GAME_HUD_SOUND);
 
@@ -346,6 +348,8 @@ int main(void) {
     entry("cars", GAME_SOUND_CARS);
     entry("shot", GAME_SOUND_SHOT);
     entry("shots", GAME_SOUND_SHOTS);
+    entry("fire", GAME_SOUND_FIRE);
+    entry("count", GAME_SOUND_COUNT);
 
     group("game_sound_car");
     entry("at", GAME_SOUND_CAR_AT);
@@ -409,6 +413,16 @@ int main(void) {
     entry("play", SIM_PHASE_PLAY);
     entry("over", SIM_PHASE_OVER);
 
+    group("sim_shot");
+    entry("pip", SIM_SHOT_PIP);
+    entry("hook", SIM_SHOT_HOOK);
+
+    group("car_special");
+    entry("harpoon", CAR_SPECIAL_HARPOON);
+    entry("pips", CAR_SPECIAL_PIPS);
+    entry("ball", CAR_SPECIAL_BALL);
+    entry("afterburn", CAR_SPECIAL_AFTERBURN);
+
     group("sim_how");
     entry("skyrocket", SIM_BY_SKYROCKET);
 
@@ -443,6 +457,12 @@ int main(void) {
     entry("zap", SIM_EVENT_ZAP);
     entry("stick", SIM_EVENT_STICK);
     entry("snap", SIM_EVENT_SNAP);
+    entry("special", SIM_EVENT_SPECIAL);
+    entry("hook", SIM_EVENT_HOOK);
+    entry("loose", SIM_EVENT_LOOSE);
+    entry("reels", SIM_EVENT_REELS);
+    entry("jackpot", SIM_EVENT_JACKPOT);
+    entry("ball", SIM_EVENT_BALL);
 
     group("sim_pickup");
     entry("rocket", SIM_WEAPON_ROCKET);
@@ -455,6 +475,15 @@ int main(void) {
     entry("repair", SIM_PICKUP_REPAIR);
     entry("turbo", SIM_PICKUP_TURBO);
     entry("shield", SIM_PICKUP_SHIELD);
+    entry("jackpot", SIM_PICKUP_JACKPOT);
+
+    group("sim_jackpot");
+    entry("none", SIM_JACKPOT_NONE);
+    entry("moon", SIM_JACKPOT_MOON);
+    entry("swap", SIM_JACKPOT_SWAP);
+    entry("turbo", SIM_JACKPOT_TURBO);
+    entry("arsenal", SIM_JACKPOT_ARSENAL);
+    entry("tilt", SIM_JACKPOT_TILT);
 
     // Not a layout: a test vector, so the check can also compare the other
     // implementations of bridge_hash().

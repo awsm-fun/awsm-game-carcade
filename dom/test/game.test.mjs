@@ -2,7 +2,7 @@
 // and the order in the table.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bestText, carried, clockText, standings } from '../hud.js';
+import { bestText, carried, clockText, JACKPOTS, reel, specialOf, standings } from '../hud.js';
 import { CAR, CUE, EVENT, HUD, MENU, PHASE, PICKUP, SCREEN } from '../layout.js';
 import { Lessons } from '../lessons.js';
 import { addScore, readScores } from '../scores.js';
@@ -44,6 +44,17 @@ test('what you carry has the order of the keys, and a remote that is out says so
   assert.deepEqual(carried(hud).map((held) => held.weapon), [PICKUP.SEEKER, PICKUP.ZAPPER]);
   hud[HUD.AMMO + PICKUP.REMOTE] = -1;
   assert.deepEqual(carried(hud).at(-1), { weapon: PICKUP.REMOTE, count: 0, out: true });
+});
+
+test('every reel stops at the result, and the three are not in step', () => {
+  for (let result = 1; result < JACKPOTS.length; result++) {
+    const reels = [0, 1, 2].map((nth) => reel(result, nth));
+    for (const pictures of reels) {
+      assert.equal(pictures.at(-1), result);
+      assert.ok(pictures.every((kind) => JACKPOTS[kind]));
+    }
+    assert.notDeepEqual(reels[0], reels[1]);
+  }
 });
 
 test('settings are remembered, told to the game, and survive nonsense', () => {
@@ -108,6 +119,35 @@ test('a lesson comes until it is done, and never again', () => {
   hud[HUD.PHASE] = PHASE.COUNTDOWN;
   assert.equal(line(), '');
   assert.deepEqual(s.kept.get('lessons').split(','), ['drive', 'gun']);
+});
+
+test('the special fills, is ready, and runs down', () => {
+  const hud = new Float32Array(126);
+  const at = (value) => {
+    hud[HUD.SPECIAL] = value;
+    return specialOf(hud);
+  };
+  assert.deepEqual(at(0.5), { full: 0.5, state: '' });
+  assert.deepEqual(at(1), { full: 1, state: 'ready' });
+  assert.deepEqual(at(1.25), { full: 0.25, state: 'now' });
+});
+
+test('the lesson about the special waits until it is ready', () => {
+  const s = storage();
+  s.kept.set('lessons', 'drive,gun,pickup,weapon,turbo,slide');
+  const hud = new Float32Array(126);
+  hud[HUD.SCREEN] = SCREEN.PLAY;
+  hud[HUD.PHASE] = PHASE.PLAY;
+  const lessons = new Lessons(s, named);
+  const line = (value) => {
+    hud[HUD.SPECIAL] = value;
+    let text = '';
+    for (let i = 0; i < 40; i++) text = lessons.update(hud, 0.1);
+    return text;
+  };
+  assert.equal(line(0.9), '');
+  assert.match(line(1), /special/);
+  assert.equal(line(1.5), '');
 });
 
 test('the table goes by points, then by who lost fewer cars', () => {

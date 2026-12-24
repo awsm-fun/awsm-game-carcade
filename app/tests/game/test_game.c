@@ -309,6 +309,34 @@ static void test_a_new_app_stays_in_the_arena(void) {
     fixture_free(f);
 }
 
+// Up to 1 it fills, 1 is ready, and above that it runs: what is left of it, and 1.
+static void test_special_meter(void) {
+    fixture *f = fixture_driving();
+    sim_car *car = &((sim_match *)(uintptr_t)sim_get())->cars[0];
+    CHECK((int)hud(f, GAME_HUD_SPECIAL_KIND) == car_get_spec(car->kind)->special);
+    car->special = 0.5f;
+    run(f, 0.1f);
+    CHECK_NEAR(hud(f, GAME_HUD_SPECIAL), 0.5, 0.02);
+    car->special = 1.0f;
+    run(f, 0.1f);
+    CHECK(hud(f, GAME_HUD_SPECIAL) == 1.0f);
+    headless_key(f->bridge, BRIDGE_KEY_SPECIAL, true);
+    run(f, 0.1f);
+    CHECK(f->outbox.cues_by_id[SIM_EVENT_SPECIAL] == 1);
+    CHECK(hud(f, GAME_HUD_SPECIAL) < 0.1f); // the hook is on its way, and nothing runs yet
+    headless_key(f->bridge, BRIDGE_KEY_SPECIAL, false);
+    car->kind = CAR_COMET;
+    car->special = 1.0f;
+    run(f, 0.1f);
+    headless_key(f->bridge, BRIDGE_KEY_SPECIAL, true);
+    run(f, 0.2f);
+    float left = hud(f, GAME_HUD_SPECIAL);
+    CHECK(left > 1.5f && left < 2.0f);
+    run(f, 0.2f);
+    CHECK(hud(f, GAME_HUD_SPECIAL) < left && hud(f, GAME_HUD_SPECIAL) > 1.0f);
+    fixture_free(f);
+}
+
 static void test_shooting(void) {
     fixture *f = fixture_driving();
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
@@ -771,6 +799,54 @@ static void test_sound_hears_a_remote_move_with_its_car(void) {
     fixture_free(f);
 }
 
+// To the engine, the afterburner is a turbo. A rope that a parry gave to that car is not.
+static void test_sound_hears_the_afterburner(void) {
+    fixture *f = fixture_driving();
+    sim_car *car = &((sim_match *)(uintptr_t)sim_get())->cars[2];
+    static float out[GAME_SOUND_COUNT];
+    const view_camera camera = {0};
+    const float *boost = &out[GAME_SOUND_CARS + 2 * GAME_SOUND_CAR_SIZE + GAME_SOUND_CAR_BOOST];
+    uint8_t kind = car->kind;
+    car->kind = CAR_COMET;
+    car->boosting = false;
+    sound_step(out, &f->runtime.game, &camera);
+    CHECK_NEAR(*boost, 0.0, 0.0);
+    car->special_left = 50;
+    sound_step(out, &f->runtime.game, &camera);
+    CHECK_NEAR(*boost, 1.0, 0.0);
+    car->hooked = 1;
+    sound_step(out, &f->runtime.game, &camera);
+    CHECK_NEAR(*boost, 0.0, 0.0);
+    car->hooked = -1;
+    car->special_left = 0;
+    car->kind = kind;
+    fixture_free(f);
+}
+
+// A burning road says where it burns, and for how long.
+static void test_sound_hears_the_road_burn(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    const int fire = GAME_HUD_SOUND + GAME_SOUND_FIRE;
+    CHECK_NEAR(hud(f, fire + 3), 0.0, 0.0);
+    b3Vec3 here = me(f)->position;
+    for (int i = 0; i < 6; ++i) {
+        match->flames[i] =
+            (sim_flame){.owner = 1,
+                        .left = 40,
+                        .position = b3Add(here, (b3Vec3){0.0f, 0.0f, 20.0f + 3.0f * (float)i})};
+    }
+    run(f, 1.0f / 60.0f);
+    CHECK_NEAR(hud(f, fire + 2), here.z + 20.0f, 0.01);
+    float first = hud(f, fire + 3);
+    CHECK(first > 0.3f && first <= 1.0f);
+    run(f, 0.4f);
+    CHECK(hud(f, fire + 3) < first && hud(f, fire + 3) > 0.0f);
+    run(f, 0.4f);
+    CHECK_NEAR(hud(f, fire + 3), 0.0, 0.0);
+    fixture_free(f);
+}
+
 static void test_sound_knows_what_was_hit(void) {
     fixture *f = fixture_driving();
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
@@ -846,6 +922,7 @@ int main(void) {
     test_no_arena_loads();
     test_the_first_arena_does_not_load();
     test_a_new_app_stays_in_the_arena();
+    test_special_meter();
     test_shooting();
     test_marks_over_rivals();
     test_sound_hears_the_car();
@@ -853,6 +930,8 @@ int main(void) {
     test_sound_hears_the_rocket_behind_a_volley();
     test_sound_hears_a_remote_run_out();
     test_sound_hears_a_remote_move_with_its_car();
+    test_sound_hears_the_afterburner();
+    test_sound_hears_the_road_burn();
     test_sound_knows_what_was_hit();
     test_sound_hears_the_rocket_behind_the_gum();
     return check_report();

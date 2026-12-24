@@ -36,6 +36,7 @@ enum {
     SIM_SHOTS = 48,  // in the air, or lying around, at once
     SIM_CARRIED = 3, // kinds of weapon in a car
     SIM_PICKUPS = 24,
+    SIM_FLAMES = 32, // patches of burning road
     SIM_EVENTS = 64, // in one tick, at most; more are dropped, the same in every browser
 };
 
@@ -49,6 +50,7 @@ static constexpr uint64_t SIM_CATEGORY_CAR = 1u << 4;   // << the car's index
 // What a body is: its user data. 0 is the arena.
 enum {
     SIM_TAG_CAR = 1,
+    SIM_TAG_BALL = 10, // a wrecking ball: + its car's index
     SIM_TAG_PROP = 100,
 };
 
@@ -91,13 +93,32 @@ typedef enum sim_weapon {
     SIM_WEAPONS,
 } sim_weapon;
 
+// What flies: a weapon (the same numbers), or part of a special move.
+enum {
+    SIM_SHOT_PIP = SIM_WEAPONS,
+    SIM_SHOT_HOOK,
+    SIM_SHOT_KINDS,
+};
+
 // What lies on the ground: a weapon (the same numbers), or one of these.
 enum {
     SIM_PICKUP_REPAIR = SIM_WEAPONS,
     SIM_PICKUP_TURBO,
     SIM_PICKUP_SHIELD,
+    SIM_PICKUP_JACKPOT,
     SIM_PICKUP_KINDS,
 };
+
+// What the slot machine's reels can say. It happens to everyone.
+typedef enum sim_jackpot {
+    SIM_JACKPOT_NONE,
+    SIM_JACKPOT_MOON,    // hardly any gravity
+    SIM_JACKPOT_SWAP,    // everyone's weapons go to somebody else
+    SIM_JACKPOT_TURBO,   // the meter stays full
+    SIM_JACKPOT_ARSENAL, // three weapons for everyone
+    SIM_JACKPOT_TILT,    // up they go
+    SIM_JACKPOTS,
+} sim_jackpot;
 
 // How a car was hurt or wrecked.
 typedef enum sim_how {
@@ -113,6 +134,11 @@ typedef enum sim_how {
     SIM_BY_RAM,
     SIM_BY_WALL, // thrown into the arena
     SIM_BY_FALL,
+    SIM_BY_PIP,
+    SIM_BY_HOOK,
+    SIM_BY_BALL,
+    SIM_BY_FIRE,
+    SIM_HOWS,
 } sim_how;
 
 // ── Events ─────────────────────────────────────────────────────────────────
@@ -143,6 +169,12 @@ typedef enum sim_event_type {
     SIM_EVENT_ZAP,     // from `where` along `normal`, value = how far, other = car or -1
     SIM_EVENT_STICK,   // value = the sim_weapon that sticks now, other = to which car or -1
     SIM_EVENT_SNAP,    // a car comes loose from the gum
+    SIM_EVENT_SPECIAL, // other = CAR_SPECIAL_*
+    SIM_EVENT_HOOK,    // the harpoon holds a car (other), or hit something else (-1)
+    SIM_EVENT_LOOSE,   // the rope is off, or the ball's chain
+    SIM_EVENT_REELS,   // someone pulled the lever: other = sim_jackpot, value = s until it counts
+    SIM_EVENT_JACKPOT, // and now it does: value = s it lasts
+    SIM_EVENT_BALL,    // a wrecking ball hit something: other = car or -1, value = speed
 } sim_event_type;
 
 typedef struct sim_event {
@@ -244,6 +276,14 @@ typedef struct sim_car {
     uint16_t wrecked; // ticks until it is back; 0: it drives
     uint8_t ram_wait[SIM_CARS];
 
+    float special;         // 0 .. 1, and 1 is ready
+    uint16_t special_left; // ticks it still goes on
+    int8_t hooked;         // the car on its rope, or -1
+    uint8_t rope_hidden;   // ticks that something has been between the two
+    float rope_length;
+    b3JointId rope; // to the hooked car, or to its ball
+    b3BodyId ball;
+
     int32_t score;
     uint16_t wrecks, deaths;
     uint8_t streak;            // wrecks since its last own
@@ -263,7 +303,7 @@ typedef struct sim_prop {
 
 typedef struct sim_shot {
     bool live;
-    uint8_t kind; // sim_weapon
+    uint8_t kind; // sim_weapon or SIM_SHOT_*
     int8_t owner;
     int8_t target; // a seeker's, or -1
     uint8_t bounces;
@@ -274,6 +314,12 @@ typedef struct sim_shot {
     b3Vec3 position, velocity;
     b3Vec3 normal; // of what it is stuck to; on a car: the place, as the car sees it
 } sim_shot;
+
+typedef struct sim_flame {
+    int8_t owner;
+    uint16_t left; // ticks
+    b3Vec3 position;
+} sim_flame;
 
 typedef struct sim_pickup {
     uint8_t kind;  // SIM_PICKUP_*
@@ -296,6 +342,12 @@ typedef struct sim_match {
     int prop_count;
     sim_prop props[SIM_PROPS];
     sim_shot shots[SIM_SHOTS];
+    uint8_t jackpot;        // sim_jackpot
+    int8_t jackpot_by;      // who pulled
+    uint16_t jackpot_reels; // ticks they still turn
+    uint16_t jackpot_left;  // ticks it still holds
+    int next_flame;
+    sim_flame flames[SIM_FLAMES];
     int pickup_count;
     sim_pickup pickups[SIM_PICKUPS];
     uint8_t phase;  // sim_phase

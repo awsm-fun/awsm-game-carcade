@@ -61,7 +61,9 @@ enum {
     GAME_HUD_SPEED_MARKS, // my car in short, 1 .. 5
     GAME_HUD_ARMOUR_MARKS,
     GAME_HUD_GRIP_MARKS,
-    GAME_HUD_CARS, // GAME_HUD_CAR_* of the first car
+    GAME_HUD_SPECIAL,      // 0 .. 1: ready; while it goes on 1 + what is left of it
+    GAME_HUD_SPECIAL_KIND, // CAR_SPECIAL_*
+    GAME_HUD_CARS,         // GAME_HUD_CAR_* of the first car
 };
 
 // For each car.

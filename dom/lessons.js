@@ -1,5 +1,6 @@
 // lessons.js — no tutorial: one line at a time asks for something you haven't done
 // yet, and never comes back once you have.
+import { specialOf } from './hud.js';
 import { CUE, EVENT, HUD, PHASE, SCREEN } from './layout.js';
 
 // `text` gets the names of keys or buttons; `touch` is for two thumbs.
@@ -18,6 +19,7 @@ const LESSONS = [
   { id: 'weapon', text: (n) => `${mouse(n('weapon'), 'Right')}: use what you picked up`, touch: 'Weapon: use what you picked up' },
   { id: 'turbo', text: (n) => `${n('turbo').name}: turbo. Ram someone with it`, touch: 'Turbo: ram someone with it' },
   { id: 'slide', text: (n) => `${n('slide').name} in a turn: slide. It fills your turbo`, touch: 'Slide in a turn. It fills your turbo' },
+  { id: 'special', text: (n) => `${n('special').name}: your special move. It is ready`, touch: 'Special: your special move. It is ready' },
   { id: 'parry', text: (n) => `${n('parry').name} just before a rocket hits: send it back`, touch: 'Bumper just before a rocket hits: send it back' },
 ];
 const PAUSE = 2.5; // seconds between two of them
@@ -52,6 +54,7 @@ export class Lessons {
     if (type === EVENT.LAUNCH) this.did('weapon');
     if (type === EVENT.PICKUP) this.did('pickup');
     if (type === EVENT.PARRY) this.did('parry');
+    if (type === EVENT.SPECIAL) this.did('special');
   }
 
   // A key or button of this name went down.
@@ -69,6 +72,7 @@ export class Lessons {
     if (!next || this.#wait > 0) return '';
     // What you carry decides whether a weapon can be asked for.
     if (next.id === 'weapon' && hud[HUD.WEAPON] < 0) return '';
+    if (next.id === 'special' && specialOf(hud).state !== 'ready') return '';
     return this.#inputs('fire') === null ? next.touch : next.text(this.#inputs);
   }
 }

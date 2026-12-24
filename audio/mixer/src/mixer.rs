@@ -311,7 +311,7 @@ impl Mixer {
 mod tests {
     use super::*;
     use crate::layout::{game_cue, game_screen, game_sound_shot};
-    use crate::layout::{sim_event, sim_weapon};
+    use crate::layout::{sim_event, sim_shot, sim_weapon};
     use crate::scene::{busy, cue, cue_message, frame_message, hud, shot_at};
 
     fn hears(at: V3) -> (f32, f32) {
@@ -446,7 +446,7 @@ mod tests {
     const HEARD: f32 = 0.003;
 
     /// How many kinds of event the game has.
-    const EVENTS: usize = sim_event::SNAP as usize + 1;
+    const EVENTS: usize = sim_event::BALL as usize + 1;
 
     /// Three seconds in which everything there is happens.
     fn play(mixer: &mut Mixer) -> (f32, [f32; FAMILIES.len()]) {
@@ -494,6 +494,13 @@ mod tests {
             (sim_event::STICK, 2, sim_weapon::GUM as f32),
             (sim_event::STICK, 2, sim_weapon::REMOTE as f32),
             (sim_event::SNAP, 2, 0.0),
+            (sim_event::SPECIAL, 0, 0.0),
+            (sim_event::SPECIAL, 1, 0.0),
+            (sim_event::SPECIAL, 2, 0.0),
+            (sim_event::SPECIAL, 3, 0.0),
+            (sim_event::HOOK, 2, 0.0),
+            (sim_event::LOOSE, 2, 0.0),
+            (sim_event::BALL, 2, 9.0),
         ];
         for (kind, other, value) in events {
             let mut mixer = Mixer::new(48_000.0);
@@ -515,6 +522,8 @@ mod tests {
             (sim_weapon::ZAPPER, false),
             (sim_weapon::REMOTE, true),
             (sim_weapon::SKYROCKET, true),
+            (sim_shot::PIP, true),
+            (sim_shot::HOOK, true),
         ] {
             let mut mixer = Mixer::new(48_000.0);
             let mut numbers = hud(game_screen::PLAY);

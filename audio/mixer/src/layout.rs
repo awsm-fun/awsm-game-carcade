@@ -15,8 +15,8 @@ pub mod game_hud {
     pub const JAMMED: u32 = 11;
     pub const WRECKED: u32 = 22;
     pub const THREAT: u32 = 25;
-    pub const CARS: u32 = 30;
-    pub const SOUND: u32 = 74;
+    pub const CARS: u32 = 32;
+    pub const SOUND: u32 = 76;
 }
 pub mod game_hud_car {
     pub const HEALTH: u32 = 1;
@@ -49,6 +49,23 @@ pub mod sim_weapon {
     pub const REMOTE: u32 = 5;
     pub const SKYROCKET: u32 = 6;
 }
+pub mod sim_shot {
+    pub const PIP: u32 = 7;
+    pub const HOOK: u32 = 8;
+}
+pub mod car_special {
+    pub const HARPOON: u32 = 0;
+    pub const PIPS: u32 = 1;
+    pub const BALL: u32 = 2;
+    pub const AFTERBURN: u32 = 3;
+}
+pub mod sim_jackpot {
+    pub const MOON: u32 = 1;
+    pub const SWAP: u32 = 2;
+    pub const TURBO: u32 = 3;
+    pub const ARSENAL: u32 = 4;
+    pub const TILT: u32 = 5;
+}
 pub mod sim_how {
     pub const SKYROCKET: u32 = 7;
 }
@@ -72,6 +89,12 @@ pub mod sim_event {
     pub const ZAP: u32 = 18;
     pub const STICK: u32 = 19;
     pub const SNAP: u32 = 20;
+    pub const SPECIAL: u32 = 21;
+    pub const HOOK: u32 = 22;
+    pub const LOOSE: u32 = 23;
+    pub const REELS: u32 = 24;
+    pub const JACKPOT: u32 = 25;
+    pub const BALL: u32 = 26;
 }
 pub mod game_sound {
     pub const EYE: u32 = 0;
@@ -80,6 +103,8 @@ pub mod game_sound {
     pub const CARS: u32 = 7;
     pub const SHOT: u32 = 79;
     pub const SHOTS: u32 = 6;
+    pub const FIRE: u32 = 133;
+    pub const COUNT: u32 = 137;
 }
 pub mod game_sound_car {
     pub const AT: u32 = 0;

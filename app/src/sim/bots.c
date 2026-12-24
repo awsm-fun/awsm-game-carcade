@@ -214,6 +214,28 @@ static bool good_moment(const sim_match *m, int index, int seen) {
     }
 }
 
+// Whether now is the moment for its special move.
+static bool special_moment(const sim_match *m, int index) {
+    const sim_car *car = &m->cars[index];
+    b3Vec3 way;
+    switch (car_get_spec(car->kind)->special) {
+    case CAR_SPECIAL_HARPOON:
+        return fight_aim(m, index, 0.8f * HOOK_RANGE, 0.95f, &way) >= 0;
+    case CAR_SPECIAL_PIPS:
+        return rival_there(m, index, 5.0f, 45.0f, 1.0f) ||
+               rival_there(m, index, 5.0f, 30.0f, -1.0f);
+    case CAR_SPECIAL_BALL:
+        return rival_there(m, index, 0.0f, 16.0f, 1.0f) ||
+               rival_there(m, index, 0.0f, 12.0f, -1.0f);
+    default:
+        // Straight at someone, further off once it is fast, or away from whoever is right
+        // behind and gets the fire.
+        return car->grounded == SIM_WHEELS && b3AbsFloat(car->steer) < 0.35f &&
+               (fight_aim(m, index, car->speed > 12.0f ? 60.0f : 35.0f, 0.95f, &way) >= 0 ||
+                (car->speed > 10.0f && rival_there(m, index, 6.0f, 25.0f, -1.0f)));
+    }
+}
+
 sim_input bots_drive(sim_match *m, int index) {
     sim_car *car = &m->cars[index];
     sim_bot *bot = &car->bot;
@@ -303,6 +325,11 @@ sim_input bots_drive(sim_match *m, int index) {
     bot->fire = seen >= 0 ? (uint16_t)b3MinInt(bot->fire + 1, 1000) : 0;
     if (bot->fire > SKILLS[bot->skill].react && car->heat < 0.92f) {
         input.buttons |= SIM_BUTTON_FIRE;
+    }
+    // Not at the first chance, and worse at seeing it when it is easy.
+    if (car->special >= 1.0f && bot->think == 1 && sim_random(m) < 0.2f * (float)bot->skill &&
+        special_moment(m, index)) {
+        input.buttons |= SIM_BUTTON_SPECIAL;
     }
     if (bot->wait == 0 && car->weapon >= 0) {
         if (good_moment(m, index, bot->fire > SKILLS[bot->skill].react ? seen : -1)) {
