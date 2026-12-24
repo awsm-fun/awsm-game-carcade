@@ -1072,7 +1072,7 @@ class Strip:
                 plants += 1
             elif tag == "die":
                 die(art, piece)
-            elif tag not in ("edge", "tower", "motel"):
+            elif tag not in ("edge", "sky", "tower", "motel"):
                 raise ValueError(f"nobody draws a {tag}")
         rails(art)
         markings(art)

@@ -10,6 +10,7 @@ from layout import CONCRETE, METAL, WOOD, Layout
 
 WEST, EAST, EDGE_Z = -74, 88, 58  # the walls around it all
 DEEP = -10.4  # how far down the quays go
+SKY = 80  # and how far up nobody gets out
 WATER = -5.2
 CANAL = (40.5, 51)  # from x to x
 STRIP = 13  # half its width
@@ -43,6 +44,12 @@ def build():
         a.box(WEST - 2, EAST + 2, DEEP, 9, z * EDGE_Z, z * (EDGE_Z + 2), CONCRETE, "edge")
     a.box(WEST - 2, WEST, DEEP, 9, -EDGE_Z, EDGE_Z, CONCRETE, "edge")
     a.box(EAST, EAST + 2, DEEP, 9, -EDGE_Z, EDGE_Z, CONCRETE, "edge")
+    # They go on far over the roofs, where nobody sees them: with little gravity a car
+    # flies high.
+    for z in (-1, 1):
+        a.box(WEST - 2, EAST + 2, 9, SKY, z * EDGE_Z, z * (EDGE_Z + 2), CONCRETE, "sky")
+    a.box(WEST - 2, WEST, 9, SKY, -EDGE_Z, EDGE_Z, CONCRETE, "sky")
+    a.box(EAST, EAST + 2, 9, SKY, -EDGE_Z, EDGE_Z, CONCRETE, "sky")
     # Along the canal, with gaps where one jumps, or falls.
     for x in (west - 0.3, east + 0.3):
         for z in ((-20, -STRIP), (STRIP, 24)):
