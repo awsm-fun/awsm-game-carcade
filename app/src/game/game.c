@@ -11,6 +11,7 @@
 #include "game/hud.h"
 #include "game/online.h"
 #include "game/replay.h"
+#include "game/tempo.h"
 #include "game/view.h"
 #include "runtime/runtime.h"
 #include "sim/tuning.h"
@@ -57,6 +58,7 @@ static void open_screen(runtime_state *runtime, game_state *game, game_screen sc
     game->screen = (int)screen;
     game->mouse = game->mouse_tapped = 0;
     // In a pause everything stands still: the effects and the lights too.
+    runtime_set_rate(runtime, 1.0f);
     runtime_set_clock(runtime, screen == GAME_SCREEN_PAUSED ? 0.0f : 1.0f);
 }
 
@@ -67,6 +69,7 @@ static void begin_drawing(runtime_state *runtime, game_state *game, game_screen 
     game->killer = -1;
     game->watched = game->me;
     game->follow.settled = false;
+    game->tempo = (game_tempo){0};
     open_screen(runtime, game, screen);
     view_begin(runtime, game);
 }
@@ -482,6 +485,9 @@ void game_update(runtime_state *runtime, game_state *game, float dt) {
     b3Profile profile = sim_profile();
     runtime_report_physics(runtime, &profile);
     hud_send_events(runtime, &events);
+    if (game->screen == GAME_SCREEN_PLAY) {
+        runtime_set_rate(runtime, tempo_step(game, &events));
+    }
     view_step(runtime, game, &events, dt);
     look_on(runtime, game, nullptr, dt);
     hud_step(runtime, game);

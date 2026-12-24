@@ -80,6 +80,12 @@ typedef struct game_gondola {
     float turned, yaw;
 } game_gondola;
 
+// How long time is held, or slow (tempo.h).
+typedef struct game_tempo {
+    int hold, slow; // steps left
+    int since;      // steps since a hit held it, up to where the next one may
+} game_tempo;
+
 typedef struct game_state {
     int screen;  // game_screen
     int match;   // how many so far
@@ -97,6 +103,7 @@ typedef struct game_state {
     follow_camera follow;
     float wide;  // field of view, 1 = as made
     float shake; // 0 .. 1
+    game_tempo tempo;
 
     // The mouse's buttons, and what was only tapped.
     uint32_t mouse, mouse_tapped; // BRIDGE_EV_POINTER_MOVE's bits

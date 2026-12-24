@@ -43,7 +43,10 @@ uint32_t fixed_step_advance(fixed_step *fs, runtime_state *runtime, double now_m
 
     uint32_t steps = 0;
     while (fs->accumulator_ms >= STEP_MS && steps < max_steps) {
-        fs->accumulator_ms -= STEP_MS;
+        // In slow motion a step stands for more time than it is long. Then it is in the
+        // future, and nothing more runs until less than a step of it is left: the
+        // renderer always has the moment it draws.
+        fs->accumulator_ms -= STEP_MS / (double)runtime->rate;
         // The moment this step stands for: `now` minus the time still left
         // over after it. Worked out from the accumulator every time, never
         // by adding STEP_MS to the previous step's time, which would drift.
