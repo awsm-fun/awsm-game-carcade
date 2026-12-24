@@ -108,13 +108,21 @@ def lean(mesh, mapped, lit):
     return out
 
 
+def tipped(n):
+    """The renderer (0.49) turns a normal around that looks to -Z and has a 0 in x or y, so
+    that wall is lit from behind. Half a degree off, and it is right."""
+    if n[2] >= 0:
+        return n
+    return unit(tuple(c if abs(c) > 0.01 else 0.01 for c in n[:2]) + (n[2],))
+
+
 def write_glb(path, mesh):
     """Rounded to a millimetre, which packs much better."""
     count = len(mesh.positions)
     wide = count > 65535
     chunks = [
         b"".join(struct.pack("<3f", *(round(c * 1024) / 1024 for c in p)) for p in mesh.positions),
-        b"".join(struct.pack("<3f", *n) for n in mesh.normals),
+        b"".join(struct.pack("<3f", *tipped(n)) for n in mesh.normals),
         b"".join(struct.pack("<2f", *(round(c * 4096) / 4096 for c in t)) for t in mesh.uvs),
         b"".join(struct.pack("<4B", *(round(max(0, min(1, c)) * 255) for c in (*k, 1))) for k in mesh.colors),
         struct.pack(f"<{len(mesh.indices)}{'I' if wide else 'H'}", *mesh.indices),
