@@ -11,8 +11,8 @@
 #include "sim/tuning.h"
 
 static sim_input in[SIM_CARS];
-static int seen[32]; // events so far, by type
-static sim_event last[32];
+static int seen[SIM_EVENT_TYPES]; // events so far, by type
+static sim_event last[SIM_EVENT_TYPES];
 
 static sim_match *match(void) {
     return (sim_match *)(uintptr_t)sim_get();
@@ -38,7 +38,7 @@ static void put(int i, float x, float z, float yaw) {
 }
 
 static void forget(void) {
-    for (int i = 0; i < 32; ++i) {
+    for (int i = 0; i < SIM_EVENT_TYPES; ++i) {
         seen[i] = 0;
     }
 }
@@ -266,7 +266,8 @@ static void test_points(void) {
     // More for what takes driving than for a shot.
     for (int how = 0; how < SIM_HOWS; ++how) {
         bool driven = how == SIM_BY_RAM || how == SIM_BY_WALL || how == SIM_BY_FALL ||
-                      how == SIM_BY_BALL || how == SIM_BY_WHEEL || how == SIM_BY_TRAM;
+                      how == SIM_BY_BALL || how == SIM_BY_WHEEL || how == SIM_BY_TRAM ||
+                      how == SIM_BY_COMPACTOR;
         duel(30.0f, 60 * SIM_HZ * 5);
         fight_wreck(match(), 1, 0, (sim_how)how, nullptr);
         CHECK(car(0)->score == (driven ? 150 : 100));

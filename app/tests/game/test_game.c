@@ -598,6 +598,38 @@ static void test_shooting(void) {
     fixture_free(f);
 }
 
+// The arrow warns of what flies at me, unless I am where nothing can hit me.
+static void test_warned_of_a_rocket(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    for (int inside = 0; inside < 2; ++inside) {
+        b3Vec3 from = b3Add(match->cars[0].position, (b3Vec3){0.0f, 3.0f, 30.0f});
+        b3Vec3 way = b3Normalize(b3Sub(match->cars[0].position, from));
+        match->shots[0] = (sim_shot){.live = true,
+                                     .kind = SIM_WEAPON_ROCKET,
+                                     .owner = 1,
+                                     .target = -1,
+                                     .on = -1,
+                                     .position = from,
+                                     .velocity = b3MulSV(25.0f, way)};
+        match->cars[0].inside = inside == 1 ? 1 : -1;
+        run(f, 0.1f);
+        CHECK(match->shots[0].live && hud(f, GAME_HUD_THREAT) == (inside == 1 ? 0.0f : 1.0f));
+        // The same for the claw above it.
+        match->shots[0].live = false;
+        match->boss = (sim_boss){.kind = SIM_BOSS_CLAW,
+                                 .state = SIM_BOSS_AIMS,
+                                 .ticks = 30,
+                                 .holds = -1,
+                                 .at = match->cars[0].position};
+        match->boss.at.y = 20.0f;
+        run(f, 0.1f);
+        CHECK(hud(f, GAME_HUD_THREAT) == (inside == 1 ? 0.0f : 1.0f));
+        match->boss = (sim_boss){.holds = -1};
+    }
+    fixture_free(f);
+}
+
 // What the page draws over each car is where the camera sees it.
 static void test_marks_over_rivals(void) {
     fixture *f = fixture_driving();
@@ -881,6 +913,13 @@ static void test_the_garage(void) {
         quat is = runtime_get_slot(&f->runtime, SLOT_CARS)->rotation;
         CHECK(fabsf(was.x * is.x + was.y * is.y + was.z * is.z + was.w * is.w) < 0.98f);
         CHECK_NEAR(runtime_get_camera(&f->runtime)->eye.x, eye.x, 0.01);
+        // What opens on it turns with it: a lid on a roof, a jaw at a nose.
+        const runtime_slot *lid = runtime_get_slot(&f->runtime, SLOT_LIDS);
+        CHECK(lid->active == (kind == CAR_STRETCH || kind == CAR_MULCH));
+        if (lid->active) {
+            quat r = lid->rotation;
+            CHECK(fabsf(r.x * is.x + r.y * is.y + r.z * is.z + r.w * is.w) > 0.999f);
+        }
         for (int c = 0; c < SIM_CARS; ++c) {
             CHECK(sim_get()->cars[c].bot.skill == 0);
             CHECK(b3Length(sim_get()->cars[c].velocity) < 0.2f);
@@ -1369,6 +1408,7 @@ int main(void) {
     test_the_first_arena_does_not_load();
     test_a_new_app_stays_in_the_arena();
     test_special_meter();
+    test_warned_of_a_rocket();
     test_shooting();
     test_marks_over_rivals();
     test_sound_hears_the_car();

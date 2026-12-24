@@ -164,6 +164,19 @@ static constexpr float POOL_BURST = 7.5f;  // m: whoever is this near flies
 static constexpr float POOL_UP = 10.5f;    // m/s
 static constexpr float POOL_OUT = 8.0f;
 static constexpr float POOL_DAMAGE = 20.0f;
+static constexpr int ROOF_SHOTS = 20;
+static constexpr int ROOF_EVERY = 4; // ticks
+static constexpr float ROOF_DAMAGE = 16.0f;
+static constexpr int GULP_TICKS = 50;     // its mouth stays open
+static constexpr float GULP_REACH = 1.9f; // m, between the two bumpers
+static constexpr float GULP_WIDE = 1.7f;  // m, to either side
+static constexpr int CHEW_TICKS = 72;
+static constexpr int CHEW_EVERY = 18;
+static constexpr float SPIT_SPEED = 25.0f; // m/s, and its own on top
+static constexpr float SPIT_UP = 6.0f;
+static constexpr int SPAT_TICKS = 75;       // whom it hits by then, it hits for the dustcart
+static constexpr float SPIT_DAMAGE = 12.0f; // to the car itself
+static constexpr float SPAT_DAMAGE = 12.0f; // to whom it hits
 
 // ── The jackpot ──
 static constexpr int REELS_TURN = 110;       // ticks

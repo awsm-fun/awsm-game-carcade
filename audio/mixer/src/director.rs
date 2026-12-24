@@ -1238,8 +1238,8 @@ mod tests {
 
     #[test]
     fn every_car_has_an_engine_a_body_and_a_horn_of_its_own() {
-        // The last ones, Big Kahuna and Riptide, still borrow the Marlin's.
-        const BORROWED: usize = 2;
+        // The last ones, from Big Kahuna on, still borrow the Marlin's.
+        const BORROWED: usize = 4;
         let kinds = crate::layout::car::KINDS as usize;
         assert_eq!(engine::CARS + BORROWED, kinds, "a row in SPECS");
         assert_eq!(road::CARS + BORROWED, kinds, "a row in BODIES");

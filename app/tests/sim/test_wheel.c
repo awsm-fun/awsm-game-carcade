@@ -211,6 +211,31 @@ static void test_whom_it_hits(void) {
     CHECK(most < 30.0f);
 }
 
+// Not the one that a dustcart beside its way has in its mouth: that one isn't in the world.
+static void test_not_the_one_inside(void) {
+    start(0);
+    car(0)->kind = CAR_MULCH;
+    match()->wheel.health = 1.0f;
+    wheel_hurt(match(), 2, 5.0f, nullptr);
+    b3Vec3 away;
+    for (int t = 0; t < 2000 && !wheel_comes_by(match(), (b3Vec3){0.0f, 0.0f, -30.0f}, 0.2f, &away);
+         ++t) {
+        run(1, nullptr);
+    }
+    car_place(car(0), (b3Vec3){-4.8f, 0.02f, -30.0f}, arena_yaw(0.5f * B3_PI));
+    car_place(car(1), (b3Vec3){-2.0f, 0.02f, -30.0f}, arena_yaw(0.5f * B3_PI));
+    car(0)->special = 1.0f;
+    sim_input press[SIM_CARS] = {[0] = {.buttons = SIM_BUTTON_SPECIAL}};
+    run(1, press);
+    bool passed = false;
+    for (int t = 0; t < 60; ++t) {
+        run(1, nullptr);
+        wheel_now now = wheel_look(match());
+        passed |= car(1)->inside == 0 && b3Distance(now.hub, car(1)->position) < 13.0f;
+    }
+    CHECK(passed && wrecks == 0);
+}
+
 // Whoever shot it gets the points of a wreck with the arena.
 static void test_points(void) {
     start(7200);
@@ -300,6 +325,7 @@ int main(void) {
     test_rocket();
     test_route();
     test_whom_it_hits();
+    test_not_the_one_inside();
     test_points();
     test_fall_after_it();
     test_coming_back();

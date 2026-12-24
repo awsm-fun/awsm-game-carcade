@@ -460,6 +460,9 @@ EFFECTS = {
         (26, 3.0, {"up": 2.2, "flat": 0.7}, dict(size=0.45, size_end=1.7, burst=2.0, rise=7.5, fall=9.0, alpha=0.75, spread=0.12, tint=color3(0.42, 0.78, 0.84))),
         (60, 6.5, {"up": 1.2, "flat": 0.8}, dict(size=0.16, size_end=0.07, burst=2.2, rise=6.0, fall=9.0, alpha=0.95, spread=0.10, tint=color3(0.55, 0.90, 0.95))),
     ],
+    "fx_scrap": [
+        (18, 2.0, {"up": 0.9, "start": 0.2}, dict(size=0.10, size_end=0.07, burst=2.6, rise=3.2, fall=6.0, alpha=1.0, spread=0.05, tint=color3(0.20, 0.19, 0.18))),
+        (6, 1.0, {"up": 0.9, "flat": 0.6}, dict(size=0.25, size_end=1.0, burst=2.2, rise=0.8, alpha=0.45, spread=0.15, drift=0.5, tint=color3(0.36, 0.30, 0.22)))],
     "fx_gum": [(16, 1.0, {"up": 0.9, "start": 0.2}, dict(size=0.16, size_end=0.05, burst=2.4, rise=1.4, fall=2.6, alpha=1.0, spread=0.05, tint=color3(1.0, 0.25, 0.45)))],
     "fx_zapped": [
         (22, 1.7, {"start": 0.3}, dict(size=0.020, size_end=0.01, burst=2.0, rise=0.2, fall=0.6, stretch=8.0, heat=34.0, alpha=1.0, spread=0.2, spark=color3(0.35, 0.55, 1.0))),
@@ -529,6 +532,9 @@ def add(scene, shader, surface, smoke=None):
     fire = skyrocket(1.5)
     flame(fire, AQUA)
     show("shot_skyrocket", fire, 9.0)
+    small = skyrocket(0.8)
+    flame(small, PINK)
+    show("shot_star", small, 9.0)
     seed = pip()
     flame(seed, YELLOW)
     show("shot_pip", seed, 9.0)

@@ -6,6 +6,7 @@
 #include "driver.h"
 #include "runtime/check.h"
 #include "sim/arena.h"
+#include "sim/boss.h"
 #include "sim/cars.h"
 #include "sim/claw.h"
 #include "sim/drive.h"
@@ -122,6 +123,62 @@ static void test_what_a_slam_does(void) {
 }
 
 // When the time is up it lets go, wherever it is. And its last minute counts no double.
+// Car `who` has `whom` in its mouth.
+static void swallow(int who, int whom) {
+    car(who)->meal = (int8_t)whom;
+    car(whom)->inside = (int8_t)who;
+    car(who)->special_left = CHEW_TICKS;
+    b3Body_Disable(car(whom)->body);
+}
+
+static void test_a_mouthful(void) {
+    constexpr b3Vec3 OPEN = {0.0f, 0.0f, -22.0f};
+    // It catches a dustcart that chews: that lets go, and only the dustcart hangs there.
+    start(CAR_MULCH, 3, 0);
+    for (int i = 1; i < SIM_CARS; ++i) {
+        car_place(car(i), (b3Vec3){-30.0f + 5.0f * (float)i, 0.02f, -45.0f}, arena_yaw(0.0f));
+    }
+    swallow(0, 1);
+    CHECK(slam_at(OPEN, 1.0f) == 0);
+    CHECK(car(0)->meal < 0 && car(1)->inside < 0);
+    for (int t = 0; t < 600 && wrecks == 0; ++t) {
+        step((sim_input){0});
+    }
+    CHECK(wrecks == 1 && car(1)->wrecked == 0 && car(1)->deaths == 0);
+    CHECK(car(1)->grounded > 0 && b3Distance(car(1)->position, OPEN) < 15.0f);
+
+    // Whoever is swallowed isn't there for it: not caught, not pushed, not followed.
+    start(CAR_MARLIN, 3, 0);
+    for (int i = 1; i < SIM_CARS; ++i) {
+        car_place(car(i), (b3Vec3){-30.0f + 5.0f * (float)i, 0.02f, -45.0f}, arena_yaw(0.0f));
+    }
+    swallow(1, 0);
+    CHECK(slam_at(OPEN, 1.0f) == -1 && match()->boss.state == SIM_BOSS_LIES);
+    CHECK(b3Length(b3Body_GetLinearVelocity(car(0)->body)) == 0.0f);
+    boss_turn_to(&match()->boss, SIM_BOSS_LOOKS, 0);
+    match()->boss.at = (b3Vec3){20.0f, CLAW_HIGH, 20.0f};
+    for (int t = 0; t < 60; ++t) {
+        step((sim_input){0});
+    }
+    CHECK(match()->boss.at.x == 20.0f && match()->boss.state == SIM_BOSS_LOOKS);
+
+    // And nobody bites into what hangs in the claw.
+    for (int hangs = 1; hangs >= 0; --hangs) {
+        start(CAR_MULCH, 3, 0);
+        car_place(car(0), OPEN, arena_yaw(0.0f));
+        car_place(car(1), b3Add(OPEN, (b3Vec3){0.0f, 0.4f, 5.0f}), arena_yaw(0.0f));
+        sim_boss *boss = &match()->boss;
+        boss->at = b3Add(OPEN, (b3Vec3){0.0f, 0.0f, 5.0f});
+        boss_turn_to(boss, hangs == 1 ? SIM_BOSS_LIFTS : SIM_BOSS_LIES, 40);
+        boss->holds = hangs == 1 ? 1 : -1;
+        car(0)->special_left = 10;
+        for (int t = 0; t < 5; ++t) {
+            step((sim_input){0});
+        }
+        CHECK(car(0)->meal == (hangs == 1 ? -1 : 1));
+    }
+}
+
 static void test_the_end_of_its_time(void) {
     start(CAR_MARLIN, 3, 0);
     match()->clock = 30 * SIM_HZ;
@@ -161,7 +218,7 @@ static void test_the_buttons(void) {
 static void test_it_can_be_beaten(void) {
     int beaten = 0, wrecked = 0, all = 0;
     float took = 0.0f;
-    for (int kind = 0; kind < 4; ++kind) {
+    for (int kind = 0; kind < CAR_KINDS; ++kind) {
         for (uint32_t seed = 1; seed <= 8; ++seed) {
             start(kind, seed, 1);
             while (match()->phase == SIM_PHASE_PLAY) {
@@ -177,7 +234,7 @@ static void test_it_can_be_beaten(void) {
     }
     printf("beaten %d times of %d, after %.0f s; %.1f wrecks a match\n", beaten, all,
            took / (float)beaten, (float)wrecked / (float)all);
-    CHECK(beaten >= 24);
+    CHECK(4 * beaten >= 3 * all);
     CHECK(took / (float)beaten < 90.0f);
 }
 
@@ -186,7 +243,7 @@ static void test_it_ends_by_itself(void) {
     int slams = 0, drops = 0;
     for (uint32_t seed = 1; seed <= 8; ++seed) {
         int next = 0;
-        start((int)seed % 4, seed, 1);
+        start((int)seed % CAR_KINDS, seed, 1);
         uint32_t ticks = 0;
         for (; match()->phase == SIM_PHASE_PLAY; ++ticks) {
             step(knows_nothing(&next));
@@ -202,6 +259,7 @@ static void test_it_ends_by_itself(void) {
 
 int main(void) {
     test_what_a_slam_does();
+    test_a_mouthful();
     test_the_end_of_its_time();
     test_the_buttons();
     test_it_can_be_beaten();

@@ -14,6 +14,9 @@
 #include <string.h>
 
 #include "runtime/check.h"
+#include "sim/arena.h"
+#include "sim/cars.h"
+#include "sim/drive.h"
 #include "sim/sim.h"
 
 // Changes whenever the game step does. If you meant to change the game, put in
@@ -23,35 +26,44 @@ static const struct {
     uint64_t hash;
     uint8_t boss;
 } EXPECTED[] = {
-    {ARENA_BOARDWALK, {0}, 0xe72d9fcd38c752abull, SIM_BOSS_NONE},
+    {ARENA_BOARDWALK, {0}, 0x1e70fb2eb99874b7ull, SIM_BOSS_NONE},
     // And with one of each car.
     {ARENA_BOARDWALK,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0x63dc60f7b05df4a9ull,
+     0xd66d096cc3613588ull,
      SIM_BOSS_NONE},
     // The other cars.
     {ARENA_BOARDWALK,
      {CAR_KAHUNA, CAR_RIPTIDE, CAR_KAHUNA, CAR_RIPTIDE},
-     0x271a7f7733347004ull,
+     0xce82c4d22f3315f8ull,
+     SIM_BOSS_NONE},
+    {ARENA_BOARDWALK,
+     {CAR_STRETCH, CAR_KAHUNA, CAR_STRETCH, CAR_STRETCH},
+     0x128f9db1c8428e66ull,
+     SIM_BOSS_NONE},
+    {ARENA_BOARDWALK,
+     {CAR_MULCH, CAR_STRETCH, CAR_STRETCH, CAR_MULCH},
+     0x58a74a6d2ed0e270ull,
      SIM_BOSS_NONE},
     {ARENA_NEON_MILE,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0x96b98647447f1eeeull,
+     0x8a7032421fa0fbc3ull,
      SIM_BOSS_NONE},
     // And with a boss there. No match with others has one, but the promise is for all.
     {ARENA_BOARDWALK,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0xc6f60edbf874de85ull,
+     0x19d544fa2c088d60ull,
      SIM_BOSS_CLAW},
     {ARENA_NEON_MILE,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0x419433567e605663ull,
+     0xd55a9843a8f36d9aull,
      SIM_BOSS_RUNAWAY},
 };
 
 enum {
     TICKS = 60 * 90,
     DEEPEST = 30, // half a second
+    MEAL = 600,   // when Mulch gets one served
 };
 
 static uint32_t next(uint32_t *s) {
@@ -76,13 +88,28 @@ static sim_input input_at(int tick, int car, uint32_t salt) {
     return in;
 }
 
+static int swallowed; // cars that were taken out of the world for a while
+
 static void play(int tick, bool guess) {
     sim_input in[SIM_CARS];
     for (int c = 0; c < SIM_CARS; ++c) {
         in[c] = input_at(tick, c, guess && c > 0 ? 99 : 1);
     }
+    // Wild driving seldom swallows anybody, so once it is made sure of.
+    sim_match *m = (sim_match *)(uintptr_t)sim_get();
+    if (m->cars[0].kind == CAR_MULCH && tick == MEAL) {
+        car_place(&m->cars[0], (b3Vec3){0.0f, 0.02f, 0.0f}, arena_yaw(0.0f));
+        car_place(&m->cars[1], (b3Vec3){0.0f, 0.02f, 5.5f}, arena_yaw(0.0f));
+        m->cars[0].special = 1.0f;
+        in[0].buttons = 0;
+    } else if (m->cars[0].kind == CAR_MULCH && tick == MEAL + 1) {
+        in[0].buttons = SIM_BUTTON_SPECIAL;
+    }
     sim_events events;
     sim_step(in, &events);
+    for (int i = 0; i < events.count; ++i) {
+        swallowed += events.list[i].type == SIM_EVENT_SWALLOW ? 1 : 0;
+    }
 }
 
 static void test_match(uint8_t arena, const uint8_t cars[SIM_CARS], uint8_t boss,
@@ -143,5 +170,7 @@ int main(void) {
     for (size_t i = 0; i < sizeof EXPECTED / sizeof EXPECTED[0]; ++i) {
         test_match(EXPECTED[i].arena, EXPECTED[i].cars, EXPECTED[i].boss, EXPECTED[i].hash);
     }
+    CHECK(swallowed > 0);
+    printf("swallowed %d times, the rewound ones included\n", swallowed);
     return check_report();
 }

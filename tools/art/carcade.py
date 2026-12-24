@@ -20,18 +20,20 @@ import golden_hour  # noqa: E402
 import kahuna  # noqa: E402
 import kit  # noqa: E402
 import marlin  # noqa: E402
+import mulch  # noqa: E402
 import pier  # noqa: E402
 import repo  # noqa: E402
 import riptide  # noqa: E402
 import runaway  # noqa: E402
 import shaders  # noqa: E402
+import stretch  # noqa: E402
 import strip  # noqa: E402
 import things  # noqa: E402
 import zest  # noqa: E402
 from bundle import Mesh, Scene  # noqa: E402
 
 TEXTURES = pathlib.Path(__file__).parent / "../../media/original/textures"
-CARS = (marlin, zest, repo, comet, kahuna, riptide)
+CARS = (marlin, zest, repo, comet, kahuna, riptide, stretch, mulch)
 MATTE = ("plain", "cloth", "leaves", "bark", "sand", "rubber")
 
 
@@ -98,6 +100,11 @@ def cars(scene, shader):
         scene.mesh(f"fx_turbo_{kind}", things.turbo(model.PIPES, **getattr(model, "FLAMES", {})), template=True, **glow(9.0))
         for name, one in (("car", art), ("wheel", wheel)):
             print(kind, name, sum(len(m.indices) // 3 for m in one.surfaces.values()), "triangles")
+
+    for name, art in (("lid_stretch", stretch.lid()), ("jaw_mulch", mulch.jaw())):
+        scene.group(name, template=True)
+        for part, mesh in art.surfaces.items():
+            scene.mesh(part, mesh, group=name, **parts[part])
 
 
 def wheel(scene, shader):

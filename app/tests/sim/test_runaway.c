@@ -119,6 +119,68 @@ static void test_a_charge(void) {
     CHECK(wrecks == 1);
 }
 
+// Car `who` has `whom` in its mouth.
+static void swallow(int who, int whom) {
+    car(who)->meal = (int8_t)whom;
+    car(whom)->inside = (int8_t)who;
+    car(who)->special_left = CHEW_TICKS;
+    b3Body_Disable(car(whom)->body);
+}
+
+static void test_a_mouthful(void) {
+    // Whoever is swallowed isn't there for it: not hunted...
+    sim_boss *boss = &match()->boss;
+    start(CAR_MARLIN, 3, 0);
+    for (int i = 1; i < SIM_CARS; ++i) {
+        car_place(car(i), (b3Vec3){70.0f, 0.02f, -10.0f * (float)i}, arena_yaw(0.0f));
+    }
+    face_it(24.0f);
+    swallow(1, 0);
+    for (int t = 0; t < 100; ++t) {
+        step((sim_input){0});
+    }
+    CHECK(boss->state == SIM_BOSS_LOOKS && boss->at.x == -60.0f);
+    // ...not aimed at...
+    float way = boss->way = 0.0f;
+    boss_turn_to(boss, SIM_BOSS_AIMS, 60);
+    for (int t = 0; t < 20; ++t) {
+        step((sim_input){0});
+    }
+    CHECK(boss->state == SIM_BOSS_AIMS && boss->way == way);
+    // ...and not rammed.
+    start(CAR_MARLIN, 3, 0);
+    for (int i = 1; i < SIM_CARS; ++i) {
+        car_place(car(i), (b3Vec3){70.0f, 0.02f, -10.0f * (float)i}, arena_yaw(0.0f));
+    }
+    face_it(24.0f);
+    for (int t = 0; t < 200 && boss->state != SIM_BOSS_CHARGES; ++t) {
+        step((sim_input){0});
+    }
+    swallow(1, 0);
+    for (int t = 0; t < 100 && boss->state == SIM_BOSS_CHARGES; ++t) {
+        step((sim_input){0});
+    }
+    CHECK(boss->state == SIM_BOSS_RISES && boss->rammed == 0);
+    CHECK(b3Length(b3Body_GetLinearVelocity(car(0)->body)) == 0.0f);
+
+    // It rams a dustcart that chews: only the dustcart is hurt, and keeps its mouthful.
+    start(CAR_MULCH, 3, 0);
+    for (int i = 2; i < SIM_CARS; ++i) {
+        car_place(car(i), (b3Vec3){70.0f, 0.02f, -10.0f * (float)i}, arena_yaw(0.0f));
+    }
+    float health[2] = {car(0)->health, car(1)->health};
+    face_it(24.0f);
+    for (int t = 0; t < 200 && boss->state != SIM_BOSS_CHARGES; ++t) {
+        step((sim_input){0});
+    }
+    swallow(0, 1);
+    for (int t = 0; t < CHEW_TICKS - 10 && car(0)->health == health[0]; ++t) {
+        step((sim_input){0});
+    }
+    CHECK(car(0)->health < health[0] && car(1)->health == health[1]);
+    CHECK(car(0)->meal == 1 && car(1)->inside == 0 && boss->rammed == 1);
+}
+
 // It charges at `at` from `far` away, and car 0 is gone in time.
 static void charge_at(b3Vec3 at, float way, float far) {
     sim_boss *boss = &match()->boss;
@@ -281,7 +343,7 @@ static void play(const char *who, bool clever, int *won, int *all, float *mean) 
     int each[BOSS_LIVES] = {0}, hurts = 0, wrecked = 0, bad = 0, warned = 0;
     float took = 0.0f, wild = 0.0f, high = 0.0f;
     *won = *all = 0;
-    for (int kind = 0; kind < 4; ++kind) {
+    for (int kind = 0; kind < CAR_KINDS; ++kind) {
         for (uint32_t seed = 1; seed <= 6; ++seed) {
             int next = 0;
             start(kind, seed, 1);
@@ -318,7 +380,7 @@ static void test_who_beats_it(void) {
     float mean;
     play("knows how", true, &won, &all, &mean);
     // This driver is a simple one, and is hit on its way from sign to sign: it wins about
-    // 70 of 100. It has to be more often than not.
+    // 60 of 100: most often in Repo and Mulch, least in Stretch. It has to be more than half.
     CHECK(won > all / 2 && mean < 90.0f);
     play("knows nothing", false, &won, &all, &mean);
     CHECK(won <= all / 4);
@@ -326,6 +388,7 @@ static void test_who_beats_it(void) {
 
 int main(void) {
     test_a_charge();
+    test_a_mouthful();
     test_one_charge_hits_once();
     test_it_backs_off();
     test_the_targets();

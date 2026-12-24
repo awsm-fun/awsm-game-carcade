@@ -479,6 +479,17 @@ static void test_a_correction_glides(void) {
     CHECK(match->shots[0].live && match->shots[0].on == 1);
     CHECK_NEAR(vec3_length(vec3_sub(bomb, car)),
                b3Distance(match->shots[0].position, sim_get()->cars[1].position), 0.01);
+    // ...and the lid on a limousine's roof...
+    match->cars[1].kind = CAR_STRETCH;
+    for (int t = 0; t < 2; ++t) { // it appears, and moves along
+        replay_step(&f->runtime, right);
+        replay_show(&f->runtime, &f->runtime.game, 0);
+    }
+    vec3 lid = runtime_get_slot(&f->runtime, SLOT_LIDS + 1)->position;
+    car = runtime_get_slot(&f->runtime, SLOT_CARS + 1)->position;
+    vec3 on = {0.0f, car_get_spec(CAR_STRETCH)->roof + 0.022f, 0.55f};
+    CHECK(runtime_get_slot(&f->runtime, SLOT_LIDS + 1)->active && beside(f, 1) > 0.03f);
+    CHECK_NEAR(vec3_length(vec3_sub(lid, car)), vec3_length(on), 0.01);
     // ...and a tenth of a second later it is where it belongs.
     for (int t = 0; t < 6; ++t) {
         replay_step(&f->runtime, right);

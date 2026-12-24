@@ -26,19 +26,24 @@ static const char *const CAR_NODES[CAR_KINDS][SIM_CARS] = {
     [CAR_COMET] = {"car_comet_1", "car_comet_2", "car_comet_3", "car_comet_4"},
     [CAR_KAHUNA] = {"car_kahuna_1", "car_kahuna_2", "car_kahuna_3", "car_kahuna_4"},
     [CAR_RIPTIDE] = {"car_riptide_1", "car_riptide_2", "car_riptide_3", "car_riptide_4"},
+    [CAR_STRETCH] = {"car_stretch_1", "car_stretch_2", "car_stretch_3", "car_stretch_4"},
+    [CAR_MULCH] = {"car_mulch_1", "car_mulch_2", "car_mulch_3", "car_mulch_4"},
 };
 static const char *const WRECK_NODES[CAR_KINDS] = {
-    [CAR_MARLIN] = "wreck_marlin", [CAR_ZEST] = "wreck_zest",     [CAR_REPO] = "wreck_repo",
-    [CAR_COMET] = "wreck_comet",   [CAR_KAHUNA] = "wreck_kahuna", [CAR_RIPTIDE] = "wreck_riptide",
+    [CAR_MARLIN] = "wreck_marlin",   [CAR_ZEST] = "wreck_zest",     [CAR_REPO] = "wreck_repo",
+    [CAR_COMET] = "wreck_comet",     [CAR_KAHUNA] = "wreck_kahuna", [CAR_RIPTIDE] = "wreck_riptide",
+    [CAR_STRETCH] = "wreck_stretch", [CAR_MULCH] = "wreck_mulch",
 };
 static const char *const WHEEL_NODES[CAR_KINDS] = {
-    [CAR_MARLIN] = "wheel_marlin", [CAR_ZEST] = "wheel_zest",     [CAR_REPO] = "wheel_repo",
-    [CAR_COMET] = "wheel_comet",   [CAR_KAHUNA] = "wheel_kahuna", [CAR_RIPTIDE] = "wheel_riptide",
+    [CAR_MARLIN] = "wheel_marlin",   [CAR_ZEST] = "wheel_zest",     [CAR_REPO] = "wheel_repo",
+    [CAR_COMET] = "wheel_comet",     [CAR_KAHUNA] = "wheel_kahuna", [CAR_RIPTIDE] = "wheel_riptide",
+    [CAR_STRETCH] = "wheel_stretch", [CAR_MULCH] = "wheel_mulch",
 };
 static const char *const TURBO_NODES[CAR_KINDS] = {
-    [CAR_MARLIN] = "fx_turbo_marlin", [CAR_ZEST] = "fx_turbo_zest",
-    [CAR_REPO] = "fx_turbo_repo",     [CAR_COMET] = "fx_turbo_comet",
-    [CAR_KAHUNA] = "fx_turbo_kahuna", [CAR_RIPTIDE] = "fx_turbo_riptide",
+    [CAR_MARLIN] = "fx_turbo_marlin",   [CAR_ZEST] = "fx_turbo_zest",
+    [CAR_REPO] = "fx_turbo_repo",       [CAR_COMET] = "fx_turbo_comet",
+    [CAR_KAHUNA] = "fx_turbo_kahuna",   [CAR_RIPTIDE] = "fx_turbo_riptide",
+    [CAR_STRETCH] = "fx_turbo_stretch", [CAR_MULCH] = "fx_turbo_mulch",
 };
 static const char *const PROP_NODES[ARENA_PROP_KINDS] = {
     [ARENA_PROP_CRATE] = "prop_crate",
@@ -51,6 +56,7 @@ static const char *const SHOT_NODES[SIM_SHOT_KINDS] = {
     [SIM_WEAPON_PINBALL] = "shot_pinball", [SIM_WEAPON_GUM] = "shot_gum",
     [SIM_WEAPON_REMOTE] = "shot_remote",   [SIM_WEAPON_SKYROCKET] = "shot_skyrocket",
     [SIM_SHOT_PIP] = "shot_pip",           [SIM_SHOT_HOOK] = "shot_harpoon",
+    [SIM_SHOT_STAR] = "shot_star",
 };
 static const char *const PICKUP_NODES[SIM_PICKUP_KINDS] = {
     [SIM_WEAPON_ROCKET] = "pickup_rocket",       [SIM_WEAPON_SEEKER] = "pickup_seeker",
@@ -290,10 +296,13 @@ void view_begin(runtime_state *runtime, game_state *game) {
         game->shown_ropes[c] = 0;
         game->shown_balls[c] = false;
         game->shown_water[c] = false;
+        game->shown_lids[c] = false;
+        game->lids[c] = 0.0f;
         runtime_release_slot(runtime, (uint32_t)(SLOT_GUMMED + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_ROPES + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_BALLS + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_WATER + c));
+        runtime_release_slot(runtime, (uint32_t)(SLOT_LIDS + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_BURNS + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_TURBOS + c));
         for (int w = 0; w < SIM_WHEELS; ++w) {
@@ -512,6 +521,36 @@ static void draw_ball(runtime_state *runtime, game_state *game, int index, b3Bod
     game->shown_balls[index] = there;
 }
 
+// How far it is open, 0 .. 1.
+static float find_opening(const sim_car *car) {
+    if (car->meal >= 0) { // it bites
+        return fabsf((float)(car->special_left % CHEW_EVERY) / (float)CHEW_EVERY - 0.5f) + 0.3f;
+    }
+    return special_is_open(car) ? 1.0f : 0.0f;
+}
+
+// What opens on some cars: the lid of a sunroof slides back, a dustcart's jaw drops.
+static void draw_lid(runtime_state *runtime, game_state *game, int index) {
+    const sim_car shown = get_car(game, index), *car = &shown;
+    const car_spec *spec = car_get_spec(car->kind);
+    uint32_t slot = (uint32_t)(SLOT_LIDS + index);
+    bool roof = spec->special == CAR_SPECIAL_SUNROOF;
+    bool there = (roof || spec->special == CAR_SPECIAL_COMPACTOR) && car->wrecked == 0;
+    game->lids[index] += clampf(find_opening(car) - game->lids[index], -0.12f, 0.12f);
+    float open = game->lids[index];
+    // Their closed places: ROOF in tools/art/stretch.py and JAW in mulch.py.
+    vec3 on = roof ? (vec3){0.0f, spec->roof + 0.022f, 0.55f - 0.78f * open}
+                   : (vec3){0.0f, 0.56f - 0.30f * open, 2.70f + 0.12f * open};
+    quat turned = to_quat(car->rotation);
+    vec3 at = vec3_add(to_vec3(car->position), quat_rotate(turned, on));
+    if (there != game->shown_lids[index]) {
+        game->shown_lids[index] = there;
+        show(runtime, slot, !there ? nullptr : (roof ? "lid_stretch" : "jaw_mulch"), at, turned);
+    } else if (there) {
+        runtime_set_pose(runtime, slot, at, turned, false);
+    }
+}
+
 // The water of car `index`: a wave rises, rolls out and sinks away; a whirlpool turns
 // faster and faster until it bursts. No car has both.
 static void draw_water(runtime_state *runtime, game_state *game, int index) {
@@ -551,6 +590,7 @@ static void step_specials(runtime_state *runtime, game_state *game) {
         const car_spec *spec = car_get_spec(car->kind);
         draw_ball(runtime, game, c, car->ball);
         draw_water(runtime, game, c);
+        draw_lid(runtime, game, c);
         b3Vec3 from = car_muzzle(car);
         if (car->hooked >= 0) {
             kinds[c] = 1;
@@ -686,6 +726,16 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
             }
             break;
         }
+        case SIM_EVENT_SWALLOW:
+        case SIM_EVENT_CHEW:
+            add_puff(runtime, game, "fx_scrap", to_vec3(event->where), 1.0f, 45);
+            shake = mine || event->other == game->me ? 0.45f : 0.0f;
+            break;
+        case SIM_EVENT_SPIT:
+            add_puff(runtime, game, "fx_scrap", to_vec3(event->where), 1.7f, 60);
+            add_puff(runtime, game, "fx_dust", to_vec3(event->where), 1.6f, 50);
+            shake = mine || event->other == game->me ? 0.8f : 0.0f;
+            break;
         case SIM_EVENT_HOOK:
             add_puff(runtime, game, "fx_spark", to_vec3(event->where), 1.3f, 24);
             break;
@@ -693,10 +743,10 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
             add_puff(runtime, game, "fx_gum", to_vec3(match->cars[event->car].position), 2.0f, 40);
             break;
         case SIM_EVENT_EXPLODE: {
-            if (event->other == SIM_BY_SKYROCKET) {
+            if (event->other == SIM_BY_SKYROCKET || event->other == SIM_BY_ROOF) {
                 static const char *const STARS[] = {"fx_stars_1", "fx_stars_2", "fx_stars_3"};
-                add_puff(runtime, game, STARS[(event->tick / 7) % 3], to_vec3(event->where), 1.0f,
-                         75);
+                add_puff(runtime, game, STARS[(event->tick / 7) % 3], to_vec3(event->where),
+                         event->other == SIM_BY_ROOF ? 0.6f : 1.0f, 75);
             }
             add_puff(runtime, game, "fx_blast", to_vec3(event->where),
                      clampf(event->value / 5.0f, 0.55f, 1.4f), 90);
@@ -768,7 +818,8 @@ static void step_shots(runtime_state *runtime, game_state *game) {
             }
         }
         bool burns = shot->kind == SIM_WEAPON_ROCKET || shot->kind == SIM_WEAPON_SEEKER ||
-                     shot->kind == SIM_WEAPON_SKYROCKET || shot->kind == SIM_SHOT_PIP;
+                     shot->kind == SIM_WEAPON_SKYROCKET || shot->kind == SIM_SHOT_PIP ||
+                     shot->kind == SIM_SHOT_STAR;
         if (shows != 0 && burns && shot->age % (shot->kind == SIM_WEAPON_SKYROCKET ? 6 : 3) == 1) {
             vec3 back = vec3_scale(vec3_normalize(to_vec3(shot->velocity)), -0.6f);
             add_puff(runtime, game, "fx_trail", vec3_add(position, back), 1.0f, 42);

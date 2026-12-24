@@ -146,7 +146,7 @@ void tram_hit(sim_match *m, sim_events *events) {
     for (int i = 0; i < SIM_CARS; ++i) {
         sim_car *car = &m->cars[i];
         const car_spec *spec = car_get_spec(car->kind);
-        if (car->position.y > tram->above + 2.0f * tram->half[1] - 0.6f) {
+        if (car->inside >= 0 || car->position.y > tram->above + 2.0f * tram->half[1] - 0.6f) {
             continue;
         }
         // How far the car reaches along the rails and across, the way it stands.

@@ -29,6 +29,8 @@ static const limits WANTED[CAR_KINDS] = {
     [CAR_COMET] = {1.2f, 30.0f, 1.20f, 1.40f, 2.10f, 9.0f, 2.5f},
     [CAR_KAHUNA] = {1.7f, 24.0f, 1.35f, 1.25f, 2.20f, 8.0f, 2.8f},
     [CAR_RIPTIDE] = {1.4f, 24.0f, 1.00f, 1.35f, 1.60f, 9.0f, 2.8f},
+    [CAR_STRETCH] = {1.7f, 26.0f, 1.55f, 1.15f, 2.70f, 7.0f, 3.2f},
+    [CAR_MULCH] = {1.9f, 21.0f, 1.70f, 1.15f, 2.20f, 7.0f, 3.2f},
 };
 
 // And what came out, to compare them.
@@ -166,7 +168,8 @@ static void test_turning(const car_spec *spec, int kind) {
 static void test_slide(const car_spec *spec, int kind) {
     begin(kind);
     in[0].drive = 127;
-    seconds_to(24.0f, 600);
+    float from = fminf(24.0f, 0.95f * spec->speed);
+    seconds_to(from, 600);
     in[0].steer = 127;
     in[0].buttons = SIM_BUTTON_HANDBRAKE;
     float turbo = me()->turbo, n0 = nose(), turned = 0.0f;
@@ -188,10 +191,10 @@ static void test_slide(const car_spec *spec, int kind) {
     printf("%s slide: a quarter turn in %.2f s, opens to %.0f degrees, %.0f after 2 s, "
            "%.0f%% of its speed left, turbo +%.0f%%\n",
            spec->name, (float)quarter / (float)SIM_HZ, most * 57.3f, held * 57.3f,
-           kept / 24.0f * 100.0f, gained * 100.0f);
+           kept / from * 100.0f, gained * 100.0f);
     CHECK(quarter > 0 && (float)quarter < WANTED[kind].quarter * (float)SIM_HZ);
     CHECK(most > 0.45f && most < WANTED[kind].open); // sideways, but it doesn't spin round
-    CHECK(kept > 0.5f * 24.0f);
+    CHECK(kept > 0.5f * from);
     CHECK(gained > 0.2f);
     // Let go, and it straightens by itself.
     in[0].steer = 0;

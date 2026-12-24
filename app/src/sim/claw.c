@@ -40,7 +40,7 @@ bool claw_holds(const sim_match *m, int index) {
 static void look(sim_match *m, sim_events *events) {
     sim_boss *boss = &m->boss;
     int after = boss_prey(m);
-    if (after < 0 || m->cars[after].wrecked > 0) {
+    if (after < 0 || sim_is_out(&m->cars[after])) {
         boss->ticks = 0;
         boss->near = 0;
         return;
@@ -81,7 +81,7 @@ static void slam(sim_match *m, sim_events *events) {
     for (int i = 0; i < SIM_CARS; ++i) {
         const sim_car *car = &m->cars[i];
         float far = flat_distance(car->position, boss->at);
-        if (car->wrecked == 0 && car->shield == 0 && car->position.y < 4.0f && far < nearest) {
+        if (!sim_is_out(car) && car->shield == 0 && car->position.y < 4.0f && far < nearest) {
             nearest = far;
             caught = i;
         }
@@ -91,7 +91,8 @@ static void slam(sim_match *m, sim_events *events) {
         sim_car *car = &m->cars[i];
         b3Vec3 out = b3Sub(car->position, boss->at);
         out.y = 0.0f;
-        if (i == caught || b3Length(out) > CLAW_REACH + 1.5f || car->position.y > 4.0f) {
+        if (i == caught || car->inside >= 0 || b3Length(out) > CLAW_REACH + 1.5f ||
+            car->position.y > 4.0f) {
             continue;
         }
         b3Vec3 push = b3MulSV(9.0f, b3Normalize(out));
@@ -106,7 +107,7 @@ static void slam(sim_match *m, sim_events *events) {
         boss_turn_to(boss, SIM_BOSS_LIES, LIES);
         return;
     }
-    special_drop(m, caught, events);
+    special_drop(m, caught, events); // a dustcart lets go of whom it has, too
     boss->holds = (int8_t)caught;
     // The nearest water that isn't the lower deck: through the gap in the east, or off
     // the end of the pier, on either side of the big ramp.

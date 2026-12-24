@@ -99,6 +99,7 @@ typedef enum sim_weapon {
 enum {
     SIM_SHOT_PIP = SIM_WEAPONS,
     SIM_SHOT_HOOK,
+    SIM_SHOT_STAR, // a firework out of a sunroof
     SIM_SHOT_KINDS,
 };
 
@@ -144,6 +145,8 @@ typedef enum sim_how {
     SIM_BY_TRAM,
     SIM_BY_WAVE,
     SIM_BY_POOL,
+    SIM_BY_ROOF,
+    SIM_BY_COMPACTOR,
     SIM_HOWS,
 } sim_how;
 
@@ -187,6 +190,9 @@ typedef enum sim_event_type {
     SIM_EVENT_THROWN,  // a wave or a whirlpool threw a car: other = whose, value = how hard, 0 .. 1
     SIM_EVENT_BURST,   // the whirlpool of a car burst
     SIM_EVENT_BOSS,    // other = sim_boss_news, car = whom it is about or -1
+    SIM_EVENT_SWALLOW, // a dustcart swallowed a car (other)
+    SIM_EVENT_CHEW,    // and bites on it
+    SIM_EVENT_SPIT,    // and out it goes, along the normal
     SIM_EVENT_TYPES,
 } sim_event_type;
 
@@ -308,6 +314,10 @@ typedef struct sim_car {
     b3BodyId ball;
     b3Vec3 special_at;   // where the wave or the whirlpool started
     uint8_t special_met; // whom it has thrown: a bit for each car
+    int8_t meal;         // whom it has between its teeth, or -1
+    int8_t inside;       // whose teeth it is between itself, or -1
+    uint8_t spat;        // ticks that it still flies as somebody's shot
+    int8_t spat_by;      // and whose
 
     int32_t score;
     uint16_t wrecks, deaths;
@@ -319,6 +329,11 @@ typedef struct sim_car {
     uint32_t last_tick;
     sim_bot bot;
 } sim_car;
+
+// Not there to be hit, aimed at or driven: a wreck, or between somebody's teeth.
+static inline bool sim_is_out(const sim_car *car) {
+    return car->wrecked > 0 || car->inside >= 0;
+}
 
 typedef struct sim_prop {
     uint8_t kind; // ARENA_PROP_*

@@ -51,7 +51,8 @@ enum {
     SLOT_BALLS = SLOT_ROPES + SIM_CARS,
     SLOT_FLAMES = SLOT_BALLS + SIM_CARS,
     SLOT_WATER = SLOT_FLAMES + SIM_FLAMES, // each car's wave or whirlpool
-    SLOT_BOSS = SLOT_WATER + SIM_CARS,
+    SLOT_LIDS = SLOT_WATER + SIM_CARS,     // of a sunroof, or a dustcart's jaw
+    SLOT_BOSS = SLOT_LIDS + SIM_CARS,
     SLOT_SKIDS = SLOT_BOSS + GAME_BOSS_PARTS,
     GAME_SKIDS = 150, // two metres of rubber each
     SLOT_EFFECTS = SLOT_SKIDS + GAME_SKIDS,
@@ -138,7 +139,9 @@ typedef struct game_state {
     uint8_t shown_burns[SIM_CARS];
     bool shown_shields[SIM_CARS], shown_turbos[SIM_CARS], shown_gummed[SIM_CARS], shown_crown;
     uint8_t shown_ropes[SIM_CARS]; // 1: a rope, 2: a chain
-    bool shown_balls[SIM_CARS], shown_water[SIM_CARS], shown_flames[SIM_FLAMES];
+    bool shown_balls[SIM_CARS], shown_water[SIM_CARS], shown_lids[SIM_CARS],
+        shown_flames[SIM_FLAMES];
+    float lids[SIM_CARS];                     // 0: closed, 1: open
     float shield_flare[SIM_CARS];             // 1 .. 0, bright when it comes up
     float gates;                              // how far the tram's gates are open: 0 .. 1
     float wheel_angles[SIM_CARS][SIM_WHEELS]; // how far each has turned

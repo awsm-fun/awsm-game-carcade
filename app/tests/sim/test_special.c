@@ -1,19 +1,21 @@
 // test_special.c — the special moves, on the flat proving ground: the harpoon,
-// the pips, the wrecking ball, the burning road, the wave
-// and the whirlpool.
+// the pips, the wrecking ball, the burning road, the wave,
+// the whirlpool, the sunroof
+// and the compactor.
 
 #include <stdio.h>
 
 #include "runtime/check.h"
 #include "sim/drive.h"
 #include "sim/fight.h"
+#include "sim/nav.h"
 #include "sim/sim.h"
 #include "sim/special.h"
 #include "sim/tuning.h"
 
 static sim_input in[SIM_CARS];
-static int seen[32];
-static sim_event last[32];
+static int seen[SIM_EVENT_TYPES];
+static sim_event last[SIM_EVENT_TYPES];
 static float hurt[SIM_CARS]; // damage so far
 
 static sim_match *match(void) {
@@ -56,7 +58,7 @@ static void meet(int kind, int rival, float apart) {
     put(2, 150.0f, 0.0f, 0.0f);
     put(3, 150.0f, 80.0f, 0.0f);
     run(30);
-    for (int i = 0; i < 32; ++i) {
+    for (int i = 0; i < SIM_EVENT_TYPES; ++i) {
         seen[i] = 0;
     }
     car(0)->special = 1.0f;
@@ -405,6 +407,238 @@ static void test_afterburn_rams(void) {
 }
 
 // Up it goes, and away from the wave's middle.
+static void test_sunroof(void) {
+    duel(CAR_STRETCH, 10.0f);
+    put(2, -19.0f, 0.0f, 0.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    CHECK(seen[SIM_EVENT_SPECIAL] == 1 && last[SIM_EVENT_SPECIAL].other == CAR_SPECIAL_SUNROOF);
+    int count = 0;
+    unsigned sides = 0; // each of eight: something flew that way
+    bool there[SIM_SHOTS] = {0};
+    for (int t = 0; t < ROOF_SHOTS * ROOF_EVERY + 5; ++t) {
+        CHECK(special_is_open(car(0)) == (car(0)->special_left > 0));
+        run(1);
+        for (int i = 0; i < SIM_SHOTS; ++i) {
+            const sim_shot *shot = &match()->shots[i];
+            bool fresh = shot->live && shot->kind == SIM_SHOT_STAR && shot->age <= 1;
+            if (fresh && !there[i]) {
+                b3Vec3 v = shot->velocity;
+                count += 1;
+                sides |= 1u << ((v.x > 0.0f ? 1 : 0) + (v.z > 0.0f ? 2 : 0) +
+                                (b3AbsFloat(v.x) > b3AbsFloat(v.z) ? 4 : 0));
+            }
+            there[i] = fresh;
+        }
+    }
+    CHECK(count == ROOF_SHOTS && sides == 0xff);
+    CHECK(!special_is_open(car(0)));
+    run(200);
+    printf("the sunroof: %.0f and %.0f, and %.0f of its own\n", (double)hurt[1], (double)hurt[2],
+           (double)hurt[0]);
+    CHECK(hurt[1] + hurt[2] >= ROOF_DAMAGE && hurt[3] == 0.0f);
+    CHECK(hurt[0] < 0.5f * ROOF_DAMAGE);
+
+    // A wreck's roof is quiet, and so is one whose driver sent a hook back.
+    duel(CAR_STRETCH, 10.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    fight_wreck(match(), 0, -1, SIM_BY_FALL, nullptr);
+    CHECK(!special_is_open(car(0)));
+    run(60);
+    CHECK(seen[SIM_EVENT_EXPLODE] == 0 && hurt[1] == 0.0f);
+    meet(CAR_MARLIN, CAR_STRETCH, 40.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(12);
+    press(1, SIM_BUTTON_PARRY);
+    run(40);
+    CHECK(car(1)->hooked == 0 && !special_is_open(car(1)));
+    run(ROPE_LASTS);
+    CHECK(seen[SIM_EVENT_EXPLODE] == 0);
+}
+
+static void test_compactor(void) {
+    // It drives up to one, swallows it, and spits it at the next.
+    duel(CAR_MULCH, 6.0f);
+    put(2, 0.0f, 24.0f, 0.0f);
+    in[0].drive = 127;
+    press(0, SIM_BUTTON_SPECIAL);
+    CHECK(seen[SIM_EVENT_SPECIAL] == 1 && last[SIM_EVENT_SPECIAL].other == CAR_SPECIAL_COMPACTOR);
+    for (int t = 0; t < GULP_TICKS && car(0)->meal < 0; ++t) {
+        run(1);
+    }
+    CHECK(seen[SIM_EVENT_SWALLOW] == 1 && car(0)->meal == 1 && car(1)->inside == 0);
+    in[0].drive = 0;
+    in[1].drive = 127; // no way out, and nothing gets in
+    run(CHEW_TICKS / 2);
+    fight_hurt(match(), 1, 2, 50.0f, SIM_BY_GUN, nullptr);
+    CHECK(hurt[1] == 0.0f && car(1)->health == car_get_spec(CAR_MARLIN)->health);
+    CHECK(between(0, 1) < 4.0f && seen[SIM_EVENT_CHEW] >= 1 && car(1)->grounded == 0);
+    in[1].drive = 0;
+    float highest = 0.0f, fastest = 0.0f;
+    for (int t = 0; t < CHEW_TICKS / 2 + 60; ++t) {
+        run(1);
+        highest = b3MaxFloat(highest, car(1)->position.y);
+        fastest = b3MaxFloat(fastest, b3Length(car(1)->velocity));
+    }
+    printf("the compactor: %.0f, up to %.1f m, %.0f m/s; the next one %.0f\n", (double)hurt[1],
+           (double)highest, (double)fastest, (double)hurt[2]);
+    CHECK(seen[SIM_EVENT_SPIT] == 1 && car(0)->meal < 0 && car(1)->inside < 0);
+    CHECK(hurt[1] >= SPIT_DAMAGE && hurt[2] >= SPAT_DAMAGE && hurt[0] < 5.0f);
+    CHECK(highest > 2.5f && highest < 8.0f && fastest > 0.9f * SPIT_SPEED);
+    CHECK(car(2)->last_by == 0); // the dustcart's hit, not the car's that flew
+    run(120);
+    CHECK(car(1)->grounded > 0); // and it drives on
+
+    // Nobody there: it bites the air. A shield keeps one out.
+    duel(CAR_MULCH, 12.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(GULP_TICKS + 5);
+    CHECK(seen[SIM_EVENT_SWALLOW] == 0 && car(0)->special_left == 0);
+    duel(CAR_MULCH, 5.5f);
+    car(1)->shield = 200;
+    press(0, SIM_BUTTON_SPECIAL);
+    run(GULP_TICKS + 5);
+    CHECK(seen[SIM_EVENT_SWALLOW] == 0);
+
+    // So does the bumper, pressed as the mouth comes near. The mouth shuts, and doesn't
+    // wait for the bumper to be over.
+    for (int late = 0; late < 9; late += 3) {
+        duel(CAR_MULCH, 9.0f);
+        in[0].drive = 127;
+        b3Body_SetLinearVelocity(car(0)->body, (b3Vec3){0.0f, 0.0f, 12.0f});
+        press(0, SIM_BUTTON_SPECIAL);
+        run(late);
+        press(1, SIM_BUTTON_PARRY);
+        CHECK(seen[SIM_EVENT_SWALLOW] == 0);
+        run(GULP_TICKS + 5);
+        CHECK(seen[SIM_EVENT_SWALLOW] == 0 && car(1)->inside < 0 && car(0)->special_left == 0);
+        CHECK(seen[SIM_EVENT_PARRY] >= 2); // pressed, and it did something
+    }
+
+    // Wrecked with its mouth full, it lets go.
+    duel(CAR_MULCH, 5.5f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(20);
+    CHECK(car(1)->inside == 0);
+    fight_wreck(match(), 0, -1, SIM_BY_FALL, nullptr);
+    CHECK(car(1)->inside < 0 && car(0)->meal < 0);
+    run(90);
+    CHECK(seen[SIM_EVENT_SPIT] == 0 && car(1)->grounded > 0);
+
+    // Two of them, mouth to mouth: one is quicker, and it ends well.
+    meet(CAR_MULCH, CAR_MULCH, 6.0f);
+    car(1)->special = 1.0f;
+    in[0].buttons = in[1].buttons = SIM_BUTTON_SPECIAL;
+    run(1);
+    in[0].buttons = in[1].buttons = 0;
+    run(GULP_TICKS + CHEW_TICKS + 120);
+    CHECK(seen[SIM_EVENT_SWALLOW] == 1 && seen[SIM_EVENT_SPIT] == 1);
+    CHECK(car(0)->inside < 0 && car(1)->inside < 0 && car(0)->meal < 0 && car(1)->meal < 0);
+}
+
+// Whether a wall is in this car, or between it and the other one.
+static bool in_a_wall(const sim_car *who, b3Vec3 at) {
+    const car_spec *spec = car_get_spec(who->kind);
+    b3Vec3 middle = b3MulAdd(at, 0.8f, b3Vec3_axisY), normal;
+    float part;
+    for (int k = 0; k < 4; ++k) {
+        b3Vec3 corner = {0.8f * (k & 1 ? 1.0f : -1.0f) * spec->half_width, 0.0f,
+                         0.8f * (k & 2 ? 1.0f : -1.0f) * spec->half_length};
+        if (sim_look(middle, b3RotateVector(who->rotation, corner), &part, &normal)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool wall_between(b3Vec3 a, b3Vec3 b) {
+    float part;
+    b3Vec3 normal;
+    return sim_look(b3MulAdd(a, 0.7f, b3Vec3_axisY), b3Sub(b, a), &part, &normal);
+}
+
+// Mulch there with its mouth full, about to spit.
+static void fill(uint8_t arena, int kind, b3Vec3 at, b3Quat turned, uint16_t left) {
+    sim_start(&(sim_setup){.arena = arena, .seed = 3, .cars = {CAR_MULCH, (uint8_t)kind}});
+    for (int i = 0; i < SIM_CARS; ++i) {
+        in[i] = (sim_input){0};
+    }
+    for (int i = 0; i < SIM_EVENT_TYPES; ++i) {
+        seen[i] = 0;
+    }
+    car_place(car(0), at, turned);
+    car(0)->meal = 1;
+    car(1)->inside = 0;
+    car(0)->special_left = left;
+    b3Body_Disable(car(1)->body);
+}
+
+// Under a roof there is no way out over the cab, and there may be a wall ahead.
+static void test_compactor_indoors(void) {
+    fill(ARENA_NEON_MILE, CAR_KAHUNA, (b3Vec3){14.0f, 0.05f, -34.8f}, arena_yaw(0.0f), 1);
+    run(1);
+    CHECK(seen[SIM_EVENT_SPIT] == 1);
+    CHECK(!wall_between(car(0)->position, last[SIM_EVENT_SPIT].where));
+
+    static const uint8_t ARENAS[] = {ARENA_BOARDWALK, ARENA_NEON_MILE};
+    for (size_t a = 0; a < sizeof ARENAS; ++a) {
+        int tries = 0, behind = 0, stuck = 0, freed = 0, bites = 0, through = 0;
+        sim_start(&(sim_setup){.arena = ARENAS[a], .seed = 3});
+        int count = nav_count();
+        for (int n = 0; n < count; ++n) {
+            b3Vec3 at = b3MulAdd(nav_position(n), 0.05f, b3Vec3_axisY), normal;
+            float part;
+            if (nav_reach(n) < count / 2) {
+                continue;
+            }
+            bool roof = sim_look(at, (b3Vec3){0.0f, 5.0f, 0.0f}, &part, &normal);
+            for (int q = 0; q < 4; ++q) {
+                float yaw = 0.5f * B3_PI * (float)q;
+                int kind = (n + q) % CAR_MULCH;
+                car_place(car(0), at, arena_yaw(yaw));
+                if (in_a_wall(car(0), at)) {
+                    continue; // it doesn't fit in there itself
+                }
+                // As it stands there, once its wheels have found the ground.
+                run(roof ? 30 : 0);
+                b3Vec3 stands = car(0)->position;
+                b3Quat turned = car(0)->rotation;
+                if (roof && !in_a_wall(car(0), stands) && b3Distance(at, stands) < 0.2f) {
+                    fill(ARENAS[a], kind, stands, turned, 1);
+                    run(1);
+                    tries += 1;
+                    behind += wall_between(stands, last[SIM_EVENT_SPIT].where) ? 1 : 0;
+                    stuck += in_a_wall(car(1), last[SIM_EVENT_SPIT].where) ? 1 : 0;
+                    fill(ARENAS[a], kind, stands, turned, CHEW_TICKS);
+                    run(8);
+                    fight_wreck(match(), 0, -1, SIM_BY_FALL, nullptr);
+                    freed += in_a_wall(car(1), car(1)->position) ||
+                                     wall_between(car(0)->position, car(1)->position)
+                                 ? 1
+                                 : 0;
+                }
+                // Another one ahead, as near as the mouth reaches, but behind a wall.
+                b3Vec3 there = b3Add(at, b3RotateVector(arena_yaw(yaw), (b3Vec3){0, 0, 5.4f}));
+                sim_start(&(sim_setup){.arena = ARENAS[a],
+                                       .seed = 3,
+                                       .cars = {CAR_MULCH, CAR_ZEST, CAR_ZEST, CAR_ZEST}});
+                car_place(car(0), at, arena_yaw(yaw));
+                car_place(car(1), there, arena_yaw(yaw));
+                if (wall_between(at, there) && !in_a_wall(car(1), there)) {
+                    car(0)->special_left = 3;
+                    seen[SIM_EVENT_SWALLOW] = 0;
+                    run(1);
+                    bites += 1;
+                    through += seen[SIM_EVENT_SWALLOW];
+                }
+            }
+        }
+        printf("arena %d: %d times under a roof, %d spat behind a wall, %d into one, %d let go "
+               "into one; %d behind a wall, %d swallowed\n",
+               ARENAS[a], tries, behind, stuck, freed, bites, through);
+        CHECK(tries > 20 && behind == 0 && stuck == 0 && freed == 0 && through == 0);
+    }
+}
+
 static void test_undertow(void) {
     // Three stand around it. Two are pulled in and thrown out again, one is too far off.
     duel(CAR_RIPTIDE, -11.0f);
@@ -449,6 +683,15 @@ static void test_undertow(void) {
     press(0, SIM_BUTTON_SPECIAL);
     run(POOL_TICKS + 30);
     CHECK(seen[SIM_EVENT_BURST] == 1 && seen[SIM_EVENT_THROWN] == 0 && hurt[1] == 0.0f);
+
+    // In the air when it bursts, one isn't thrown. (It still bumps into the buggy.)
+    duel(CAR_RIPTIDE, 10.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(POOL_TICKS - 12);
+    press(1, SIM_BUTTON_HOP);
+    run(60);
+    CHECK(seen[SIM_EVENT_BURST] == 1 && seen[SIM_EVENT_THROWN] == 0);
+    CHECK(hurt[1] < 0.25f * POOL_DAMAGE);
 
     // Wrecking the buggy ends it, without a burst.
     duel(CAR_RIPTIDE, 10.0f);
@@ -571,5 +814,8 @@ int main(void) {
     test_afterburn_rams();
     test_wipeout();
     test_undertow();
+    test_sunroof();
+    test_compactor();
+    test_compactor_indoors();
     return check_report();
 }
