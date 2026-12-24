@@ -138,6 +138,7 @@ typedef enum sim_how {
     SIM_BY_HOOK,
     SIM_BY_BALL,
     SIM_BY_FIRE,
+    SIM_BY_WHEEL, // the Ferris wheel
     SIM_HOWS,
 } sim_how;
 
@@ -175,6 +176,7 @@ typedef enum sim_event_type {
     SIM_EVENT_REELS,   // someone pulled the lever: other = sim_jackpot, value = s until it counts
     SIM_EVENT_JACKPOT, // and now it does: value = s it lasts
     SIM_EVENT_BALL,    // a wrecking ball hit something: other = car or -1, value = speed
+    SIM_EVENT_WHEEL,   // the Ferris wheel: other = sim_wheel_news, car = who shot it loose or -1
 } sim_event_type;
 
 typedef struct sim_event {
@@ -191,6 +193,15 @@ typedef struct sim_events {
     int count;
     sim_event list[SIM_EVENTS];
 } sim_events;
+
+// What there is to say about the Ferris wheel, and what `value` is then.
+typedef enum sim_wheel_news {
+    SIM_WHEEL_HURT,   // its hub was hit: how much is left, 0 .. 1
+    SIM_WHEEL_BREAKS, // it gives way: seconds until it falls
+    SIM_WHEEL_LANDS,  // speed
+    SIM_WHEEL_CRASHES,
+    SIM_WHEEL_SPLASHES,
+} sim_wheel_news;
 
 // ── State ──────────────────────────────────────────────────────────────────
 
@@ -326,6 +337,29 @@ typedef struct sim_pickup {
     uint16_t wait; // ticks until it is there again; 0: take it
 } sim_pickup;
 
+// The Ferris wheel. See wheel.h.
+enum {
+    SIM_WHEEL_NONE, // not in this arena
+    SIM_WHEEL_UP,
+    SIM_WHEEL_CREAKS,
+    SIM_WHEEL_FALLS,
+    SIM_WHEEL_OUT, // rolls to the shore
+    SIM_WHEEL_RESTS,
+    SIM_WHEEL_BACK, // and from there into the sea
+    SIM_WHEEL_GONE,
+};
+
+typedef struct sim_big_wheel {
+    uint8_t state;
+    int8_t by;      // who shot it last, or -1
+    uint16_t ticks; // left of creaking, or of resting
+    float health;
+    float way; // along its route, m
+    float speed;
+    float height; // of its middle
+    float rise;   // how fast that grows
+} sim_big_wheel;
+
 typedef enum sim_phase {
     SIM_PHASE_FREE,      // no clock and no end: driving around, or waiting for others
     SIM_PHASE_COUNTDOWN, // everyone stands still
@@ -348,6 +382,7 @@ typedef struct sim_match {
     uint16_t jackpot_left;  // ticks it still holds
     int next_flame;
     sim_flame flames[SIM_FLAMES];
+    sim_big_wheel wheel;
     int pickup_count;
     sim_pickup pickups[SIM_PICKUPS];
     uint8_t phase;  // sim_phase

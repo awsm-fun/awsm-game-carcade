@@ -67,6 +67,13 @@ typedef struct game_skid {
     vec3 from; // where the piece that comes next starts
 } game_skid;
 
+// A gondola of the Ferris wheel, once it has come off.
+typedef struct game_gondola {
+    bool flying;
+    vec3 position, speed; // of its middle
+    float turned, yaw;
+} game_gondola;
+
 typedef struct game_state {
     int screen;  // game_screen
     int match;   // how many so far
@@ -102,6 +109,9 @@ typedef struct game_state {
     bool shown_balls[SIM_CARS], shown_flames[SIM_FLAMES];
     float shield_flare[SIM_CARS];             // 1 .. 0, bright when it comes up
     float wheel_angles[SIM_CARS][SIM_WHEELS]; // how far each has turned
+    float ferris_turned;                      // and the Ferris wheel
+    bool ferris_rolls;                        // when it was last drawn
+    game_gondola gondolas[GAME_GONDOLAS];
 } game_state;
 
 #endif // GAME_H

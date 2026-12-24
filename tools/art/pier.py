@@ -237,7 +237,15 @@ def wheel_frame(art):
                 p = tuple(foot[k] + (head[k] - foot[k]) * (i + 0.5) / 12 for k in range(3))
                 art.put("glow", ball(0.09, HOT, sides=6), (p[0] + side * 0.42, p[1], p[2]))
         art.put("paint", tube([(side * 1.4, hy, hz), (side * 2.5, hy, hz)], 0.7, CORAL, 16))
-        art.put("glow", lathe([(0, 0), (0.5, 0), (0.0, 0.12)], GOLD_GLOW, 16), (side * 2.5, hy, hz), quat(0, 0, -90 * side))
+        # A target, to be read from the ground: shoot it, and the wheel comes down.
+        out = quat(0, 0, -90 * side)
+        for i, (radius, color) in enumerate(((2.1, CORAL), (1.6, WHITE), (1.1, CORAL), (0.62, WHITE))):
+            rim = [(0, 0.05 * i), (radius - 0.06, 0.05 * i), (radius, 0.05 * i - 0.05), (radius, 0.05 * i - 0.12)]
+            art.put("paint", lathe(rim[::-1], color, 28), (side * 2.6, hy, hz), out)
+        art.put("glow", lathe([(0.34, 0.2), (0.0, 0.32)], RED_GLOW, 16), (side * 2.6, hy, hz), out)
+        for i in range(16):
+            a = 2 * math.pi * i / 16
+            art.put("glow", ball(0.09, HOT, sides=6), (side * 2.68, hy + 2.1 * math.cos(a), hz + 2.1 * math.sin(a)))
 
 
 def wheel_foot(art, piece):
