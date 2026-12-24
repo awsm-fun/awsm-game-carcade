@@ -5,8 +5,8 @@ server is in [MULTIPLAYER.md](MULTIPLAYER.md). The runtime's finer points are in
 [TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
 
 **What exists today:** everything on this page except what is marked *planned*. The
-game itself is a match against three bots, with four cars and one arena. The game can also
-run a match with three other browsers, but nothing connects them to it yet.
+game itself is a match against three bots, with four cars and two arenas. The game can
+also run a match with three other browsers, but nothing connects them to it yet.
 
 ## The idea
 
@@ -243,6 +243,13 @@ To add an arena: its shapes (`tools/art/<name>.py`), an `ARENA_*` with its numbe
 `arena.c`, its scene's name in `game.c`, what moves in it in `view.c`, and a line in
 `ARENAS` in `dom/settings.js` so that players can choose it.
 
+Neon Mile has a tram. Where it is follows from the match's tick and nothing else
+(`tram.c`), so every browser agrees and going back needs no care. It is a body that nothing
+can push: it wrecks the car it meets, or throws it if that has a shield, and the points go
+to whoever last hit that car, as for a fall. Four seconds before it comes in there is an
+event, and from then on the lamps along the rails flash and the gates open. Bots know the
+timetable, and the good ones look at it sooner.
+
 ## Controls
 
 Keys, gamepad buttons and touches all end up as the same few actions, so the game never
@@ -271,8 +278,8 @@ them. It can also show, hide, copy, scale and light them, and set the values of 
 
 The scene is made by scripts, in `tools/art/`. They work out the sky, the surfaces and the
 meshes, shade the corners, pack it all small and write `media/live/bundle/`. Scripts can
-be read, reviewed and run again, and nothing has to be downloaded or licensed. The pier is
-drawn around the very pieces the match collides with, so what looks solid is solid.
+be read, reviewed and run again, and nothing has to be downloaded or licensed. Each
+arena is drawn around the very pieces the match collides with, so what looks solid is solid.
 
 Effects are small clouds of flat pieces in one mesh. Their shader moves each piece by its
 age and turns it to the camera, so the game only says what happened, where and how long

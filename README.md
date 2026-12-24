@@ -3,13 +3,14 @@
 Four ridiculous cars, big weapons, and no game server: a car combat game for the
 browser, played straight between the players.
 
-**It is early.** So far it is you against three bots, for five minutes on a pier at
-golden hour. There are four cars: the Marlin, a muscle car; Zest, a furious city car; Repo,
-a rusty tow truck; and Comet, a supercar with a rocket at its back. There is a machine gun,
-seven weapons to pick up, and the sea to push each other into. You hear it, with a band that
-plays along, but there is no other player yet. Under it is what the rest needs: C game code,
-WebGPU drawing in a thread of its own, sound made while you play, and physics that every
-browser computes the same way and can rewind.
+**It is early.** So far it is you against three bots, for five minutes: on a pier at golden
+hour, or on a hotel strip after the rain, with a tram that doesn't stop. There are four cars:
+the Marlin, a muscle car; Zest, a furious city car; Repo, a rusty tow truck; and Comet, a
+supercar with a rocket at its back. There is a machine gun, seven weapons to pick up, and
+water to push each other into. You hear it, with a band that plays along, but there is no
+other player yet. Under it is what the rest needs: C game code, WebGPU drawing in a thread of
+its own, sound made while you play, and physics that every browser computes the same way and
+can rewind.
 
 | Read | About |
 | --- | --- |
@@ -49,11 +50,12 @@ flowchart LR
 - `app/src/game/`: the game around the match: input, camera, what is drawn where.
 - `app/tests/`: tests without a browser. `test_drive` prints how each car handles,
   `test_bots 200` how often each one wins.
-- `tools/art/`: scripts that make the arena, for the match and for the drawing alike.
-  `python3 tools/art/boardwalk.py` writes the shapes the match uses. `task media:scene`
-  builds everything one sees, with Blender: `pier.py` the Boardwalk, `marlin.py`,
-  `zest.py`, `repo.py` and `comet.py` the cars, `coach.py` what they share, `things.py`
-  props and effects, `shaders.py` what glows, burns and shimmers.
+- `tools/art/`: scripts that make the arenas, for the match and for the drawing alike.
+  `boardwalk.py` and `neon_mile.py` write the shapes the match uses (`python3
+  tools/art/neon_mile.py`). `task media:scene` builds everything one sees, with Blender:
+  `pier.py` the Boardwalk, `strip.py` Neon Mile, `marlin.py`, `zest.py`, `repo.py` and
+  `comet.py` the cars, `coach.py` what they share, `things.py` props and effects,
+  `shaders.py` what glows, burns and shimmers.
 - `audio/`: the sound. `sounds/` has a crate for each kind (engine, tyres, blows, weapons,
   music), `mixer/` decides what is heard and from where: how loud everything is stands at
   the top of `director.rs`. `task audio:render` writes every sound to a file,
