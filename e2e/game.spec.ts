@@ -333,18 +333,23 @@ test('another arena is loaded when a match in it starts', async ({ page }) => {
       ['./layout.js', action, value],
     );
   const isAsked = () => asked.some((path) => path.endsWith('/bundle/proving.toml'));
+  const heard = () => page.evaluate(async (path) => (await import(path)).soundFollows() as boolean, './game.js');
 
   await page.goto(GAME);
   await expect(page.locator('#loading .subtitle')).toHaveText('The Boardwalk');
   await screen('title');
+  await page.keyboard.press('ArrowDown'); // no sound before that
+  await expect.poll(heard, { timeout: 15_000 }).toBe(true);
   await send('ARENA', 1);
   await page.waitForTimeout(500);
   expect(isAsked()).toBe(false);
   await send('PLAY', 1);
   await expect(page.locator('#loading')).not.toHaveClass(/done/);
+  expect(await heard()).toBe(false);
   await screen('play');
   await expect(page.locator('#loading')).toHaveClass(/done/, { timeout: 45_000 });
   expect(isAsked()).toBe(true);
+  await expect.poll(heard).toBe(true); // the sound is back, too
   await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
   expect(errors).toEqual([]);
 });

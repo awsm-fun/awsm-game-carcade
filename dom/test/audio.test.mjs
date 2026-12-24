@@ -100,7 +100,9 @@ test('while another scene loads, the numbers of the old one are not heard', asyn
   await sound.load();
   sound.wake();
   await settle();
+  assert.ok(sound.follows);
   sound.away(true);
+  assert.ok(sound.playing && !sound.follows);
   assert.deepEqual(p.said.at(-1), [MESSAGE.FORGET]);
   const before = p.said.length;
   sound.frame([1]);
@@ -109,6 +111,7 @@ test('while another scene loads, the numbers of the old one are not heard', asyn
   sound.button(BUTTON.MOVE);
   assert.deepEqual(p.said.at(-1), [MESSAGE.BUTTON, BUTTON.MOVE]);
   sound.away(false);
+  assert.ok(sound.follows);
   sound.frame([2]);
   assert.deepEqual(p.said.at(-1), [MESSAGE.FRAME, 2]);
 });

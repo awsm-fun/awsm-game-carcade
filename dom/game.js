@@ -140,6 +140,7 @@ export function onSceneReady() {
 
 // For the browser tests.
 export const soundPlays = () => sound?.playing ?? false;
+export const soundFollows = () => sound?.follows ?? false;
 
 // Rows of your own for the stats panel's app group.
 export function gameStatsRows(activePoses) {

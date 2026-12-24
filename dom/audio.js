@@ -53,6 +53,11 @@ export class GameSound {
     return this.#port !== null && !this.#hidden && this.#ctx.state === 'running';
   }
 
+  // It plays, and what happens in the game is heard.
+  get follows() {
+    return this.playing && !this.#away;
+  }
+
   // Downloads it, once. Never fails: without it there is no sound.
   load() {
     this.#loading ??= this.#load().then(
