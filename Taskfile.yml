@@ -212,6 +212,7 @@ tasks:
     cmds:
       # Tests what is in dist/: run `task build` first to test a change.
       - test -f dist/renderer.stamp || task build
+      - task: lobby:build # the matches between browsers meet in the real one
       - node_modules/.bin/tsc -p e2e
       - cd e2e && ../node_modules/.bin/playwright test {{.CLI_ARGS}}
 

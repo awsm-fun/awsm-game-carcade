@@ -30,6 +30,22 @@ test('an invite link leads to this page, whatever is in its address', () => {
   assert.equal(friend.state.invite, online.state.invite);
 });
 
+test('the address can become an invite link while the page is open, or a broken one', () => {
+  const online = new Online(storage(), 'https://example.com/');
+  assert.equal(online.opened(`https://example.com/#join-${CODE}`), true);
+  assert.equal(codeOf(online.invited), CODE);
+  assert.equal(online.state.error, null);
+  assert.equal(online.opened('https://example.com/#join-zz'), false);
+  assert.equal(online.invited, null);
+  assert.match(online.state.error, /not complete/);
+  assert.match(new Online(storage(), `https://example.com/#join-${CODE.slice(1)}`).state.error, /not complete/);
+  assert.equal(new Online(storage(), 'https://example.com/#top').state.error, null);
+  // It doesn't disturb anybody who plays.
+  online.find();
+  online.opened('https://example.com/#join-zz');
+  assert.deepEqual([online.state.stage, online.state.error], ['waiting', null]);
+});
+
 test('again looks the same way as before: for strangers, or for the same friends', () => {
   const online = new Online(storage(), 'https://example.com/');
   online.find();
@@ -48,7 +64,7 @@ test('every change is a new object, told to whoever listens', () => {
   const seen = [];
   const stop = online.onChange((state) => seen.push(state));
   online.join('nonsense');
-  assert.equal(seen.at(-1).error, 'That is not an invite link.');
+  assert.match(seen.at(-1).error, /not complete/);
   online.find();
   assert.deepEqual(seen.map((state) => [state.stage, state.error === null]), [['offline', true], ['offline', false], ['waiting', true]]);
   assert.throws(() => (online.state.stage = 'over'), TypeError);

@@ -5,8 +5,8 @@ server is in [MULTIPLAYER.md](MULTIPLAYER.md). The runtime's finer points are in
 [TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
 
 **What exists today:** everything on this page except what is marked *planned*. The
-game itself is a match against three bots, with six cars and two arenas. The game can also
-find three other browsers and play a match with them, but has no screens for that yet.
+game itself is a match against three bots or three other people, with six cars and two
+arenas.
 
 ## The idea
 
@@ -118,6 +118,11 @@ flowchart LR
 - **A hidden page** gets no picture and no sounds, but packets still go in and out. The
   app calls `postMessage` to say that something is there, because a hidden page has no
   frames in which it could look.
+- **The screens for it** are the page's own (`dom/together.js`): your name, the invite
+  link, the four who meet, a match with too few left. They follow `page.online.state`, not
+  the game. While you wait you drive against bots. Escape only opens a menu, since nobody
+  can stop the others. Names are typed by strangers, so they only ever go through
+  `textContent`.
 - The 16 saves are 24 MB, taken when the first such match starts. A match against bots
   has none of this.
 
