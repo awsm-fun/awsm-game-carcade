@@ -138,6 +138,7 @@ struct Sparks {
 
 const NONE: f32 = 1.0e9;
 
+#[cfg_attr(test, derive(Clone))]
 pub struct Weapon {
     sr: f32,
     rng: Rng,
@@ -432,15 +433,22 @@ impl Weapon {
         if self.left <= 0.0 {
             self.out.jump();
         }
-        if kind != Kind::Shot as u32 {
-            // It has the voice to itself. The gun goes on ringing into its next shot.
+        if kind != Kind::Shot as u32 || self.left <= 0.0 {
+            // It has the voice to itself, and nothing of the last one is left in what rings.
+            // Only the gun goes on ringing into its next shot.
             self.rushes = Default::default();
             self.drops = [Drop {
                 age: NONE,
                 ..Default::default()
             }; 6];
-            self.bell.still();
-            self.clatter.still();
+            self.bell = Modes::default();
+            self.clatter = Modes::default();
+            self.rubble = Modes::default();
+            self.rubble_blow = Blow::default();
+            self.crack_high = OnePole::default();
+            self.ragged = OnePole::default();
+            self.sparks_band = Default::default();
+            self.tail_low = Default::default();
             self.crack = Fade::default();
             self.tail = Fade::default();
             self.debris = Fade::default();
@@ -1002,3 +1010,82 @@ impl Weapon {
 const LOUD: f32 = 0.55;
 
 dsp::worklet!(Weapon);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn play(weapon: &mut Weapon, trigger: f32, kind: Kind, seconds: f32) -> Vec<f32> {
+        let values = [trigger, kind as u32 as f32, 2.0, 1.0, 0.0, 1.0];
+        let mut out = Vec::new();
+        while (out.len() as f32) < seconds * 48_000.0 {
+            let [mut l, mut r] = [[0.0f32; 128]; 2];
+            weapon.process(&[], &mut [&mut l, &mut r], &Params { values: &values });
+            out.extend_from_slice(&l);
+        }
+        out
+    }
+
+    #[test]
+    fn a_sound_is_the_same_whatever_the_voice_has_played_before() {
+        let before = [
+            Kind::Shot,
+            Kind::Pinball,
+            Kind::Explosion,
+            Kind::Parry,
+            Kind::Chain,
+            Kind::Clang,
+        ];
+        let kinds = [
+            Kind::Shot,
+            Kind::Jam,
+            Kind::Rocket,
+            Kind::Seeker,
+            Kind::Pinball,
+            Kind::Explosion,
+            Kind::Splash,
+            Kind::Flash,
+            Kind::Parry,
+            Kind::Saved,
+            Kind::Pickup,
+            Kind::Bounce,
+            Kind::Gum,
+            Kind::Splat,
+            Kind::Snap,
+            Kind::Zap,
+            Kind::Toss,
+            Kind::Clamp,
+            Kind::Volley,
+            Kind::Stars,
+            Kind::Harpoon,
+            Kind::Bite,
+            Kind::Part,
+            Kind::Pips,
+            Kind::Chain,
+            Kind::Clang,
+            Kind::Ignite,
+        ];
+        for old in before {
+            let mut used = Weapon::new(48_000.0);
+            play(&mut used, 1.0, old, 4.0);
+            assert!(used.left <= 0.0, "{old:?} is over");
+            for kind in kinds {
+                let mut used = used.clone();
+                let mut fresh = Weapon::new(48_000.0);
+                used.rng = Rng::new(5);
+                fresh.rng = Rng::new(5);
+                let one = play(&mut fresh, 2.0, kind, 0.2);
+                let other = play(&mut used, 2.0, kind, 0.2);
+                let power = |x: &mut dyn Iterator<Item = f32>| x.map(|x| x * x).sum::<f32>();
+                let whole = power(&mut one.iter().copied());
+                let apart = power(&mut one.iter().zip(&other).map(|(a, b)| a - b));
+                assert!(whole > 0.0, "{kind:?} is silent");
+                assert!(
+                    apart < 1.0e-4 * whole,
+                    "{kind:?} after {old:?}: {:.1} dB",
+                    10.0 * (apart / whole).log10()
+                );
+            }
+        }
+    }
+}

@@ -746,6 +746,31 @@ static void test_sound_hears_a_remote_run_out(void) {
     fixture_free(f);
 }
 
+// Its pitch says how soon it goes off, so it mustn't change with how fast you drive.
+static void test_sound_hears_a_remote_move_with_its_car(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    headless_key(f->bridge, BRIDGE_KEY_FORWARD, true);
+    run(f, 0.5f);
+    match->shots[0] = (sim_shot){.live = true,
+                                 .stuck = true,
+                                 .on = 0,
+                                 .target = -1,
+                                 .owner = 1,
+                                 .kind = SIM_WEAPON_REMOTE,
+                                 .position = me(f)->position,
+                                 .normal = {0.0f, 1.0f, 0.0f}}; // over its middle
+    run(f, 0.5f);
+    CHECK(match->shots[0].live && match->shots[0].on == 0);
+    CHECK(b3Length(me(f)->velocity) > 5.0f);
+    CHECK_NEAR(sound_of_shot(f, 0, GAME_SOUND_SHOT_KIND), SIM_WEAPON_REMOTE + 1, 0.0);
+    const float *car = &me(f)->velocity.x;
+    for (int i = 0; i < 3; ++i) {
+        CHECK_NEAR(sound_of_shot(f, 0, GAME_SOUND_SHOT_VELOCITY + i), car[i], 0.001);
+    }
+    fixture_free(f);
+}
+
 static void test_sound_knows_what_was_hit(void) {
     fixture *f = fixture_driving();
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
@@ -827,6 +852,7 @@ int main(void) {
     test_sound_hears_a_car_fall_into_the_sea();
     test_sound_hears_the_rocket_behind_a_volley();
     test_sound_hears_a_remote_run_out();
+    test_sound_hears_a_remote_move_with_its_car();
     test_sound_knows_what_was_hit();
     test_sound_hears_the_rocket_behind_the_gum();
     return check_report();

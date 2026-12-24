@@ -90,7 +90,9 @@ static void put_shot(float *out, const sim_match *match, int slot) {
     out[GAME_SOUND_SHOT_KIND] = (float)shot->kind + 1.0f;
     out[GAME_SOUND_SHOT_SLOT] = (float)slot;
     put(&out[GAME_SOUND_SHOT_AT], shot->position);
-    put(&out[GAME_SOUND_SHOT_VELOCITY], shot->velocity);
+    // What sticks to a car goes where the car goes.
+    put(&out[GAME_SOUND_SHOT_VELOCITY],
+        shot->stuck && shot->on >= 0 ? match->cars[shot->on].velocity : shot->velocity);
     if (shot->kind == SIM_WEAPON_SEEKER && shot->target >= 0) {
         float far = b3Distance(match->cars[shot->target].position, shot->position);
         out[GAME_SOUND_SHOT_CLOSE] = 1.0f - fminf(far / 60.0f, 1.0f);
