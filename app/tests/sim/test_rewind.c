@@ -53,6 +53,10 @@ static const struct {
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
      0x4297c4ca817303ddull,
      SIM_BOSS_NONE},
+    {ARENA_GLADEPORT,
+     {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+     0x0ull,
+     SIM_BOSS_NONE},
     // And with a boss there. No match with others has one, but the promise is for all.
     {ARENA_BOARDWALK,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},

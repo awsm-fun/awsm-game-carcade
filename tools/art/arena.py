@@ -51,6 +51,11 @@ def write(layout):
     for name, places in (("MARKS", layout.marks), ("DROPS", layout.drops)):
         if places:
             out += [f"static const float {upper}_{name}[][3] = {{"] + [f"    {numbers(p)}," for p in places] + ["};", ""]
+    if layout.leaps:
+        out.append(f"static const arena_leap {upper}_LEAPS[] = {{")
+        for edge, there, speed, run in layout.leaps:
+            out.append(f"    {{{numbers(edge)}, {numbers(there)}, {number(speed)}, {number(run)}}},")
+        out += ["};", ""]
     path = ROOT / "app" / "src" / "sim" / f"arena_{layout.name}.inc"
     path.write_text("\n".join(out))
     print(f"{path.relative_to(ROOT)}: {len(layout.pieces)} pieces, {len(layout.props)} props")

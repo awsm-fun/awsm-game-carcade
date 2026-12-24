@@ -67,6 +67,7 @@ class Layout:
     pickups: list = field(default_factory=list)  # ((x, y, z), good)
     marks: list = field(default_factory=list)  # (x, y, z), where a crane grabs
     drops: list = field(default_factory=list)  # and what is under it when it lets go
+    leaps: list = field(default_factory=list)  # ((x, y, z), (x, y, z), m/s, m)
 
     def box(self, x0, x1, y0, y1, z0, z1, surface=WOOD, tag="deck"):
         """An upright box from corner to corner."""
@@ -110,6 +111,10 @@ class Layout:
     def pickup(self, x, y, z, good=False):
         """Something to pick up. `good`: a better one, in a place that costs you."""
         self.pickups.append(((x, y, z), good))
+
+    def leap(self, edge, there, speed, run):
+        """A jump that bots know: from `edge`, with at least `speed`, after a straight `run`."""
+        self.leaps.append((edge, there, speed, run))
 
     def start(self, x, y, z, yaw):
         self.starts.append(((x, y, z), yaw))

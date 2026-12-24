@@ -15,6 +15,7 @@ enum {
     ARENA_PROVING, // flat, empty and endless: for the tests
     ARENA_NEON_MILE,
     ARENA_DRYDOCK,
+    ARENA_GLADEPORT,
     ARENA_COUNT,
 };
 
@@ -90,6 +91,22 @@ typedef struct arena_crane {
     float high;              // of its magnet, while it travels
 } arena_crane;
 
+// A storm that comes again and again, one way and then the other. See storm.h.
+typedef struct arena_storm {
+    float way[2];   // where the first one blows to: x and z, together 1 long
+    float tower[3]; // what the lightning strikes when no car is high up
+    uint16_t every; // ticks from one to the next, 0: there is none
+    uint16_t warn;  // ticks it is announced before it blows
+    uint16_t blows; // ticks
+} arena_storm;
+
+// A jump that the bots know.
+typedef struct arena_leap {
+    float edge[3], there[3]; // where the ground ends, and about where one lands
+    float speed;             // m/s, at least
+    float run;               // m, straight up to the edge
+} arena_leap;
+
 typedef struct arena_spec {
     const char *name;
     float fall;  // below this height a car is lost
@@ -100,8 +117,11 @@ typedef struct arena_spec {
     const arena_prop *props;
     const arena_place *starts;
     const arena_pickup *pickups;
+    int leap_count;
+    const arena_leap *leaps;
     arena_tram tram;
     arena_crane crane;
+    arena_storm storm;
 } arena_spec;
 
 const arena_spec *arena_get_spec(int arena);

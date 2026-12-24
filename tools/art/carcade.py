@@ -12,6 +12,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
+import airfield  # noqa: E402
 import blue_hour  # noqa: E402
 import claw  # noqa: E402
 import coach  # noqa: E402
@@ -27,6 +28,7 @@ import repo  # noqa: E402
 import riptide  # noqa: E402
 import runaway  # noqa: E402
 import shaders  # noqa: E402
+import storm_light  # noqa: E402
 import stretch  # noqa: E402
 import strip  # noqa: E402
 import things  # noqa: E402
@@ -299,7 +301,22 @@ def drydock():
     return scene
 
 
-SCENES = {"scene": boardwalk, "neon_mile": neon_mile, "drydock": drydock}
+def airport():
+    scene = Scene("gladeport", storm_light.settings())
+    storm_light.light(scene)
+    shader = shaders.add(scene)
+    art = airfield.build()
+    shaded(art)
+    for name, mesh in solid(art).items():
+        scene.mesh(f"field_{name}", mesh, roughness=0.8)
+    scene.mesh("windsock", airfield.sock(), template=True, roughness=0.8)
+
+    match(scene, shader, storm_light.SMOKE)
+    scene.camera((30, 6, -50), -20, -8)
+    return scene
+
+
+SCENES = {"scene": boardwalk, "neon_mile": neon_mile, "drydock": drydock, "gladeport": airport}
 
 
 def main(folder, names):

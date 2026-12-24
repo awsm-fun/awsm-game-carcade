@@ -298,6 +298,7 @@ int main(void) {
     entry("proving", ARENA_PROVING);
     entry("neon_mile", ARENA_NEON_MILE);
     entry("drydock", ARENA_DRYDOCK);
+    entry("gladeport", ARENA_GLADEPORT);
 
     group("game_hud");
     entry("screen", GAME_HUD_SCREEN);
@@ -626,6 +627,8 @@ int main(void) {
     entry("crane", SIM_EVENT_CRANE);
     entry("grab", SIM_EVENT_GRAB);
     entry("drop", SIM_EVENT_DROP);
+    entry("storm", SIM_EVENT_STORM);
+    entry("bolt", SIM_EVENT_BOLT);
 
     group("sim_wheel_news");
     entry("hurt", SIM_WHEEL_HURT);

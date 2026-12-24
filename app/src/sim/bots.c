@@ -105,6 +105,59 @@ static b3Vec3 pickup_place(const sim_match *m, int p) {
     return (b3Vec3){at[0], at[1], at[2]};
 }
 
+// If `goal` is across a jump that it is near: on to the straight way up to the edge, and
+// once it goes along that fast enough, over it.
+static bool find_leap(sim_match *m, int index, b3Vec3 goal) {
+    constexpr float GAINS = 5.0f; // m/s², on the way there
+    constexpr float WIDE = 14.0f; // m beside the way it still turns in from
+    const arena_spec *arena = arena_get_spec(m->arena);
+    sim_car *car = &m->cars[index];
+    sim_bot *bot = &car->bot;
+    b3Vec3 ahead = b3RotateVector(car->rotation, b3Vec3_axisZ);
+    ahead.y = 0.0f; // it may climb
+    ahead = b3Normalize(ahead);
+    int before = bot->leap - 1;
+    bot->leap = 0;
+    for (int i = 0; i < arena->leap_count; ++i) {
+        const arena_leap *leap = &arena->leaps[i];
+        b3Vec3 edge = {leap->edge[0], leap->edge[1], leap->edge[2]};
+        b3Vec3 there = {leap->there[0], leap->there[1], leap->there[2]};
+        b3Vec3 way = b3Normalize((b3Vec3){there.x - edge.x, 0.0f, there.z - edge.z});
+        b3Vec3 to = b3Sub(edge, car->position);
+        float far = b3Dot(to, way), aside = b3AbsFloat(to.x * way.z - to.z * way.x);
+        float speed = car->speed * car->speed + 2.0f * GAINS * far;
+        bool lined_up = aside < 1.0f + 0.05f * far && b3Dot(ahead, way) > 0.94f;
+        // Too close to stop: then it had better go on.
+        bool bound = i == before && lined_up && far < 5.0f + car->speed * car->speed / BOT_BRAKES;
+        if (far < 0.0f || far > leap->run || aside > WIDE || b3Dot(ahead, way) < 0.3f ||
+            (!bound &&
+             (b3Dot(b3Sub(goal, edge), way) < 4.0f || speed < leap->speed * leap->speed))) {
+            continue;
+        }
+        // Where it wants to be next: on the line, a bit further along.
+        float left = b3MaxFloat(far - 16.0f, 1.0f);
+        b3Vec3 next = b3MulSub(edge, left, way);
+        float fraction;
+        b3Vec3 normal;
+        next.y = 12.0f;
+        if (!sim_look(next, (b3Vec3){0.0f, -14.0f, 0.0f}, &fraction, &normal)) {
+            continue;
+        }
+        next.y -= 14.0f * fraction;
+        if (!(lined_up && i == before) && !nav_straight(car->position, next)) {
+            continue;
+        }
+        if (lined_up) {
+            bot->leap = (uint8_t)(i + 1);
+        } else if (far < 0.4f * leap->run) {
+            continue; // too late to turn in
+        }
+        bot->aim = lined_up && far < 18.0f ? there : next;
+        return true;
+    }
+    return false;
+}
+
 static void think(sim_match *m, int index) {
     sim_car *car = &m->cars[index];
     sim_bot *bot = &car->bot;
@@ -134,6 +187,16 @@ static void think(sim_match *m, int index) {
     }
     int node = nav_find(car->position);
     bot->node = (int16_t)(node >= 0 ? node : bot->node);
+    if (bot->leap > 0 && car->grounded < 3 && car->speed > 5.0f) {
+        // It flies, or is just leaving the edge: on to where it lands.
+        const float *there = arena_get_spec(m->arena)->leaps[bot->leap - 1].there;
+        bot->aim = (b3Vec3){there[0], there[1], there[2]};
+        return;
+    }
+    if (find_leap(m, index, goal)) {
+        bot->direct = false;
+        return;
+    }
     int there = nav_find(goal);
     bot->direct =
         b3DistanceSquared(goal, car->position) < 1600.0f && nav_straight(car->position, goal);
@@ -421,7 +484,7 @@ sim_input bots_drive(sim_match *m, int index) {
 
     // ── Steering ──
     b3Vec3 to = b3InvRotateVector(car->rotation, b3Sub(bot->aim, car->position));
-    float right = b3Atan2(-to.x, to.z) + bot->wander;
+    float right = b3Atan2(-to.x, to.z) + (bot->leap > 0 ? 0.25f : 1.0f) * bot->wander;
     float off = b3AbsFloat(right);
     float far = sqrtf(to.x * to.x + to.z * to.z);
     float steer = b3ClampFloat(right * 2.2f, -1.0f, 1.0f);
@@ -473,7 +536,7 @@ sim_input bots_drive(sim_match *m, int index) {
     // Looks as far ahead as it needs to stop. When there is nothing there it brakes,
     // and turns to where there is.
     float moving = b3Length(car->velocity);
-    if (car->grounded >= 3 && moving > 1.0f) {
+    if (car->grounded >= 3 && moving > 1.0f && bot->leap == 0) {
         float reach = 3.0f + 0.25f * moving + moving * moving / BOT_BRAKES;
         b3Vec3 way = b3MulSV(reach / moving, car->velocity);
         b3Vec3 side = {0.6f * way.z, 0.0f, -0.6f * way.x}; // to the left
@@ -504,9 +567,9 @@ sim_input bots_drive(sim_match *m, int index) {
     // ── Turbo: to ram, or on a long way ──
     bool rams = bot->temper == SIM_TEMPER_BRUTE || bot->temper == SIM_TEMPER_HUNTER;
     b3Vec3 soon = b3MulAdd(car->position, 1.3f, car->velocity);
-    if (off < 0.2f && drive > 0.9f && ground_at(soon) &&
+    if (off < 0.2f && drive > 0.9f && (ground_at(soon) || bot->leap > 0) &&
         car->turbo > (car->boosting ? 0.02f : 0.45f) &&
-        ((rams && bot->direct && far > 10.0f && bot->pickup < 0) ||
+        (bot->leap > 0 || (rams && bot->direct && far > 10.0f && bot->pickup < 0) ||
          (far > 14.0f && bot->skill > 1))) {
         input.buttons |= SIM_BUTTON_TURBO;
     }

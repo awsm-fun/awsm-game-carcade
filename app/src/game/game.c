@@ -24,10 +24,8 @@ static constexpr float RESULTS_AFTER = 2.5f; // seconds, to see how it ended
 
 // The scene of each arena: bundle/<name>.toml. The page starts with the first.
 static const char *const SCENES[ARENA_COUNT] = {
-    [ARENA_BOARDWALK] = "scene",
-    [ARENA_PROVING] = "proving",
-    [ARENA_NEON_MILE] = "neon_mile",
-    [ARENA_DRYDOCK] = "drydock",
+    [ARENA_BOARDWALK] = "scene", [ARENA_PROVING] = "proving",     [ARENA_NEON_MILE] = "neon_mile",
+    [ARENA_DRYDOCK] = "drydock", [ARENA_GLADEPORT] = "gladeport",
 };
 
 // The order in which Arcade goes through them; it can begin with any. The night comes last.

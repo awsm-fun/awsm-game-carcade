@@ -12,6 +12,7 @@
 #include "sim/fight.h"
 #include "sim/nav.h"
 #include "sim/special.h"
+#include "sim/storm.h"
 #include "sim/tram.h"
 #include "sim/tuning.h"
 #include "sim/wheel.h"
@@ -294,6 +295,7 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
     tram_move(match, events);
     boss_move(match, events);
     crane_move(match, events);
+    storm_blow(match, events);
     b3World_Step(match->world, SIM_DT, SIM_SUB_STEPS);
     sim_events hits = {0};
     read_hits(&hits);
@@ -310,6 +312,7 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
     boss_hit(match, events);
     fight_move(match, events);
     wheel_move(match, events);
+    storm_strike(match, events);
     for (int i = 0; i < SIM_CARS; ++i) {
         sim_car *car = &match->cars[i];
         if (!sim_is_out(car) && car->position.y < fall) {
@@ -452,6 +455,9 @@ uint64_t sim_hash(void) {
             float held[] = {(float)match->held[i].tag, match->held[i].rope};
             mix(&hash, held, sizeof held);
         }
+    }
+    if (arena_get_spec(match->arena)->storm.every > 0) {
+        mix(&hash, &match->bolt, sizeof match->bolt);
     }
     return hash;
 }

@@ -23,7 +23,7 @@ const WEAPON_ICONS = [
   'M12 21v-7 M9 14V7l3-4l3 4v7z M4 6l2 2 M20 6l-2 2 M3 12h2 M21 12h-2',
 ];
 // How a rival was wrecked (sim_how).
-const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the deep', 'pipped', 'hooked', 'flattened', 'fried', 'wheeled away', 'met the tram', 'wiped out', 'pulled under', 'celebrated', 'compacted'];
+const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the deep', 'pipped', 'hooked', 'flattened', 'fried', 'wheeled away', 'met the tram', 'wiped out', 'pulled under', 'celebrated', 'compacted', 'struck down'];
 // Who waits at the end of an arena, in the order of SIM_BOSS_*: how often it must be
 // hit, what to say then, and what helps whoever doesn't find out how.
 export const BOSSES = [
@@ -434,6 +434,12 @@ export class MatchHud {
         if (other === BOSS.FALLS) this.shout(boss.beaten, 'jackpot', 2600, `${boss.name} is beaten`);
         break;
       }
+      case EVENT.STORM:
+        this.shout('Here comes the wind', 'jackpot', 2600, 'mind your jumps, and stay low');
+        break;
+      case EVENT.BOLT:
+        if (who === me) this.shout('Struck', 'bad', 1600, 'and charged');
+        break;
       case EVENT.HOOK:
         if (other === me) this.shout('Hooked', 'bad', 1200, `by ${nameOf(hud, who)}`);
         else if (who === me && other >= 0) this.shout('Got you', 'good', 1100, 'again to let go');

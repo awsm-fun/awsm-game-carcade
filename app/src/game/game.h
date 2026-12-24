@@ -50,7 +50,9 @@ enum {
     SLOT_TROLLEY,             // what runs along it,
     SLOT_CABLES,              // and what hangs from that
     SLOT_MAGNET,
-    SLOT_MARK,                           // where it comes down next
+    SLOT_MARK,               // where it comes down next
+    SLOT_SOCKS = SLOT_WHEEL, // and Gladeport's windsocks
+    GAME_SOCKS = 3,
     SLOT_GUMMED = SLOT_CAROUSEL + 1,     // the gum that holds a car
     SLOT_ROPES = SLOT_GUMMED + SIM_CARS, // the rope or chain at each car
     SLOT_BALLS = SLOT_ROPES + SIM_CARS,
@@ -166,6 +168,7 @@ typedef struct game_state {
     uint32_t mouse, mouse_tapped; // BRIDGE_EV_POINTER_MOVE's bits
     int wheel;                    // -1, 0, 1
 
+    float wind; // how far the windsocks stand out, 0 .. 1
     game_effect effects[GAME_EFFECTS];
     int next_effect;
     game_bit bits[GAME_BITS];

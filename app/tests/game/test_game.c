@@ -19,6 +19,7 @@
 #include "sim/crane.h"
 #include "sim/drive.h"
 #include "sim/runaway.h"
+#include "sim/storm.h"
 #include "sim/tram.h"
 #include "sim/tuning.h"
 #include "sim/wheel.h"
@@ -1496,6 +1497,38 @@ static void test_sound_hears_a_car_fall_into_the_sea(void) {
     fixture_free(f);
 }
 
+// The windsocks hang in a calm and stand out downwind in a storm. Lightning is drawn before
+// it strikes and when it does.
+static void test_the_storm_is_drawn(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_GLADEPORT);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "gladeport", "gladeport");
+    CHECK(sim_get()->arena == ARENA_GLADEPORT);
+    int calm = 0, blown = 0, crackled = 0;
+    for (int i = 0; i < 380; ++i) { // the first storm is over after 35 s
+        run(f, 0.1f);
+        storm_now now;
+        CHECK(storm_look(sim_get(), &now));
+        const runtime_slot *sock = runtime_get_slot(&f->runtime, SLOT_SOCKS);
+        CHECK(sock->active);
+        b3Quat turn = {{sock->rotation.x, sock->rotation.y, sock->rotation.z}, sock->rotation.w};
+        b3Vec3 points = b3RotateVector(turn, b3Vec3_axisZ);
+        calm += !now.warns && !now.blows && points.y < -0.8f;
+        blown += now.blows && b3Dot(points, now.way) > 0.9f;
+        bool zaps = false;
+        for (int e = 0; e < GAME_EFFECTS; ++e) {
+            const runtime_slot *effect =
+                runtime_get_slot(&f->runtime, (uint32_t)(SLOT_EFFECTS + e));
+            zaps |= effect->active && effect->position.y > 9.0f; // over the tower or a car
+        }
+        crackled += now.strikes >= 0.0f && zaps;
+    }
+    CHECK(calm > 100 && blown > 60 && crackled > 8);
+    fixture_free(f);
+}
+
 // The dock is dry: a car that falls into it blows up and burns, and nothing splashes, to
 // the ear or to the eye.
 static void test_no_splash_in_the_dry_dock(void) {
@@ -1945,6 +1978,7 @@ int main(void) {
     test_the_wheel_turns();
     test_the_tram_is_drawn();
     test_the_crane_is_drawn();
+    test_the_storm_is_drawn();
     test_the_other_weapons_are_drawn();
     test_nothing_is_lost_on_the_way();
     test_the_mouse_fights();

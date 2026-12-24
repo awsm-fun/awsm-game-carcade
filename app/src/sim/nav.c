@@ -21,6 +21,7 @@ static struct {
     int16_t to[NODES][WAYS]; // or -1
     bool edge[NODES];        // a drop within a few metres
     int16_t column[COLUMNS][COLUMNS][LEVELS];
+    int16_t over[NODES]; // where a jump ends that one can start from here, or -1
 } map;
 
 static float column_place(int i) {
@@ -171,6 +172,22 @@ void nav_build(const sim_match *match) {
             }
         }
     }
+    // The jumps that the arena knows, from where there is still enough of a run-up.
+    const arena_spec *arena = arena_get_spec(match->arena);
+    for (int n = 0; n < map.count; ++n) {
+        map.over[n] = -1;
+        for (int i = 0; i < arena->leap_count; ++i) {
+            const arena_leap *leap = &arena->leaps[i];
+            b3Vec3 there = {leap->there[0], leap->there[1], leap->there[2]};
+            b3Vec3 to = {leap->edge[0] - map.at[n].x, 0.0f, leap->edge[2] - map.at[n].z};
+            b3Vec3 way =
+                b3Normalize((b3Vec3){there.x - leap->edge[0], 0.0f, there.z - leap->edge[2]});
+            float far = b3Dot(to, way), aside = b3AbsFloat(to.x * way.z - to.z * way.x);
+            if (far < leap->run && far > leap->run - 16.0f && aside < 4.0f) {
+                map.over[n] = (int16_t)nav_find(there);
+            }
+        }
+    }
 }
 
 int nav_find(b3Vec3 at) {
@@ -198,7 +215,7 @@ int nav_find(b3Vec3 at) {
 // with nothing to hold a car. Leaves in `came` where each point was reached from,
 // and returns how many were. Points wait in a ring of lists, one for each cost.
 static int search(int start, int goal, int16_t came[NODES]) {
-    enum { RING = 16, EDGE = 9 };
+    enum { RING = 16, EDGE = 9, LEAP = 14 };
     static int16_t first[RING], next[RING * NODES / 2], point[RING * NODES / 2];
     static int32_t cost[NODES];
     static bool done[NODES];
@@ -230,12 +247,12 @@ static int search(int start, int goal, int16_t came[NODES]) {
             if (n == goal) {
                 return reached;
             }
-            for (int w = 0; w < WAYS; ++w) {
-                int to = map.to[n][w];
+            for (int w = 0; w <= WAYS; ++w) {
+                int to = w < WAYS ? map.to[n][w] : map.over[n];
                 if (to < 0) {
                     continue;
                 }
-                int32_t total = now + 2 + (w & 1) + (map.edge[to] ? EDGE : 0);
+                int32_t total = now + (w == WAYS ? LEAP : 2 + (w & 1) + (map.edge[to] ? EDGE : 0));
                 if (total < cost[to] && used < RING * NODES / 2) {
                     cost[to] = total;
                     came[to] = (int16_t)n;

@@ -16,6 +16,7 @@
 #include "sim/crane.h"
 #include "sim/drive.h"
 #include "sim/special.h"
+#include "sim/storm.h"
 #include "sim/tram.h"
 #include "sim/tuning.h"
 #include "sim/wheel.h"
@@ -324,6 +325,37 @@ static void begin_crane(runtime_state *runtime) {
     runtime_release_slot(runtime, SLOT_MARK);
 }
 
+// The tops of the windsocks' poles.
+static const vec3 SOCKS[GAME_SOCKS] = {
+    {33.0f, 5.0f, -30.0f}, {-30.0f, 5.0f, 15.0f}, {11.0f, 10.0f, 45.0f}};
+
+// They hang down when it is calm, turn when a storm is announced, and stand out when it
+// blows.
+static void step_storm(runtime_state *runtime, game_state *game, bool teleport) {
+    storm_now now;
+    if (!storm_look(sim_get(), &now)) {
+        return;
+    }
+    float full = now.blows ? 1.0f : now.warns ? 0.45f : 0.1f;
+    game->wind = teleport ? full : game->wind + 0.04f * (full - game->wind);
+    float turn = atan2f(now.way.x, now.way.z);
+    float beat = (float)(sim_get()->tick % 628) * 0.1f; // round after ten beats
+    for (int i = 0; i < GAME_SOCKS; ++i) {
+        float sway = 0.16f * game->wind * sinf(beat + 2.0f * (float)i);
+        float hangs = 1.45f * (1.0f - game->wind) + 0.5f * sway;
+        quat rotation = quat_mul(quat_from_axis_angle((vec3){0.0f, 1.0f, 0.0f}, turn + sway),
+                                 quat_from_axis_angle((vec3){1.0f, 0.0f, 0.0f}, hangs));
+        runtime_set_pose(runtime, (uint32_t)(SLOT_SOCKS + i), SOCKS[i], rotation, teleport);
+    }
+}
+
+static void begin_storm(runtime_state *runtime) {
+    for (int i = 0; i < GAME_SOCKS; ++i) {
+        runtime_spawn_node(runtime, (uint32_t)(SLOT_SOCKS + i), "windsock", SOCKS[i],
+                           quat_identity());
+    }
+}
+
 // What moves in an arena besides the match.
 static void step_scenery(runtime_state *runtime, game_state *game, bool teleport) {
     if (sim_get()->arena == ARENA_BOARDWALK) {
@@ -335,6 +367,7 @@ static void step_scenery(runtime_state *runtime, game_state *game, bool teleport
             step_runaway(runtime, game);
         }
         step_crane(runtime, teleport);
+        step_storm(runtime, game, teleport);
     }
 }
 
@@ -414,6 +447,8 @@ void view_begin(runtime_state *runtime, game_state *game) {
         runaway_begin(runtime, game);
     } else if (match->arena == ARENA_DRYDOCK) {
         begin_crane(runtime);
+    } else if (match->arena == ARENA_GLADEPORT) {
+        begin_storm(runtime);
     }
     step_scenery(runtime, game, true);
 }
@@ -486,6 +521,30 @@ static void add_zap(runtime_state *runtime, game_state *game, const sim_event *e
                                  .rotation = quat_mul(facing(way), roll)});
     }
     add_puff(runtime, game, "fx_zapped", vec3_add(from, vec3_scale(way, event->value)), 1.3f, 26);
+}
+
+// Lightning out of the sky. Before it strikes, small ones look for whom to strike.
+static void add_bolt(runtime_state *runtime, game_state *game, b3Vec3 at, float high) {
+    const sim_event down = {.tick = sim_get()->tick,
+                            .where = {at.x, at.y + high, at.z},
+                            .normal = {0.0f, -1.0f, 0.0f},
+                            .value = high};
+    add_zap(runtime, game, &down);
+}
+
+static void step_lightning(runtime_state *runtime, game_state *game) {
+    storm_now now;
+    if (!storm_look(sim_get(), &now) || now.strikes < 0.0f) {
+        return;
+    }
+    int every = now.strikes < STORM_SETTLES ? 5 : now.strikes < 1.5f ? 10 : 18;
+    if (sim_get()->tick % (uint32_t)every == 0) {
+        int target = storm_target(sim_get());
+        const float *tower = arena_get_spec(sim_get()->arena)->storm.tower;
+        b3Vec3 at =
+            target >= 0 ? sim_get()->cars[target].position : (b3Vec3){tower[0], tower[1], tower[2]};
+        add_bolt(runtime, game, at, 6.0f);
+    }
 }
 
 static void step_effects(runtime_state *runtime, game_state *game) {
@@ -864,6 +923,13 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
             add_puff(runtime, game, "fx_spark", to_vec3(match->cars[event->car].position),
                      event->value > 0.0f ? 3.0f : 1.6f, 20);
             break;
+        case SIM_EVENT_BOLT: {
+            add_bolt(runtime, game, event->where, 36.0f);
+            add_puff(runtime, game, "fx_blast", to_vec3(event->where), 1.2f, 40);
+            float far = b3Distance(event->where, match->cars[game->me].position);
+            shake = clampf(1.0f - far / 60.0f, 0.1f, 1.0f);
+            break;
+        }
         case SIM_EVENT_HURT:
             shake = mine ? clampf(event->value / 40.0f, 0.1f, 0.9f) : 0.0f;
             break;
@@ -1113,6 +1179,7 @@ void view_step(runtime_state *runtime, game_state *game, const sim_events *event
     step_skids(runtime, game);
     step_specials(runtime, game);
     step_burns(runtime, game);
+    step_lightning(runtime, game);
     step_effects(runtime, game);
     bits_step(runtime, game);
     step_scenery(runtime, game, false);

@@ -727,5 +727,6 @@ int main(void) {
     test_saves_fit(ARENA_BOARDWALK);
     test_saves_fit(ARENA_NEON_MILE);
     test_saves_fit(ARENA_DRYDOCK);
+    test_saves_fit(ARENA_GLADEPORT);
     return check_report();
 }
