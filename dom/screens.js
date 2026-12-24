@@ -19,6 +19,7 @@ export const CARS = [
   { name: 'Big Kahuna', line: 'Relax. This will only hurt you.' },
   { name: 'Riptide', line: 'On duty. Nobody leaves the water.' },
   { name: 'Stretch', line: 'Champagne in the back. Chaos on the roof.' },
+  { name: 'Mulch', line: 'Is that your car? It was.' },
 ];
 const CAMERAS = ['Near', 'Far', 'Bonnet', 'Overview'];
 

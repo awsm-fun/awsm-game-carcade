@@ -10,8 +10,8 @@
 #include "sim/sim.h"
 #include "sim/tuning.h"
 
-static int seen[32];
-static sim_event last[32];
+static int seen[SIM_EVENT_TYPES];
+static sim_event last[SIM_EVENT_TYPES];
 
 static sim_match *match(void) {
     return (sim_match *)(uintptr_t)sim_get();
@@ -36,7 +36,7 @@ static void run(int ticks) {
 // Car 1 pulled, and the reels stopped at `kind`.
 static void win(sim_jackpot kind) {
     sim_start(&(sim_setup){.arena = ARENA_PROVING, .seed = 5});
-    for (int i = 0; i < 32; ++i) {
+    for (int i = 0; i < SIM_EVENT_TYPES; ++i) {
         seen[i] = 0;
     }
     run(60);
@@ -65,7 +65,7 @@ static void test_taken(void) {
     match()->pickups[0] = (sim_pickup){.kind = SIM_PICKUP_JACKPOT};
     const float *at = arena_get_spec(ARENA_BOARDWALK)->pickups[0].position;
     car_place(car(2), (b3Vec3){at[0], at[1] + 0.02f, at[2]}, arena_yaw(0.0f));
-    for (int i = 0; i < 32; ++i) {
+    for (int i = 0; i < SIM_EVENT_TYPES; ++i) {
         seen[i] = 0;
     }
     run(2);

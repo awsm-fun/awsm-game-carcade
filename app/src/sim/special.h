@@ -26,7 +26,7 @@ float special_get_wave(const sim_car *car);
 // How far a car's whirlpool is on its way to bursting, or 0 when it has none.
 float special_get_pool(const sim_car *car);
 
-// Whether a car's sunroof is open, with fireworks coming out.
+// Whether a car's sunroof is open, or its mouth.
 bool special_is_open(const sim_car *car);
 
 // Cuts every rope and chain at car `index`: it is a wreck, or about to be elsewhere.

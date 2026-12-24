@@ -13,6 +13,7 @@ enum {
     CAR_KAHUNA,  // a surfers' van: tall, soft and in no hurry
     CAR_RIPTIDE, // a beach buggy: light, soft, and never short of grip
     CAR_STRETCH, // a limousine: far too long, and it turns like it
+    CAR_MULCH,   // a dustcart: the slowest, and the hardest to wreck
     CAR_KINDS,
 };
 
@@ -25,6 +26,7 @@ enum {
     CAR_SPECIAL_WIPEOUT,   // a wave rolls out through the ground and throws whoever it meets
     CAR_SPECIAL_UNDERTOW,  // a whirlpool that pulls everyone in, and then bursts
     CAR_SPECIAL_SUNROOF,   // it opens, and fireworks leave in every direction
+    CAR_SPECIAL_COMPACTOR, // swallows the car in front, chews, and spits it out
     CAR_SPECIALS,
 };
 

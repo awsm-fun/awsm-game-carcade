@@ -122,6 +122,36 @@ static void test_it_wrecks(void) {
     }
 }
 
+// A dustcart stands beside the rails with a car in its mouth. That one isn't in the world:
+// the tram goes through it, and it is spat out as it was.
+static void test_not_the_one_inside(void) {
+    begin(ARENA_NEON_MILE, 0);
+    match()->cars[0].kind = CAR_MULCH;
+    run_until(0.1f);
+    tram_now now;
+    do { // until it is half a second away
+        run(1);
+        CHECK(tram_look(sim_get(), &now));
+    } while (!now.there || !tram_comes_by(sim_get(), 0.0f, 0.0f, 0.5f));
+    memset(seen, 0, sizeof seen);
+    put(0, 0.0f, -4.6f, 0.0f);
+    put(1, 0.0f, -1.4f, 0.0f);
+    put(2, 30.0f, 9.0f, 0.0f);
+    put(3, -30.0f, 9.0f, 0.0f);
+    match()->cars[0].special = 1.0f;
+    in[0].buttons = SIM_BUTTON_SPECIAL;
+    run(1);
+    in[0].buttons = 0;
+    bool passed = false;
+    for (int t = 0; t < 60; ++t) {
+        run(1);
+        tram_look(sim_get(), &now);
+        passed |= sim_get()->cars[1].inside == 0 && b3AbsFloat(now.middle) < 12.0f;
+    }
+    CHECK(seen[SIM_EVENT_SWALLOW] == 1 && passed);
+    CHECK(seen[SIM_EVENT_WRECK] == 0 && sim_get()->cars[1].wrecked == 0);
+}
+
 // Between the tram and the wall that it leaves through: a car with a shield, one without,
 // a wreck and a loose thing. They get out of its way, and none is fired across the town.
 static void test_nothing_is_squeezed(void) {
@@ -256,6 +286,7 @@ int main(void) {
     test_the_timetable();
     test_the_rails_are_free();
     test_it_wrecks();
+    test_not_the_one_inside();
     test_a_shield_only_flies();
     test_nothing_is_squeezed();
     test_shots_meet_it();

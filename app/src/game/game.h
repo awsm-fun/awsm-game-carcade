@@ -51,7 +51,7 @@ enum {
     SLOT_BALLS = SLOT_ROPES + SIM_CARS,
     SLOT_FLAMES = SLOT_BALLS + SIM_CARS,
     SLOT_WATER = SLOT_FLAMES + SIM_FLAMES, // each car's wave or whirlpool
-    SLOT_LIDS = SLOT_WATER + SIM_CARS,     // of a sunroof
+    SLOT_LIDS = SLOT_WATER + SIM_CARS,     // of a sunroof, or a dustcart's jaw
     SLOT_BOSS = SLOT_LIDS + SIM_CARS,
     SLOT_SKIDS = SLOT_BOSS + GAME_BOSS_PARTS,
     GAME_SKIDS = 150, // two metres of rubber each

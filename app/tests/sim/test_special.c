@@ -1,6 +1,7 @@
 // test_special.c — the special moves, on the flat proving ground: the harpoon,
 // the pips, the wrecking ball, the burning road, the wave,
-// the whirlpool and the sunroof.
+// the whirlpool, the sunroof
+// and the compactor.
 
 #include <stdio.h>
 
@@ -12,8 +13,8 @@
 #include "sim/tuning.h"
 
 static sim_input in[SIM_CARS];
-static int seen[32];
-static sim_event last[32];
+static int seen[SIM_EVENT_TYPES];
+static sim_event last[SIM_EVENT_TYPES];
 static float hurt[SIM_CARS]; // damage so far
 
 static sim_match *match(void) {
@@ -56,7 +57,7 @@ static void meet(int kind, int rival, float apart) {
     put(2, 150.0f, 0.0f, 0.0f);
     put(3, 150.0f, 80.0f, 0.0f);
     run(30);
-    for (int i = 0; i < 32; ++i) {
+    for (int i = 0; i < SIM_EVENT_TYPES; ++i) {
         seen[i] = 0;
     }
     car(0)->special = 1.0f;
@@ -453,6 +454,71 @@ static void test_sunroof(void) {
     CHECK(seen[SIM_EVENT_EXPLODE] == 0);
 }
 
+static void test_compactor(void) {
+    // It drives up to one, swallows it, and spits it at the next.
+    duel(CAR_MULCH, 6.0f);
+    put(2, 0.0f, 24.0f, 0.0f);
+    in[0].drive = 127;
+    press(0, SIM_BUTTON_SPECIAL);
+    CHECK(seen[SIM_EVENT_SPECIAL] == 1 && last[SIM_EVENT_SPECIAL].other == CAR_SPECIAL_COMPACTOR);
+    for (int t = 0; t < GULP_TICKS && car(0)->meal < 0; ++t) {
+        run(1);
+    }
+    CHECK(seen[SIM_EVENT_SWALLOW] == 1 && car(0)->meal == 1 && car(1)->inside == 0);
+    in[0].drive = 0;
+    in[1].drive = 127; // no way out, and nothing gets in
+    run(CHEW_TICKS / 2);
+    fight_hurt(match(), 1, 2, 50.0f, SIM_BY_GUN, nullptr);
+    CHECK(hurt[1] == 0.0f && car(1)->health == car_get_spec(CAR_MARLIN)->health);
+    CHECK(between(0, 1) < 4.0f && seen[SIM_EVENT_CHEW] >= 1 && car(1)->grounded == 0);
+    in[1].drive = 0;
+    float highest = 0.0f, fastest = 0.0f;
+    for (int t = 0; t < CHEW_TICKS / 2 + 60; ++t) {
+        run(1);
+        highest = b3MaxFloat(highest, car(1)->position.y);
+        fastest = b3MaxFloat(fastest, b3Length(car(1)->velocity));
+    }
+    printf("the compactor: %.0f, up to %.1f m, %.0f m/s; the next one %.0f\n", (double)hurt[1],
+           (double)highest, (double)fastest, (double)hurt[2]);
+    CHECK(seen[SIM_EVENT_SPIT] == 1 && car(0)->meal < 0 && car(1)->inside < 0);
+    CHECK(hurt[1] >= SPIT_DAMAGE && hurt[2] >= SPAT_DAMAGE && hurt[0] < 5.0f);
+    CHECK(highest > 2.5f && highest < 8.0f && fastest > 0.9f * SPIT_SPEED);
+    CHECK(car(2)->last_by == 0); // the dustcart's hit, not the car's that flew
+    run(120);
+    CHECK(car(1)->grounded > 0); // and it drives on
+
+    // Nobody there: it bites the air. A shield and a parry keep one out.
+    duel(CAR_MULCH, 12.0f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(GULP_TICKS + 5);
+    CHECK(seen[SIM_EVENT_SWALLOW] == 0 && car(0)->special_left == 0);
+    duel(CAR_MULCH, 5.5f);
+    car(1)->shield = 200;
+    press(0, SIM_BUTTON_SPECIAL);
+    run(GULP_TICKS + 5);
+    CHECK(seen[SIM_EVENT_SWALLOW] == 0);
+
+    // Wrecked with its mouth full, it lets go.
+    duel(CAR_MULCH, 5.5f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(20);
+    CHECK(car(1)->inside == 0);
+    fight_wreck(match(), 0, -1, SIM_BY_FALL, nullptr);
+    CHECK(car(1)->inside < 0 && car(0)->meal < 0);
+    run(90);
+    CHECK(seen[SIM_EVENT_SPIT] == 0 && car(1)->grounded > 0);
+
+    // Two of them, mouth to mouth: one is quicker, and it ends well.
+    meet(CAR_MULCH, CAR_MULCH, 6.0f);
+    car(1)->special = 1.0f;
+    in[0].buttons = in[1].buttons = SIM_BUTTON_SPECIAL;
+    run(1);
+    in[0].buttons = in[1].buttons = 0;
+    run(GULP_TICKS + CHEW_TICKS + 120);
+    CHECK(seen[SIM_EVENT_SWALLOW] == 1 && seen[SIM_EVENT_SPIT] == 1);
+    CHECK(car(0)->inside < 0 && car(1)->inside < 0 && car(0)->meal < 0 && car(1)->meal < 0);
+}
+
 static void test_undertow(void) {
     // Three stand around it. Two are pulled in and thrown out again, one is too far off.
     duel(CAR_RIPTIDE, -11.0f);
@@ -629,5 +695,6 @@ int main(void) {
     test_wipeout();
     test_undertow();
     test_sunroof();
+    test_compactor();
     return check_report();
 }

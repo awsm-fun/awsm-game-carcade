@@ -881,6 +881,13 @@ static void test_the_garage(void) {
         quat is = runtime_get_slot(&f->runtime, SLOT_CARS)->rotation;
         CHECK(fabsf(was.x * is.x + was.y * is.y + was.z * is.z + was.w * is.w) < 0.98f);
         CHECK_NEAR(runtime_get_camera(&f->runtime)->eye.x, eye.x, 0.01);
+        // What opens on it turns with it: a lid on a roof, a jaw at a nose.
+        const runtime_slot *lid = runtime_get_slot(&f->runtime, SLOT_LIDS);
+        CHECK(lid->active == (kind == CAR_STRETCH || kind == CAR_MULCH));
+        if (lid->active) {
+            quat r = lid->rotation;
+            CHECK(fabsf(r.x * is.x + r.y * is.y + r.z * is.z + r.w * is.w) > 0.999f);
+        }
         for (int c = 0; c < SIM_CARS; ++c) {
             CHECK(sim_get()->cars[c].bot.skill == 0);
             CHECK(b3Length(sim_get()->cars[c].velocity) < 0.2f);

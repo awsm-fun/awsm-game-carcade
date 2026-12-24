@@ -113,10 +113,10 @@ static void print_cars(const tally *t) {
 }
 
 static void print(const tally *t, int skill) {
-    static const char *const HOW[] = {"gun",    "rocket",    "seeker", "pinball", "gum",   "zapper",
-                                      "remote", "skyrocket", "blast",  "ram",     "wall",  "fall",
-                                      "pip",    "hook",      "ball",   "fire",    "wheel", "tram",
-                                      "wave",   "pool",      "roof"};
+    static const char *const HOW[] = {
+        "gun",   "rocket", "seeker", "pinball", "gum",  "zapper",   "remote", "skyrocket",
+        "blast", "ram",    "wall",   "fall",    "pip",  "hook",     "ball",   "fire",
+        "wheel", "tram",   "wave",   "pool",    "roof", "compactor"};
     static_assert(sizeof HOW / sizeof HOW[0] == SIM_HOWS);
     double n = t->matches;
     printf("skill %d, %d matches: %.1f wrecks a match (%.1f without a rival's help):", skill,

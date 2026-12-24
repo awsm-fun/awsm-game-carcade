@@ -274,7 +274,7 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
     b3Vec3 before[SIM_CARS];
     for (int i = 0; i < SIM_CARS; ++i) {
         before[i] = match->cars[i].velocity;
-        if (!still && match->cars[i].wrecked == 0) {
+        if (!still && !sim_is_out(&match->cars[i])) {
             does[i] = match->cars[i].bot.skill > 0 ? bots_drive(match, i) : inputs[i];
         }
     }
@@ -301,11 +301,11 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
     wheel_move(match, events);
     for (int i = 0; i < SIM_CARS; ++i) {
         sim_car *car = &match->cars[i];
-        if (car->wrecked == 0 && car->position.y < fall) {
+        if (!sim_is_out(car) && car->position.y < fall) {
             fight_wreck(match, i, -1, SIM_BY_FALL, events);
         }
         // Nobody loses points for being stuck.
-        if (car->wrecked == 0 && car_is_stranded(car)) {
+        if (!sim_is_out(car) && car_is_stranded(car)) {
             bring_back(i, false, events);
         } else if (car->wrecked > 0 && --car->wrecked == 0) {
             bring_back(i, true, events);

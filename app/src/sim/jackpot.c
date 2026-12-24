@@ -85,7 +85,7 @@ static void tilt(sim_match *m) {
         sim_car *car = &m->cars[i];
         // The random numbers are drawn for a wreck too: always the same count.
         float x = 5.0f * (sim_random(m) - 0.5f), z = 5.0f * (sim_random(m) - 0.5f);
-        if (car->wrecked > 0) {
+        if (sim_is_out(car)) {
             continue;
         }
         b3Body_SetLinearVelocity(car->body, b3Add(car->velocity, (b3Vec3){x, TILT_UP, z}));

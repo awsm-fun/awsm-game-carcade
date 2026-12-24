@@ -5,7 +5,7 @@ server is in [MULTIPLAYER.md](MULTIPLAYER.md). The runtime's finer points are in
 [TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
 
 **What exists today:** everything on this page except what is marked *planned*. The
-game itself is a match against three bots or three other people, with seven cars and two
+game itself is a match against three bots or three other people, with eight cars and two
 arenas.
 
 ## The idea
@@ -214,6 +214,7 @@ away from where it is comes back somewhere else, like one that fell in the sea.
   | Big Kahuna | Wipeout: a wave rolls out all around and throws every car it meets. Hop over it |
   | Riptide | Undertow: a whirlpool that pulls everyone in, and then bursts. A turbo gets out in time |
   | Stretch | Sunroof: it slides open, and twenty fireworks leave in every direction |
+  | Mulch | Compactor: it swallows the car in front of it, chews, and spits it at somebody |
 
 - **The slot machine** turns up among the good things. Whoever takes it pulls the lever for
   all four: low gravity, endless turbo, a full rack each, everyone's weapons swapped, or

@@ -577,6 +577,9 @@ int main(void) {
     entry("thrown", SIM_EVENT_THROWN);
     entry("burst", SIM_EVENT_BURST);
     entry("boss", SIM_EVENT_BOSS);
+    entry("swallow", SIM_EVENT_SWALLOW);
+    entry("chew", SIM_EVENT_CHEW);
+    entry("spit", SIM_EVENT_SPIT);
 
     group("sim_wheel_news");
     entry("hurt", SIM_WHEEL_HURT);

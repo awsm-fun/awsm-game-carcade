@@ -281,7 +281,7 @@ static void hit_cars(sim_match *m, const wheel_now *now, sim_events *events) {
         b3Vec3 door = b3RotateVector(car->rotation, (b3Vec3){spec->half_width, 0.0f, 0.0f});
         float along = b3AbsFloat(b3Dot(nose, now->ahead)) + b3AbsFloat(b3Dot(door, now->ahead));
         float beside = b3AbsFloat(b3Dot(nose, now->axle)) + b3AbsFloat(b3Dot(door, now->axle));
-        if (!touches(now, car->position, 0.9f * along, 0.8f * beside, 1.1f)) {
+        if (car->inside >= 0 || !touches(now, car->position, 0.9f * along, 0.8f * beside, 1.1f)) {
             continue;
         }
         float side = b3Dot(b3Sub(car->position, now->hub), now->axle) < 0.0f ? -1.0f : 1.0f;

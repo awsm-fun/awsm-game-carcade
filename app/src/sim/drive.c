@@ -422,6 +422,14 @@ static void get_up(sim_match *match, int index, const axes *a, bool hop, sim_eve
 void car_drive(sim_match *match, int index, const sim_input *input, sim_events *events) {
     sim_car *car = &match->cars[index];
     const car_spec *spec = car_get_spec(car->kind);
+    if (car->inside >= 0) {
+        // Its wheels turn in the air, if at all.
+        for (int i = 0; i < SIM_WHEELS; ++i) {
+            drop_joint(&car->wheels[i]);
+        }
+        car->buttons = input->buttons;
+        return;
+    }
     axes a = car_axes(car->rotation);
     uint16_t pressed = (uint16_t)(input->buttons & ~car->buttons);
     car->buttons = input->buttons;

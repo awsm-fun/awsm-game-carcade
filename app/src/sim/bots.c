@@ -55,7 +55,7 @@ static int find_rival(sim_match *m, int index) {
     float best_worth = 1e9f;
     for (int i = 0; i < SIM_CARS; ++i) {
         const sim_car *other = &m->cars[i];
-        if (i == index || other->wrecked > 0) {
+        if (i == index || sim_is_out(other)) {
             continue;
         }
         float worth = b3Distance(other->position, car->position);
@@ -174,7 +174,7 @@ static bool rival_there(const sim_match *m, int index, float near, float far, fl
     for (int i = 0; i < SIM_CARS; ++i) {
         b3Vec3 to = b3Sub(m->cars[i].position, car->position);
         float length = b3Length(to);
-        if (i != index && m->cars[i].wrecked == 0 && length > near && length < far &&
+        if (i != index && !sim_is_out(&m->cars[i]) && length > near && length < far &&
             way * b3Dot(to, ahead) > 0.8f * length) {
             return true;
         }
@@ -207,7 +207,7 @@ static bool good_moment(const sim_match *m, int index, int seen) {
         }
         // Someone it isn't stuck to is near as well, or it has waited long enough.
         for (int i = 0; i < SIM_CARS; ++i) {
-            if (i != index && i != remote->on && m->cars[i].wrecked == 0 &&
+            if (i != index && i != remote->on && !sim_is_out(&m->cars[i]) &&
                 b3Distance(m->cars[i].position, remote->position) < 0.6f * REMOTE_WIDE) {
                 return true;
             }
@@ -226,7 +226,7 @@ static bool would_catch(const sim_match *m, int index, float one, float two) {
     for (int i = 0; i < SIM_CARS; ++i) {
         const sim_car *other = &m->cars[i];
         b3Vec3 to = b3Sub(other->position, m->cars[index].position);
-        if (i == index || other->wrecked > 0 || other->grounded == 0 ||
+        if (i == index || sim_is_out(other) || other->grounded == 0 ||
             b3AbsFloat(to.y) > 0.8f * WAVE_HIGH) {
             continue;
         }
@@ -252,6 +252,10 @@ static bool special_moment(const sim_match *m, int index) {
     case CAR_SPECIAL_WIPEOUT:
         // Whoever stands on the ground nearby, and best before they are out of the way.
         return car->grounded > 0 && would_catch(m, index, 13.0f, 24.0f);
+    case CAR_SPECIAL_COMPACTOR:
+        // Its mouth stays open for a moment: the faster it comes, the earlier.
+        return car->grounded > 0 &&
+               rival_there(m, index, 0.0f, 7.0f + 0.35f * b3AbsFloat(car->speed), 1.0f);
     case CAR_SPECIAL_SUNROOF:
         return would_catch(m, index, 14.0f, 30.0f);
     case CAR_SPECIAL_UNDERTOW:
@@ -318,7 +322,7 @@ sim_input bots_drive(sim_match *m, int index) {
         // Straight at it, but not after it into the sea.
         const sim_car *rival = &m->cars[bot->rival];
         b3Vec3 there = b3MulAdd(rival->position, 0.3f, rival->velocity);
-        if (rival->wrecked == 0 && b3AbsFloat(there.y - car->position.y) < 3.0f &&
+        if (!sim_is_out(rival) && b3AbsFloat(there.y - car->position.y) < 3.0f &&
             ground_at(there)) {
             bot->aim = there;
         }

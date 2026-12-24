@@ -5,10 +5,11 @@ browser, played straight between the players.
 
 **It is early.** Play Arcade, against three bots: three minutes on a pier at golden hour, three
 on a hotel strip after the rain with a tram that doesn't stop, and the points add up. Or play
-five minutes against whoever is online, or friends you send a link. There are seven cars, each with a special move of its own: the Marlin, a muscle car;
+five minutes against whoever is online, or friends you send a link. There are eight cars, each with a special move of its own: the Marlin, a muscle car;
 Zest, a furious city car; Repo, a rusty tow truck; Comet, a supercar with a rocket at its back;
 Big Kahuna, a surfers' van that brings its own wave; Riptide, a lifeguard's buggy that
-pulls you under; and Stretch, a limousine with fireworks under its roof. There is a machine gun, seven weapons to pick up, a slot machine that turns
+pulls you under; Stretch, a limousine with fireworks under its roof; and Mulch, a dustcart
+that swallows cars. There is a machine gun, seven weapons to pick up, a slot machine that turns
 the match upside down, and water to push each other into. A band plays along. Under it is what
 that needs: C game code, WebGPU drawing in a thread of its own, sound made while you play, and
 physics that every browser computes the same way and can rewind.
@@ -55,8 +56,9 @@ flowchart LR
   `boardwalk.py` and `neon_mile.py` write the shapes the match uses (`python3
   tools/art/neon_mile.py`). `task media:scene` builds everything one sees, with Blender:
   `pier.py` the Boardwalk, `strip.py` Neon Mile, `marlin.py`, `zest.py`, `repo.py`,
-  `comet.py`, `kahuna.py`, `riptide.py` and `stretch.py` the cars, `coach.py` what they
-  share, `things.py` props and effects, `shaders.py` what glows, burns and shimmers.
+  `comet.py`, `kahuna.py`, `riptide.py`, `stretch.py` and `mulch.py` the cars, `coach.py`
+  what they share, `things.py` props and effects, `shaders.py` what glows, burns and
+  shimmers.
 - `audio/`: the sound. `sounds/` has a crate for each kind (engine, tyres, blows, weapons,
   music), `mixer/` decides what is heard and from where: how loud everything is stands at
   the top of `director.rs`. `task audio:render` writes every sound to a file,
