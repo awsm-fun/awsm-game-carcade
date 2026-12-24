@@ -446,6 +446,7 @@ uint64_t sim_hash(void) {
     }
     if (B3_IS_NON_NULL(match->magnet)) {
         mix_body(&hash, match->magnet);
+        mix(&hash, &match->crane_mark, sizeof match->crane_mark);
         for (int i = 0; i < SIM_HELD; ++i) {
             float held[] = {(float)match->held[i].tag, match->held[i].rope};
             mix(&hash, held, sizeof held);

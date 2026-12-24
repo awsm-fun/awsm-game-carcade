@@ -1,5 +1,6 @@
 // crane.h — picks up what stands on its marks and drops it somewhere else, cars
-// included. Where it is follows from the match's tick alone, like the tram.
+// included. When it does what follows from the match's tick, like the tram. Each time it
+// goes to the mark that most cars are near.
 //
 // What it carries hangs from its magnet on a short rope, a real joint: whatever hangs
 // from that in turn comes along. A car can still turn, aim and shoot, but it can't get
@@ -13,6 +14,7 @@
 typedef struct crane_now {
     b3Vec3 magnet; // where it is
     b3Vec3 from;   // the mark it takes from, this time
+    bool chosen;   // it knows which: before that `from` is the last one
     b3Vec3 to;     // the ground under the place where it drops
     float until;   // seconds until it grabs, negative after that
     bool warns;    // the mark is lit: it comes down soon

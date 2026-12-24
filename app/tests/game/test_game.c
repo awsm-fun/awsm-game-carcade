@@ -1319,6 +1319,7 @@ static void test_the_crane_is_drawn(void) {
         // Its next mark can be seen for as long as it hasn't grabbed.
         const runtime_slot *mark = runtime_get_slot(&f->runtime, SLOT_MARK);
         CHECK(!now.warns || mark->active);
+        CHECK(now.chosen || !mark->active);
         if (mark->active) {
             marked += 0.1f;
             CHECK_NEAR(mark->position.x, now.from.x, 0.01);

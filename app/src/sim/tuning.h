@@ -201,9 +201,10 @@ static constexpr float WALL_FROM = 13.0f;
 static constexpr float WALL_DAMAGE = 1.1f;
 // ── The crane: ticks into each of its runs, and metres ──
 static constexpr uint32_t CRANE_EVERY = 1200;
-static constexpr float CRANE_COMES = 330; // over the mark
-static constexpr float CRANE_WARNS = 240; // for so long before it grabs
-static constexpr float CRANE_DOWN = 435;  // it starts to come down
+static constexpr float CRANE_CHOOSES = 120; // where the most cars are
+static constexpr float CRANE_COMES = 420;   // over the mark
+static constexpr float CRANE_WARNS = 240;   // for so long before it grabs
+static constexpr float CRANE_DOWN = 435;    // it starts to come down
 static constexpr float CRANE_GRABS = 480;
 static constexpr float CRANE_CARRIES = 540; // sideways, while it still goes up
 static constexpr float CRANE_UP = 640;

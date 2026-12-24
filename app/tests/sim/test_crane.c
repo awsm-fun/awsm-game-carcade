@@ -73,6 +73,7 @@ static void begin(int turn, int kind, uint8_t skill) {
     match()->phase = SIM_PHASE_PLAY; // points count
     match()->clock = 100000;
     match()->tick = (uint32_t)turn * CRANE_EVERY + 400;
+    match()->crane_mark = (uint8_t)(turn % arena_get_spec(ARENA_DRYDOCK)->crane.mark_count);
     run(1);
     memset(seen, 0, sizeof seen);
 }
@@ -85,13 +86,17 @@ static void put_on_mark(int turn, int i, float x, float z, float yaw) {
 static void test_it_warns(void) {
     sim_start(&(sim_setup){.arena = ARENA_DRYDOCK, .seed = 3});
     memset(seen, 0, sizeof seen);
+    int before = -1;
     for (int turn = 0; turn < 5; ++turn) {
         while (seen[SIM_EVENT_CRANE] == turn) {
             run(1);
         }
         const sim_event *said = &last[SIM_EVENT_CRANE];
+        const float *mark = mark_of(match()->crane_mark);
         CHECK(said->value > 3.9f);
-        CHECK(said->where.x == mark_of(turn)[0] && said->where.z == mark_of(turn)[2]);
+        CHECK(said->where.x == mark[0] && said->where.z == mark[2]);
+        CHECK(match()->crane_mark != before); // never the same twice
+        before = match()->crane_mark;
         // Then it comes down there, when it said, and not before.
         int wait = (int)(said->value * (float)SIM_HZ + 0.5f);
         while (seen[SIM_EVENT_GRAB] == turn) {
@@ -167,6 +172,39 @@ static void test_every_ride_ends_where_it_should(void) {
            rides, docks, (double)worst, (double)fastest);
     CHECK(fastest < 2.5f); // it hangs nearly still by then, in low gravity too
     CHECK(docks > 0 && docks < rides / 2);
+}
+
+// It goes where the most cars are, to the leader before others, and somewhere else each time.
+static void test_it_goes_where_the_cars_are(void) {
+    int marks = arena_get_spec(ARENA_DRYDOCK)->crane.mark_count;
+    for (int from = 0; from < marks; ++from) {
+        for (int to = 0; to < marks; ++to) {
+            begin(from, CAR_MARLIN, 0);
+            for (int i = 0; i < SIM_CARS; ++i) { // two here, two there
+                put_on_mark(i < 2 ? to : from, i, i % 2 == 0 ? -1.5f : 1.5f, 6.0f, 0.0f);
+            }
+            car(0)->score = 100;
+            match()->tick = CRANE_EVERY + (uint32_t)CRANE_CHOOSES - 1;
+            CHECK(match()->crane_mark == from);
+            run(1);
+            CHECK((match()->crane_mark == to) == (from != to));
+            CHECK(match()->crane_mark != from);
+        }
+    }
+    // Two alone against the leader and one more: the leader draws it.
+    begin(3, CAR_MARLIN, 0);
+    for (int i = 0; i < SIM_CARS; ++i) {
+        put_on_mark(i < 2 ? 0 : 7, i, i % 2 == 0 ? -1.5f : 1.5f, 0.0f, 0.0f);
+    }
+    for (int leader = 0; leader < SIM_CARS; leader += 2) {
+        for (int i = 0; i < SIM_CARS; ++i) {
+            car(i)->score = i == leader ? 100 : 0;
+        }
+        match()->crane_mark = 3;
+        match()->tick = CRANE_EVERY + (uint32_t)CRANE_CHOOSES - 1;
+        run(1);
+        CHECK(match()->crane_mark == (leader == 0 ? 0 : 7));
+    }
 }
 
 static void test_only_on_the_mark(void) {
@@ -491,12 +529,14 @@ static void test_bots_leave_a_lit_mark(void) {
                "%.2f s\n",
                skill, caught[skill], STARTS, (double)stayed[skill] / (double)(STARTS * SIM_HZ));
     }
-    CHECK(caught[1] + caught[2] + caught[3] < 36);
+    // Of ten times as many it caught 7%, and 17% when they don't mind it: 27 and 65 here.
+    CHECK(caught[1] + caught[2] + caught[3] < 45);
     CHECK(caught[3] < caught[1] && stayed[3] < stayed[1]);
 }
 
 int main(void) {
     test_it_warns();
+    test_it_goes_where_the_cars_are();
     test_every_ride_ends_where_it_should();
     test_only_on_the_mark();
     test_one_can_fight_up_there();

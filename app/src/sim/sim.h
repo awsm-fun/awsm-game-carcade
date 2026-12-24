@@ -466,8 +466,9 @@ typedef struct sim_match {
     uint32_t clock; // ticks left of it
     uint32_t length;
     sim_boss boss;
-    b3BodyId tram;   // null: there is none in this arena
-    b3BodyId magnet; // the crane's; the same
+    b3BodyId tram;      // null: there is none in this arena
+    b3BodyId magnet;    // the crane's; the same
+    uint8_t crane_mark; // which one it takes from, this time
     sim_held held[SIM_HELD];
 } sim_match;
 

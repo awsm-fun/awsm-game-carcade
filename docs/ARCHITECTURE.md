@@ -283,10 +283,11 @@ to whoever last hit that car, as for a fall. Four seconds before it comes in the
 event, and from then on the lamps along the rails flash and the gates open. Bots know the
 timetable, and the good ones look at it sooner.
 
-The Drydock has a crane (`crane.c`), and where it is follows from the tick as well. Every
-twenty seconds it grabs what stands on one of its marks, cars and crates, carries it across
-the port and lets go, now and then over the empty dock. The mark lights up four seconds
-before. What it holds hangs on ropes in the physics: whoever is carried can swing, aim and
+The Drydock has a crane (`crane.c`), and when it does what follows from the tick as well.
+Every twenty seconds it looks where the most cars are, goes to the mark nearest to them,
+grabs what stands on it, cars and crates, carries it across the port and lets go, three
+times in seven over the empty dock. The mark lights up four seconds before. Which mark it
+is belongs to the match, so it is saved and goes back with everything else. What it holds hangs on ropes in the physics: whoever is carried can swing, aim and
 shoot, and can be shot. A car that it drops into the dock has fallen, and the points go to
 whoever hit that car last.
 

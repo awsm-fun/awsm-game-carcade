@@ -294,7 +294,7 @@ static void step_crane(runtime_state *runtime, bool teleport) {
     runtime_set_pose(runtime, SLOT_MAGNET, magnet, quat_identity(), teleport);
 
     // One always sees where it goes next. Lit, it blinks, faster towards the end.
-    bool marked = now.until > 0.0f;
+    bool marked = now.chosen && now.until > 0.0f;
     if (marked != runtime_get_slot(runtime, SLOT_MARK)->active) {
         show(runtime, SLOT_MARK, marked ? "crane_mark" : nullptr, to_vec3(now.from),
              quat_identity());

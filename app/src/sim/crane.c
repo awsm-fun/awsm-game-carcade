@@ -15,19 +15,19 @@ static b3Vec3 place(const float at[3]) {
     return (b3Vec3){at[0], at[1], at[2]};
 }
 
-static bool look_at_tick(const arena_crane *crane, uint32_t tick, crane_now *now) {
+static bool look_at_tick(const arena_crane *crane, uint32_t tick, int mark, crane_now *now) {
     if (crane->mark_count == 0) {
         return false;
     }
     uint32_t run = tick / CRANE_EVERY;
     float since = (float)(tick % CRANE_EVERY);
-    b3Vec3 from = place(crane->marks[run % (uint32_t)crane->mark_count]);
+    b3Vec3 from = place(crane->marks[mark]);
     b3Vec3 to = place(crane->drops[run % (uint32_t)crane->drop_count]);
     b3Vec3 last = from; // where it was the last time
     if (run > 0) {
         last = place(crane->drops[(run - 1) % (uint32_t)crane->drop_count]);
     }
-    float came = ease(0.0f, CRANE_COMES, since);
+    float came = ease(CRANE_CHOOSES, CRANE_COMES, since);
     float carried = ease(CRANE_CARRIES, CRANE_THERE, since);
     now->magnet.x = last.x + came * (from.x - last.x) + carried * (to.x - from.x);
     now->magnet.z = last.z + came * (from.z - last.z) + carried * (to.z - from.z);
@@ -38,6 +38,7 @@ static bool look_at_tick(const arena_crane *crane, uint32_t tick, crane_now *now
                     (open - high) * (ease(CRANE_LOWERS, CRANE_OPENS, since) -
                                      ease(CRANE_OPENS + 20, CRANE_OPENS + 90, since));
     now->from = from;
+    now->chosen = since >= CRANE_CHOOSES;
     now->to = to;
     now->until = ((float)CRANE_GRABS - since) * SIM_DT;
     now->warns = since >= CRANE_GRABS - CRANE_WARNS && since < CRANE_GRABS;
@@ -46,7 +47,7 @@ static bool look_at_tick(const arena_crane *crane, uint32_t tick, crane_now *now
 }
 
 bool crane_look(const sim_match *m, crane_now *now) {
-    return look_at_tick(&arena_get_spec(m->arena)->crane, m->tick, now);
+    return look_at_tick(&arena_get_spec(m->arena)->crane, m->tick, m->crane_mark, now);
 }
 
 void crane_start(sim_match *m) {
@@ -168,13 +169,37 @@ static void grab(sim_match *m, const crane_now *now, sim_events *events) {
     }
 }
 
+// Where the most cars are, the leader before others, and not the same twice.
+static uint8_t choose_mark(const sim_match *m, const arena_crane *crane) {
+    constexpr float NEAR = 20.0f; // m: from here on a car counts half
+    int leader = sim_leader(m);
+    int best = 0;
+    float most = -1.0f;
+    for (int i = 0; i < crane->mark_count; ++i) {
+        float worth = 0.0f;
+        for (int c = 0; c < SIM_CARS; ++c) {
+            float far = b3DistanceSquared(m->cars[c].position, place(crane->marks[i]));
+            float counts = sim_is_out(&m->cars[c]) ? 0.0f : c == leader ? 1.5f : 1.0f;
+            worth += counts / (1.0f + far / (NEAR * NEAR));
+        }
+        if (i != m->crane_mark && worth > most) {
+            most = worth;
+            best = i;
+        }
+    }
+    return (uint8_t)best;
+}
+
 void crane_move(sim_match *m, sim_events *events) {
     const arena_crane *crane = &arena_get_spec(m->arena)->crane;
     crane_now before, now;
-    if (!look_at_tick(crane, m->tick - 1, &before)) {
+    if (crane->mark_count > 0 && m->tick % CRANE_EVERY == (uint32_t)CRANE_CHOOSES) {
+        m->crane_mark = choose_mark(m, crane);
+    }
+    if (!look_at_tick(crane, m->tick - 1, m->crane_mark, &before)) {
         return;
     }
-    look_at_tick(crane, m->tick, &now);
+    look_at_tick(crane, m->tick, m->crane_mark, &now);
     b3Body_SetTransform(m->magnet, b3ToPos(before.magnet), b3Quat_identity);
     b3Vec3 went = b3MulSV((float)SIM_HZ, b3Sub(now.magnet, before.magnet)); // m/s
     b3Body_SetLinearVelocity(m->magnet, went);

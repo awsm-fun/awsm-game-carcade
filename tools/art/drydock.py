@@ -135,8 +135,9 @@ def build():
         a.ramp(x + 2.5, 0, z, -90, 6, 5, 1.2, METAL, "kicker")
 
     # ── The crane ──
-    a.marks += [(-10, 0, -4), (14, DECK, 25), (20, 0, -37.5), (36, 0, 53)]
-    a.drops += [(-66, 0, -26), (-40.5, 0, 25), (0, 0, 53), (-24, 2 * BOX, -45.25), (-24, DECK, 25), (65, 0, 25), (42, 0, -54.5)]
+    # Marks where the ways meet, so that there is one near wherever the cars are.
+    a.marks += [(-10, 0, -4), (14, DECK, 25), (20, 0, -37.5), (36, 0, 53), (66, 0, -4), (62, 0, -22), (-28, 0, -22), (-50, 0, -4)]
+    a.drops += [(-66, 0, -26), (-40.5, 0, 25), (0, 0, 53), (-24, 2 * BOX, -45.25), (-24, DECK, 25), (65, 0, 25), (-40.5, 0, 25)]
 
     # ── Loose things ──
     for i, (x, z) in enumerate(((-13, -5), (16, -39), (39, 55), (-70, 10), (74, 20), (-52, -22), (60, -36))):
@@ -161,15 +162,16 @@ def build():
     a.pickup(57, DECK, 25, good=True)  # behind the tower
     a.pickup(20, 2 * BOX, -14.25, good=True)
 
-    # ── Where cars start, and come back ──
-    a.start(-74, 0, -4, 90)
-    a.start(77, 0, 32, 180)
-    a.start(62, 0, 58, -90)
-    a.start(2, 0, -54.5, 90)
-    a.start(-74, 0, 52, 90)
-    a.start(-56, 0, -37.5, 90)
-    a.start(52, 0, -37.5, -90)
-    a.start(-28, DECK, 25, 90)
+    # ── Where cars start, and come back: all south of the dock. A wreck comes back where the
+    # others aren't, and from the far side it took too long to find anybody ──
+    a.start(-66, 0, -4, 90)
+    a.start(77, 0, 8, 180)
+    a.start(28, 0, -4, -90)
+    a.start(2, 0, -37.5, 90)
+    a.start(-72, 0, 12, 180)
+    a.start(-36, 0, -37.5, 90)
+    a.start(46, 0, -37.5, -90)
+    a.start(24, 0, -22, -90)
     return a
 
 
