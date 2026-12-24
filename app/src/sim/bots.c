@@ -310,41 +310,93 @@ static bool mind_the_tram(const sim_match *m, int index, float *steer, float *dr
     return true;
 }
 
-// Off a mark that is lit, whichever free way is the quickest from how it stands.
-static bool mind_the_crane(const sim_match *m, int index, float *steer, float *drive) {
-    constexpr float OFF = CRANE_WIDE + 1.5f; // m from the middle of the mark
+// Whether all of a car can go that far that way.
+static bool has_way(const sim_car *car, b3Vec3 way, float far) {
+    far += car_get_spec(car->kind)->half_length;
+    return nav_straight(car->position, b3MulAdd(car->position, far, way));
+}
+
+// The ways off a mark. Nose first or, 8 further on, tail first. From 1, 0 is none.
+static b3Vec3 way_off(int leaves) {
+    constexpr float S = 0.70710678f;
+    static const float WAYS[8][2] = {{1.0f, 0.0f},  {S, S},   {0.0f, 1.0f},  {-S, S},
+                                     {-1.0f, 0.0f}, {-S, -S}, {0.0f, -1.0f}, {S, -S}};
+    const float *way = WAYS[(leaves - 1) % 8];
+    return (b3Vec3){way[0], 0.0f, way[1]};
+}
+
+// How far it has to turn for that, to the right.
+static float turn_for(const sim_car *car, int leaves) {
+    b3Vec3 to = b3InvRotateVector(car->rotation, way_off(leaves));
+    return leaves > 8 ? b3Atan2(-to.x, -to.z) : b3Atan2(-to.x, to.z);
+}
+
+// The quickest free way off the mark from how it stands, or 0.
+static uint8_t find_way_off(const sim_car *car, b3Vec3 mark) {
+    constexpr float OFF = CRANE_WIDE + 0.5f; // m from the middle of the mark
     constexpr float TURN = 5.0f;             // m of driving that a radian of turning is worth
-    constexpr float BACK = 2.0f;             // and backing up instead of driving on
-    static const float WAYS[8][2] = {{1.0f, 0.0f},   {0.7071f, 0.7071f},   {0.0f, 1.0f},
-                                     {-0.7071f, 0.7071f}, {-1.0f, 0.0f},   {-0.7071f, -0.7071f},
-                                     {0.0f, -1.0f},  {0.7071f, -0.7071f}};
-    const sim_car *car = &m->cars[index];
-    crane_now now;
-    if (!crane_look(m, &now) || !now.warns || now.until > 0.6f + 0.5f * (float)car->bot.skill ||
-        !crane_reaches(&now, car->position)) {
-        return false;
-    }
-    b3Vec3 at = b3Sub(car->position, now.from);
+    constexpr float BACK = 2.0f;             // and going backwards
+    b3Vec3 at = b3Sub(car->position, mark);
     float least = 1e9f;
-    for (int i = 0; i < 8; ++i) {
-        float x = WAYS[i][0], z = WAYS[i][1];
-        float far_x = b3AbsFloat(x) > 0.1f ? (OFF - at.x * (x > 0.0f ? 1.0f : -1.0f)) / b3AbsFloat(x)
-                                           : 1e9f;
-        float far_z = b3AbsFloat(z) > 0.1f ? (OFF - at.z * (z > 0.0f ? 1.0f : -1.0f)) / b3AbsFloat(z)
-                                           : 1e9f;
+    int best = 0;
+    for (int i = 1; i <= 16; ++i) {
+        b3Vec3 way = way_off(i);
+        float x = b3AbsFloat(way.x), z = b3AbsFloat(way.z);
+        float far_x = x > 0.0f ? (OFF - at.x * way.x / x) / x : 1e9f;
+        float far_z = z > 0.0f ? (OFF - at.z * way.z / z) / z : 1e9f;
         float far = b3MinFloat(far_x, far_z);
-        b3Vec3 to = b3InvRotateVector(car->rotation, (b3Vec3){x, 0.0f, z});
-        bool behind = to.z < 0.0f;
-        float right = b3Atan2(-to.x, b3AbsFloat(to.z));
-        float worth = far + TURN * b3AbsFloat(right) + (behind ? BACK : 0.0f);
-        b3Vec3 there = b3MulAdd(car->position, far, (b3Vec3){x, 0.0f, z});
-        if (worth < least && nav_straight(car->position, there)) {
+        float worth = far + TURN * b3AbsFloat(turn_for(car, i)) + (i > 8 ? BACK : 0.0f);
+        if (worth < least && has_way(car, way, far)) {
             least = worth;
-            *drive = behind ? -1.0f : 1.0f;
-            *steer = b3ClampFloat(right * 2.2f, -1.0f, 1.0f);
+            best = i;
         }
     }
-    return least < 1e9f;
+    return (uint8_t)best;
+}
+
+// Off a mark that is lit, and not onto one. True: it does something else than it wanted.
+static bool mind_the_crane(sim_match *m, int index, float *steer, float *drive) {
+    sim_car *car = &m->cars[index];
+    sim_bot *bot = &car->bot;
+    crane_now now;
+    if (!crane_look(m, &now) || !now.warns || now.until > 0.6f + 0.5f * (float)bot->skill) {
+        bot->leaves = 0;
+        return false;
+    }
+    if (!crane_reaches(&now, car->position)) {
+        bot->leaves = 0;
+        // Where it is by the time it could stop: not on it, unless it is across by then.
+        float moving = b3Length(car->velocity);
+        float after = 0.45f + moving / BOT_BRAKES;
+        if (!crane_reaches(&now, b3MulAdd(car->position, after, car->velocity)) ||
+            moving * now.until > 4.0f * CRANE_WIDE) {
+            return false;
+        }
+        *drive = moving < 1.0f ? 0.0f : car->speed > 0.0f ? -1.0f : 1.0f;
+        return true;
+    }
+    if (bot->back != 0) {
+        bot->leaves = 0; // it was stuck: another way, once it is free
+        return false;
+    }
+    if (bot->leaves == 0) {
+        bot->leaves = find_way_off(car, now.from);
+    }
+    if (bot->leaves == 0) {
+        return false;
+    }
+    float turn = turn_for(car, bot->leaves), gear = bot->leaves > 8 ? -1.0f : 1.0f;
+    // A wall ahead, or it already rolls the other way: then it turns on the way back.
+    b3Vec3 ahead = b3RotateVector(car->rotation, (b3Vec3){0.0f, 0.0f, gear});
+    if (b3AbsFloat(turn) > 0.5f && has_way(car, b3Neg(ahead), 1.0f) &&
+        (car->speed * gear < -1.0f || !has_way(car, ahead, 1.0f))) {
+        gear = -gear;
+        turn = -turn;
+    }
+    *drive = gear;
+    // The wheels turn it the other way for as long as it still rolls the other way.
+    *steer = b3ClampFloat((car->speed * gear < -1.0f ? -2.2f : 2.2f) * turn, -1.0f, 1.0f);
+    return true;
 }
 
 sim_input bots_drive(sim_match *m, int index) {
@@ -444,7 +496,7 @@ sim_input bots_drive(sim_match *m, int index) {
     if (waits) {
         bot->stuck = 0;
     }
-    if (waits || (bot->back == 0 && mind_the_crane(m, index, &steer, &drive))) {
+    if (waits || mind_the_crane(m, index, &steer, &drive)) {
         input.buttons &= (uint16_t)~SIM_BUTTON_HANDBRAKE;
         off = 1.0f; // no turbo
     }

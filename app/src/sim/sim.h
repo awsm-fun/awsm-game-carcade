@@ -252,6 +252,7 @@ typedef struct sim_bot {
     uint16_t fire;  // ticks left of holding the gun's button
     uint16_t wait;  // before the next weapon
     int16_t node;   // where it is on the map, or -1
+    uint8_t leaves; // which way it goes off the crane's mark, or 0
     bool direct;    // it drives straight at what it wants
     float wander;   // how far off it steers, now
     b3Vec3 aim;     // where it drives to

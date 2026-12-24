@@ -438,33 +438,61 @@ static void test_not_the_one_inside(void) {
     CHECK(seen[SIM_EVENT_SWALLOW] == 0 && crane_holds(match(), 1));
 }
 
-// Wherever they stand on it, and whatever is beside it. Without minding the crane they are
-// often still there, looking for a way around what stands south of the first mark.
+// Whether a car fits where it is: not in a crate, nor in a wall.
+static bool fits(int i) {
+    const car_spec *spec = car_get_spec(car(i)->kind);
+    b3Vec3 at = b3Add(car(i)->position, (b3Vec3){0.0f, 0.8f, 0.0f});
+    for (int p = 0; p < match()->prop_count; ++p) {
+        b3Vec3 prop = b3ToVec3(b3Body_GetPosition(match()->props[p].body));
+        b3Vec3 off = b3InvRotateVector(car(i)->rotation, b3Sub(prop, at));
+        if (b3AbsFloat(off.x) < spec->half_width + 0.8f && b3AbsFloat(off.y) < 2.0f &&
+            b3AbsFloat(off.z) < spec->half_length + 0.8f) {
+            return false;
+        }
+    }
+    for (int c = 0; c < 4; ++c) {
+        b3Vec3 corner = {c & 1 ? spec->half_width : -spec->half_width, 0.0f,
+                         c & 2 ? spec->half_length : -spec->half_length};
+        float fraction;
+        b3Vec3 normal;
+        if (sim_look(at, b3RotateVector(car(i)->rotation, corner), &fraction, &normal)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Wherever they stand on it, whatever is beside it, standing or driving across. The better
+// they are, the sooner they leave.
 static void test_bots_leave_a_lit_mark(void) {
-    enum { STARTS = 48 };
-    int caught = 0, stayed[4] = {0};
+    enum { STARTS = 128 };
+    int caught[4] = {0}, stayed[4] = {0};
     for (uint8_t skill = 1; skill <= 3; ++skill) {
-        int mine = 0;
-        for (int i = 0; i < STARTS; ++i) {
+        for (int i = 0, tries = 0; i < STARTS; ++tries) {
             begin(i, i % CAR_KINDS, skill);
             match()->tick = (uint32_t)i * CRANE_EVERY + 300; // three seconds before
-            put_on_mark(i, 0, 1.1f * (float)(i * 5 % 7 - 3), 1.1f * (float)(i * 3 % 7 - 3),
-                        0.7f * (float)i);
+            put_on_mark(i, 0, 0.5f * (float)(tries * 5 % 13 - 6),
+                        0.5f * (float)(tries * 8 % 13 - 6), 0.7f * (float)tries);
+            if (!fits(0)) {
+                continue;
+            }
+            b3Vec3 ahead = b3RotateVector(car(0)->rotation, b3Vec3_axisZ);
+            b3Body_SetLinearVelocity(car(0)->body, b3MulSV(i / 4 % 2 == 0 ? 0.0f : 8.0f, ahead));
             crane_now now;
             while (crane_look(match(), &now) && now.until > 0.0f) {
                 stayed[skill] += crane_reaches(&now, car(0)->position);
                 run(1);
             }
             run(2);
-            mine += crane_holds(match(), 0);
+            caught[skill] += crane_holds(match(), 0);
+            i += 1;
         }
-        printf("skill %d: the crane caught %d of %d bots that stood on its mark; they left after "
+        printf("skill %d: the crane caught %d of %d bots that were on its mark; they left after "
                "%.2f s\n",
-               skill, mine, STARTS, (double)stayed[skill] / (double)(STARTS * SIM_HZ));
-        caught += mine;
+               skill, caught[skill], STARTS, (double)stayed[skill] / (double)(STARTS * SIM_HZ));
     }
-    CHECK(caught < 15); // about 30 if they don't mind it
-    CHECK(stayed[3] < stayed[2] && stayed[2] < stayed[1]);
+    CHECK(caught[1] + caught[2] + caught[3] < 36);
+    CHECK(caught[3] < caught[1] && stayed[3] < stayed[1]);
 }
 
 int main(void) {
