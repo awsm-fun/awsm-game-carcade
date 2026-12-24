@@ -204,6 +204,28 @@ static void answer(fixture *f, const char *asked, const char *loads) {
     run(f, 0.1f);
 }
 
+// Whoever is quicker than the scene doesn't have to press twice.
+static void test_play_while_loading(void) {
+    fixture *f = calloc(1, sizeof *f);
+    f->bridge = bridge_create((float)APP_STEP_HZ);
+    runtime_init(&f->runtime, f->bridge);
+    run(f, 0.1f);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 3);
+    run(f, 0.1f);
+    CHECK(!runtime_scene_ready(&f->runtime));
+    game_headless_scene(f->bridge, false);
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->cars[1].bot.skill == 3);
+    // Only that once: the next scene opens on the title.
+    headless_menu(f->bridge, GAME_MENU_TITLE, 0);
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE);
+    game_headless_scene(f->bridge, false);
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE);
+    fixture_free(f);
+}
+
 static void test_another_arena(void) {
     fixture *f = fixture_new();
     // Choosing loads nothing yet: the title goes on where it is.
@@ -960,6 +982,7 @@ int main(void) {
     test_keys_and_sticks_drive();
     test_the_camera_follows();
     test_screens();
+    test_play_while_loading();
     test_another_arena();
     test_an_arena_that_does_not_load();
     test_no_arena_loads();
