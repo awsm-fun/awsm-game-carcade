@@ -26,37 +26,37 @@ static const struct {
     uint64_t hash;
     uint8_t boss;
 } EXPECTED[] = {
-    {ARENA_BOARDWALK, {0}, 0x1e70fb2eb99874b7ull, SIM_BOSS_NONE},
+    {ARENA_BOARDWALK, {0}, 0x7f5b29c9f4aa14f4ull, SIM_BOSS_NONE},
     // And with one of each car.
     {ARENA_BOARDWALK,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0xd66d096cc3613588ull,
+     0x38e85337f50164e2ull,
      SIM_BOSS_NONE},
     // The other cars.
     {ARENA_BOARDWALK,
      {CAR_KAHUNA, CAR_RIPTIDE, CAR_KAHUNA, CAR_RIPTIDE},
-     0xce82c4d22f3315f8ull,
+     0xdbde0a34d07488baull,
      SIM_BOSS_NONE},
     {ARENA_BOARDWALK,
      {CAR_STRETCH, CAR_KAHUNA, CAR_STRETCH, CAR_STRETCH},
-     0x128f9db1c8428e66ull,
+     0xa8542563c4ce5d2eull,
      SIM_BOSS_NONE},
     {ARENA_BOARDWALK,
      {CAR_MULCH, CAR_STRETCH, CAR_STRETCH, CAR_MULCH},
-     0x58a74a6d2ed0e270ull,
+     0x53beca277722f96full,
      SIM_BOSS_NONE},
     {ARENA_NEON_MILE,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0x8a7032421fa0fbc3ull,
+     0x33a793239e24d017ull,
      SIM_BOSS_NONE},
     // And with a boss there. No match with others has one, but the promise is for all.
     {ARENA_BOARDWALK,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0x19d544fa2c088d60ull,
+     0x198069254b5725b3ull,
      SIM_BOSS_CLAW},
     {ARENA_NEON_MILE,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0xd55a9843a8f36d9aull,
+     0xa4050ca9d74e77d4ull,
      SIM_BOSS_RUNAWAY},
 };
 

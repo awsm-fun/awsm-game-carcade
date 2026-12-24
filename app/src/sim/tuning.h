@@ -202,5 +202,6 @@ static constexpr uint32_t BLAME = 360; // ticks a hit still counts for a fall
 static constexpr float PICKUP_REACH = 2.6f; // m
 static constexpr int PICKUP_BACK = 720;     // ticks
 static constexpr int PICKUP_BACK_GOOD = 1200;
+static constexpr int FAR_BEHIND = 250; // points: from here on one finds better things
 
 #endif // SIM_TUNING_H
