@@ -15,7 +15,6 @@ use dsp::*;
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[repr(u32)]
 pub enum Kind {
-    /// In the order of sim_weapon.
     Rocket = 0,
     Seeker = 1,
     Pinball = 2,

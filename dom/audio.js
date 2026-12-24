@@ -6,8 +6,9 @@
 // The game never waits for it. If something here fails, the game goes on without sound.
 
 const PARTS = new URL('./audio/', import.meta.url);
+// These two as in audio/mixer/src/mixer.rs, `button` and `message`; a test compares them.
 export const BUTTON = { MOVE: 0, CHOOSE: 1, BACK: 2 };
-// The first number of every message (audio/mixer/src/mixer.rs, `message`).
+// The first number of every message.
 export const MESSAGE = { FRAME: 0, CUE: 1, BUTTON: 2, VOLUMES: 3, FORGET: 4 };
 
 async function loadCode() {
@@ -48,7 +49,7 @@ export class GameSound {
   }
 
   get playing() {
-    return this.#port !== null && this.#ctx.state === 'running';
+    return this.#port !== null && !this.#hidden && this.#ctx.state === 'running';
   }
 
   // Downloads it, once. Never fails: without it there is no sound.
@@ -125,15 +126,17 @@ export class GameSound {
     this.#tell(MESSAGE.BUTTON, which);
   }
 
-  // The game is gone; another one may come. Also while nobody looks at the page: it must
-  // not go on with the old one afterwards.
+  // The game is gone; another one may come. Also while it doesn't play: it must not go on
+  // with the old one afterwards.
   forget() {
     this.#port?.postMessage(Float32Array.of(MESSAGE.FORGET));
   }
 
-  // Nobody looks at the page: no sound, and no work for it.
+  // Nobody looks at the page: no sound, and no work for it. It stops in the middle of
+  // everything, so it has to forget that, or it would go on there afterwards.
   hide(hidden) {
     this.#hidden = hidden;
+    if (hidden) this.forget();
     if (this.#off || !this.#ctx) return;
     (hidden ? this.#ctx.suspend() : this.#ctx.resume()).catch(() => {});
   }

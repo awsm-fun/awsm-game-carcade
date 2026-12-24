@@ -22,7 +22,7 @@ use dsp::*;
 pub enum Kind {
     Shot = 0,
     Jam = 1,
-    /// Launches, in the order of sim_weapon.
+    // Launches.
     Rocket = 2,
     Seeker = 3,
     Pinball = 4,

@@ -13,6 +13,8 @@
 pub mod director;
 pub mod layout;
 pub mod mixer;
+#[cfg(test)]
+mod scene;
 pub mod voices;
 
 /// What web/worklet.js calls. The browser runs all of it on one thread.

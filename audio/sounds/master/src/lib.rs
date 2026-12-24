@@ -9,7 +9,7 @@
 
 use dsp::*;
 
-const CEILING: f32 = 0.891; // -1 dBFS
+pub const CEILING: f32 = 0.891; // -1 dBFS
 const AHEAD: usize = 4; // slices
 
 pub struct Master {
@@ -44,7 +44,11 @@ impl Processor for Master {
         let (Some(in_left), Some(in_right)) = (input.first(), input.get(1)) else {
             return;
         };
-        let goal = params.get(0).clamp(0.0, 2.0);
+        // It would stay in the level for good.
+        let goal = match params.get(0) {
+            gain if gain.is_finite() => gain.clamp(0.0, 2.0),
+            _ => self.level,
+        };
         let let_go = toward(0.07, SLICE, self.sr);
         let step = (goal - self.level) / left.len() as f32;
         let slices = left.chunks_mut(SLICE).zip(right.chunks_mut(SLICE));
@@ -121,5 +125,22 @@ mod tests {
         let out = run(|i| if i == 300 { f32::NAN } else { 0.1 }, 10);
         assert!(out.iter().all(|x| x.is_finite()));
         assert!((out[1200] - 0.1).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_level_that_is_no_number_changes_nothing() {
+        let mut m = Master::new(48_000.0);
+        let x = [0.1; 128];
+        let (mut l, mut r) = ([0.0; 128], [0.0; 128]);
+        for gain in [1.0, f32::NAN, f32::INFINITY, 1.0] {
+            for _ in 0..3 {
+                m.process(
+                    &[&x, &x],
+                    &mut [&mut l, &mut r],
+                    &Params { values: &[gain] },
+                );
+            }
+            assert!(l.iter().all(|x| (x - 0.1).abs() < 0.001), "{gain}");
+        }
     }
 }

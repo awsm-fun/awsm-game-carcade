@@ -501,6 +501,26 @@ static void test_sound_hears_the_car(void) {
     fixture_free(f);
 }
 
+// The splash hangs on this: it has to be there in the step in which the car is lost.
+static void test_sound_hears_a_car_fall_into_the_sea(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    b3Vec3 over = match->cars[0].position;
+    over.y = arena_get_spec(match->arena)->fall + 1.0f;
+    car_place(&match->cars[0], over, b3Quat_identity);
+    run(f, 1.0f / 60.0f);
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SUNK), 0.0, 0.0);
+    int steps = 0;
+    while (me(f)->wrecked == 0 && steps++ < 120) {
+        CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SUNK), 0.0, 0.0);
+        run(f, 1.0f / 60.0f);
+    }
+    CHECK(me(f)->wrecked > 0);
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SUNK), 1.0, 0.0);
+    CHECK_NEAR(hud(f, GAME_HUD_CARS + GAME_HUD_CAR_HEALTH), 0.0, 0.0);
+    fixture_free(f);
+}
+
 static void test_sound_knows_what_was_hit(void) {
     fixture *f = fixture_driving();
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
@@ -547,6 +567,7 @@ int main(void) {
     test_shooting();
     test_marks_over_rivals();
     test_sound_hears_the_car();
+    test_sound_hears_a_car_fall_into_the_sea();
     test_sound_knows_what_was_hit();
     return check_report();
 }

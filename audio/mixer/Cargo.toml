@@ -14,6 +14,7 @@ workspace = true
 
 [dependencies]
 awsm-audio-worklet.workspace = true
+dsp.workspace = true
 engine.workspace = true
 flight.workspace = true
 impact.workspace = true

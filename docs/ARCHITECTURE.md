@@ -282,16 +282,19 @@ flowchart LR
 - **You hear from close to your car**, turned as the camera is. What is far away or behind
   is quieter and duller, and what comes nearer sounds higher.
 - **An event sounds once.** The match may compute the same steps again; only the events that
-  reach the page make a sound.
+  reach the page make a sound. What can't wait hangs on nothing that has to be agreed on: the
+  bang of a wreck is its explosion, the splash of a fall is the car itself, in the sea.
 - **Without sound the game goes on.** It starts with the first key or click, as browsers want
   it, and a failure is one line in the console.
 
 `sound.h` lists the numbers the game sends and `layout.rs` repeats them; `task app:check`
-compares the two.
+compares the two. The page's own messages are in `mixer.rs` and `audio.js`, and `task
+dom:check` compares those.
 
 **A new sound** is a kind in one of the crates in `audio/sounds/`, or a crate beside them.
 Write down in its `examples/render.rs` what it should measure, render it, compare. Then
-say in `voices.rs` how many can sound at once, and in `director.rs` what sets it off.
+say in `voices.rs` how many can sound at once, and in `director.rs` what sets it off. A new
+weapon is a line in `sounds_of` there, and silent until then.
 Another car's engine is another set of numbers in `audio/sounds/engine/`. Music goes into
 the worklet's input, which has its own volume.
 

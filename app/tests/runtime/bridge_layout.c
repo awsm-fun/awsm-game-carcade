@@ -3,8 +3,8 @@
 // Prints the bridge block's layout, as this compiler sees it, as JSON.
 //
 // tools/check-bridge.mjs compares it with the hand-written mirrors
-// (renderer/src/bridge.rs, dom/runtime/bridge.js, dom/layout.js and audio/mixer/src/layout.rs), so a
-// field that moves here without its mirrors being updated fails `task test` instead of drawing
+// (renderer/src/bridge.rs, dom/runtime/bridge.js, dom/layout.js and audio/mixer/src/layout.rs), so
+// a field that moves here without its mirrors being updated fails `task test` instead of drawing
 // garbage. When you add a field or a constant that a mirror uses, add it
 // here too: a mirror may only name things this file prints.
 
@@ -345,6 +345,7 @@ int main(void) {
     entry("surface", GAME_SOUND_CAR_SURFACE);
     entry("scrape", GAME_SOUND_CAR_SCRAPE);
     entry("scrape_on", GAME_SOUND_CAR_SCRAPE_ON);
+    entry("sunk", GAME_SOUND_CAR_SUNK);
     entry("size", GAME_SOUND_CAR_SIZE);
 
     group("game_sound_shot");
@@ -391,6 +392,11 @@ int main(void) {
     entry("countdown", SIM_PHASE_COUNTDOWN);
     entry("play", SIM_PHASE_PLAY);
     entry("over", SIM_PHASE_OVER);
+
+    group("sim_weapon");
+    entry("rocket", SIM_WEAPON_ROCKET);
+    entry("seeker", SIM_WEAPON_SEEKER);
+    entry("pinball", SIM_WEAPON_PINBALL);
 
     group("sim_event");
     entry("hit", SIM_EVENT_HIT);

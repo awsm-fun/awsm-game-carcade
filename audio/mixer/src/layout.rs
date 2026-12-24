@@ -40,6 +40,11 @@ pub mod sim_phase {
     pub const PLAY: u32 = 2;
     pub const OVER: u32 = 3;
 }
+pub mod sim_weapon {
+    pub const ROCKET: u32 = 0;
+    pub const SEEKER: u32 = 1;
+    pub const PINBALL: u32 = 2;
+}
 pub mod sim_event {
     pub const HIT: u32 = 0;
     pub const HOP: u32 = 1;
@@ -63,7 +68,7 @@ pub mod game_sound {
     pub const TARGET: u32 = 3;
     pub const WATCHED: u32 = 6;
     pub const CARS: u32 = 7;
-    pub const SHOT: u32 = 75;
+    pub const SHOT: u32 = 79;
     pub const SHOTS: u32 = 6;
 }
 pub mod game_sound_car {
@@ -80,7 +85,8 @@ pub mod game_sound_car {
     pub const SURFACE: u32 = 14;
     pub const SCRAPE: u32 = 15;
     pub const SCRAPE_ON: u32 = 16;
-    pub const SIZE: u32 = 17;
+    pub const SUNK: u32 = 17;
+    pub const SIZE: u32 = 18;
 }
 pub mod game_sound_shot {
     pub const KIND: u32 = 0;

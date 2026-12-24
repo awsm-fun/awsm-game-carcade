@@ -65,6 +65,8 @@ static void put_car(float *out, const sim_car *car) {
     put(&out[GAME_SOUND_CAR_VELOCITY], car->velocity);
     out[GAME_SOUND_CAR_KIND] = (float)car->kind;
     if (car->wrecked > 0) {
+        float sea = arena_get_spec(sim_get()->arena)->fall;
+        out[GAME_SOUND_CAR_SUNK] = car->position.y < sea ? 1.0f : 0.0f;
         return; // it does nothing any more
     }
     out[GAME_SOUND_CAR_SPEED] = car->speed;

@@ -5,6 +5,7 @@
 //! something is from there, the director tells the voice itself.
 
 use awsm_audio_worklet::{ParamDesc, Params, Processor};
+use dsp::settle;
 
 use crate::director::{Cue, Director};
 use crate::voices::{Bus, Family, Stage, Voice, BUSES, FAMILIES, V3};
@@ -19,12 +20,19 @@ pub mod message {
     pub const FRAME: u32 = 0;
     /// An event: sim_event_type, its value, where (3), GAME_CUE_* (6).
     pub const CUE: u32 = 1;
-    /// A button of the page: 0 the next one, 1 chosen, 2 back.
+    /// A button of the page: see `button`.
     pub const BUTTON: u32 = 2;
     /// The settings, each 0 .. 1: everything, effects, engines, music.
     pub const VOLUMES: u32 = 3;
-    /// The game is gone; another one may come.
+    /// The game is gone and another one may come, or nobody looks at the page.
     pub const FORGET: u32 = 4;
+}
+
+/// What a button of the page did; dom/audio.js has the same ones.
+pub mod button {
+    pub const MOVE: u32 = 0;
+    pub const CHOOSE: u32 = 1;
+    pub const BACK: u32 = 2;
 }
 
 trait Runs {
@@ -194,6 +202,10 @@ impl Mixer {
                 let Some(more) = more.first_chunk::<6>() else {
                     return;
                 };
+                // It would keep a voice for ever.
+                if !rest.iter().all(|x| x.is_finite()) {
+                    return;
+                }
                 let cue = Cue {
                     kind: *kind as u32,
                     value: *value,
@@ -203,23 +215,31 @@ impl Mixer {
                 self.director.cue(&mut self.voices, &cue);
             }
             message::BUTTON => {
-                use interface::Kind::{Back, Choose, Move};
-                let which = rest.first().map_or(0, |x| *x as usize).min(2);
-                self.director
-                    .say(&mut self.voices, [Move, Choose, Back][which], 1.0);
+                let kind = match rest.first().map(|x| *x as u32) {
+                    Some(button::MOVE) => interface::Kind::Move,
+                    Some(button::CHOOSE) => interface::Kind::Choose,
+                    Some(button::BACK) => interface::Kind::Back,
+                    _ => return,
+                };
+                self.director.say(&mut self.voices, kind, 1.0);
             }
             message::VOLUMES => {
                 let Some([all, effects, engines, music]) = rest.first_chunk() else {
                     return;
                 };
-                // As loudness is heard, half way is a quarter of the pressure.
-                let heard = |x: &f32| x.clamp(0.0, 1.0).powi(2);
-                self.everything = heard(all);
-                self.volumes[Bus::Effects as usize] = heard(effects);
-                self.volumes[Bus::Engines as usize] = heard(engines);
-                self.volumes[Bus::Music as usize] = heard(music);
+                let set = |volume: &mut f32, x: &f32| {
+                    // What isn't a number changes nothing.
+                    if x.is_finite() {
+                        // As loudness is heard, half way is a quarter of the pressure.
+                        *volume = x.clamp(0.0, 1.0).powi(2);
+                    }
+                };
+                set(&mut self.everything, all);
+                set(&mut self.volumes[Bus::Effects as usize], effects);
+                set(&mut self.volumes[Bus::Engines as usize], engines);
+                set(&mut self.volumes[Bus::Music as usize], music);
             }
-            message::FORGET => self.director.forget(&mut self.voices),
+            message::FORGET => self.director.leave(&mut self.voices),
             _ => {}
         }
     }
@@ -238,7 +258,7 @@ impl Mixer {
         let mut mix: Sides = [[0.0; BLOCK]; 2];
         let before = self.now;
         for (now, to) in self.now.iter_mut().zip(self.volumes) {
-            *now += toward * (to - *now);
+            *now = settle(*now + toward * (to - *now));
         }
         let volume = |bus: Bus, i: usize| {
             let (a, b) = (before[bus as usize], self.now[bus as usize]);
@@ -254,7 +274,7 @@ impl Mixer {
                     let from = if v.jump { to } else { v.pan };
                     v.jump = false;
                     for (p, (from, to)) in v.pan.iter_mut().zip(from.iter().zip(to)) {
-                        *p = from + toward * (to - from);
+                        *p = settle(from + toward * (to - from));
                     }
                     let [l, r] = &mut out;
                     for (i, (l, r)) in l.iter_mut().zip(r.iter_mut()).enumerate() {
@@ -290,6 +310,8 @@ impl Mixer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout::{game_cue, game_screen, sim_event};
+    use crate::scene::{busy, cue, cue_message, frame_message};
 
     fn hears(at: V3) -> (f32, f32) {
         let g = pan([0.0; 3], [0.0, 0.0, 1.0], at);
@@ -317,14 +339,29 @@ mod tests {
         );
     }
 
+    /// The loudest sample that comes out. All of them have to be numbers.
     fn loudest(mixer: &mut Mixer, blocks: usize) -> f32 {
-        let mut most = 0.0f32;
+        parts(mixer, blocks).0
+    }
+
+    /// That, and the loudest of each family.
+    fn parts(mixer: &mut Mixer, blocks: usize) -> (f32, [f32; FAMILIES.len()]) {
+        let peak = |most: f32, sides: &Sides, what: &str| {
+            sides.iter().flatten().fold(most, |most, x| {
+                assert!(x.is_finite(), "{what}: {x}");
+                most.max(x.abs())
+            })
+        };
+        let (mut all, mut each) = (0.0, [0.0; FAMILIES.len()]);
         for _ in 0..blocks {
-            let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
-            mixer.run(&[[0.0; BLOCK]; 2], &mut l, &mut r, |_, _, _| {});
-            most = l.iter().chain(&r).fold(most, |m, x| m.max(x.abs()));
+            let [mut l, mut r] = [[0.0; BLOCK]; 2];
+            mixer.run(&[[0.0; BLOCK]; 2], &mut l, &mut r, |family, _, out| {
+                let family = family as usize;
+                each[family] = peak(each[family], out, FAMILIES[family].name);
+            });
+            all = peak(all, &[l, r], "all");
         }
-        most
+        (all, each)
     }
 
     #[test]
@@ -337,22 +374,147 @@ mod tests {
         loudest(&mut mixer, 200);
         mixer.tell(&[message::BUTTON as f32, 1.0]);
         assert!(loudest(&mut mixer, 50) < 1.0e-4);
+        // Nothing at all, and not nearly nothing.
+        loudest(&mut mixer, 200);
+        assert_eq!(mixer.now[Bus::Effects as usize], 0.0);
     }
 
     #[test]
     fn nonsense_does_no_harm() {
         let mut mixer = Mixer::new(48_000.0);
-        for kind in 0..7 {
-            mixer.tell(&[]);
-            mixer.tell(&[kind as f32]);
-            mixer.tell(&[kind as f32, f32::NAN, f32::INFINITY]);
-            mixer.tell(&vec![f32::NAN; 300]);
-            let mut long = vec![f32::NAN; 300];
-            long[0] = kind as f32;
-            mixer.tell(&long);
+        for bad in [f32::NAN, f32::INFINITY, -f32::INFINITY, -1.0e30] {
+            for kind in 0..7 {
+                mixer.tell(&[]);
+                mixer.tell(&[kind as f32]);
+                mixer.tell(&[kind as f32, bad, f32::INFINITY]);
+                mixer.tell(&vec![bad; 300]);
+                let mut long = vec![bad; 300];
+                long[0] = kind as f32;
+                mixer.tell(&long);
+                loudest(&mut mixer, 2);
+            }
         }
+        // Then it goes on as if nothing had been.
+        mixer.tell(&[message::VOLUMES as f32, 1.0, 1.0, 1.0, 1.0]);
+        let (all, each) = play(&mut mixer);
+        assert!(all > 0.1, "{all}");
+        for (family, peak) in FAMILIES.iter().zip(each) {
+            assert!(peak > HEARD, "{}: {peak}", family.name);
+        }
+    }
+
+    #[test]
+    fn a_volume_that_is_no_number_changes_nothing() {
+        let mut mixer = Mixer::new(48_000.0);
+        let volumes = [message::VOLUMES as f32, 1.0, 1.0, 0.0, 1.0];
+        mixer.tell(&volumes);
+        mixer.tell(&[volumes[0], f32::NAN, f32::NAN, f32::INFINITY, f32::NAN]);
+        assert_eq!(mixer.everything, 1.0);
+        assert_eq!(mixer.volumes, [1.0, 0.0, 1.0]);
         mixer.tell(&[message::BUTTON as f32, 1.0]);
-        let loud = loudest(&mut mixer, 50);
-        assert!(loud.is_finite() && loud <= 1.0, "{loud}");
+        assert!(loudest(&mut mixer, 50) > 0.01);
+    }
+
+    #[test]
+    fn an_event_that_is_no_number_keeps_no_voice() {
+        for (value, x) in [(f32::INFINITY, 3.0), (f32::NAN, 3.0), (6.0, f32::NAN)] {
+            let mut mixer = Mixer::new(48_000.0);
+            mixer.tell(&frame_message(&busy(game_screen::PLAY)));
+            for _ in 0..20 {
+                mixer.tell(&cue_message(&cue(
+                    sim_event::EXPLODE,
+                    1,
+                    value,
+                    [x, 0.0, 0.0],
+                )));
+            }
+            parts(&mut mixer, 700);
+            mixer.tell(&frame_message(&busy(game_screen::PLAY)));
+            mixer.tell(&cue_message(&cue(
+                sim_event::EXPLODE,
+                1,
+                6.0,
+                [3.0, 0.0, 0.0],
+            )));
+            let weapon = parts(&mut mixer, 50).1[Family::Weapon as usize];
+            assert!(weapon > 0.1, "{value} {x}: {weapon}");
+        }
+    }
+
+    /// -50 dB: what every family has to reach.
+    const HEARD: f32 = 0.003;
+
+    /// Three seconds in which everything there is happens.
+    fn play(mixer: &mut Mixer) -> (f32, [f32; FAMILIES.len()]) {
+        let (mut all, mut each) = (0.0f32, [0.0f32; FAMILIES.len()]);
+        let hud = frame_message(&busy(game_screen::PLAY));
+        for frame in 0..180 {
+            mixer.tell(&hud);
+            let near = [3.0, 0.0, 4.0];
+            let mut happens = |kind: u32, value: f32, other: i32, made_of: u32| {
+                let mut cue = cue(kind, (frame % 4) as i32, value, near);
+                cue.more[game_cue::OTHER as usize] = other as f32;
+                cue.more[game_cue::MADE_OF as usize] = made_of as f32;
+                mixer.tell(&cue_message(&cue));
+            };
+            if frame % 6 == 0 {
+                happens(sim_event::SHOT, 20.0, -1, frame as u32 / 6 % 9);
+            }
+            // The others in turn, each with other numbers the next time.
+            if frame % 3 == 1 {
+                let (kind, round) = (frame as u32 / 3 % 20, frame / 60);
+                let other = round as i32;
+                let value = [2.0, 7.0, 16.0][round];
+                happens(kind, value, other, frame as u32 % 9);
+            }
+            let (a, e) = parts(mixer, 6);
+            all = all.max(a);
+            for (most, x) in each.iter_mut().zip(e) {
+                *most = most.max(x);
+            }
+        }
+        (all, each)
+    }
+
+    #[test]
+    fn every_family_is_heard_and_a_pause_is_silent() {
+        let mut mixer = Mixer::new(48_000.0);
+        let (all, each) = play(&mut mixer);
+        for (family, peak) in FAMILIES.iter().zip(each) {
+            assert!(peak > HEARD, "{}: {peak}", family.name);
+        }
+        assert!(all > 0.1 && all <= master::CEILING + 1.0e-4, "{all}");
+
+        // In a pause only the chimes ring out.
+        mixer.tell(&frame_message(&busy(game_screen::PAUSED)));
+        parts(&mut mixer, 2);
+        let (_, each) = parts(&mut mixer, 2);
+        for (family, peak) in FAMILIES.iter().zip(each) {
+            if family.family != Family::Interface {
+                assert!(peak < 1.0e-6, "{}: {peak}", family.name);
+            }
+        }
+        parts(&mut mixer, 1000);
+        assert_eq!(parts(&mut mixer, 10), (0.0, [0.0; FAMILIES.len()]));
+    }
+
+    #[test]
+    fn who_comes_back_to_the_page_hears_nothing_old() {
+        let mut mixer = Mixer::new(48_000.0);
+        let before = play(&mut mixer).0;
+        mixer.tell(&[message::BUTTON as f32, button::CHOOSE as f32]);
+        parts(&mut mixer, 4);
+        mixer.tell(&[message::FORGET as f32]);
+        parts(&mut mixer, 2);
+        let (all, each) = parts(&mut mixer, 100);
+        assert!(all < 1.0e-6, "{all} {each:?}");
+        // The first frames may still be from before the pause.
+        for _ in 0..2 {
+            mixer.tell(&frame_message(&busy(game_screen::PLAY)));
+            let blip = loudest(&mut mixer, 6);
+            assert!(blip < 0.1 * before, "{blip} {before}");
+        }
+        // A match that goes on is back in a moment.
+        assert!(play(&mut mixer).0 > 0.5 * before);
     }
 }
