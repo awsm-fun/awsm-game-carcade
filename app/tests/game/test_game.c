@@ -1474,7 +1474,8 @@ static void test_no_splash_in_the_dry_dock(void) {
         CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SUNK), 0.0, 0.0);
     }
     CHECK(me(f)->wrecked > 0 && me(f)->position.y < -9.0f);
-    CHECK(blasts == 1 && splashes == 0 && fires == 1);
+    // The explosion and the wreck itself, as on the ground.
+    CHECK(blasts == 2 && splashes == 0 && fires == 1);
     fixture_free(f);
 }
 
