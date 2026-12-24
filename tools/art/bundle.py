@@ -279,6 +279,13 @@ class Scene:
             "color": floats(color), "intensity": float(intensity), "shadow": {"cast": True, **shadow},
         }}}, rotation=quat(yaw, up))
 
+    def lamp(self, name, position, color, intensity, reach):
+        """Light from a point that ends `reach` metres away. No shadows: those cost a lot."""
+        self._node(name, {"light": {"point": {
+            "color": floats(color), "intensity": float(intensity), "range": float(reach), "shadow": {"cast": False},
+            "volumetric_intensity": 0.0,
+        }}}, position)
+
     def camera(self, position, yaw, pitch):
         self._node("camera", {"camera": {
             "projection": {"perspective": {"fov_y_rad": 1.0}}, "near": 0.15, "far": 1500.0,

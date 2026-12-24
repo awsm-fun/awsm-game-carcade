@@ -1,8 +1,9 @@
 """Everything the game shows, written as the bundle it loads.
 
-    blender -b --python-exit-code 1 --python tools/art/carcade.py -- media/live/bundle
+    blender -b --python-exit-code 1 --python tools/art/carcade.py -- media/live/bundle [scene ...]
 
-Needs the sky (bake_sky.sh) and the surfaces (textures.py) made first.
+One scene file for each arena, or only for those named, and what they share once.
+Needs the skies (bake_sky.sh) and the surfaces (textures.py) made first.
 """
 
 import pathlib
@@ -11,6 +12,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
+import blue_hour  # noqa: E402
 import coach  # noqa: E402
 import comet  # noqa: E402
 import golden_hour  # noqa: E402
@@ -19,6 +21,7 @@ import marlin  # noqa: E402
 import pier  # noqa: E402
 import repo  # noqa: E402
 import shaders  # noqa: E402
+import strip  # noqa: E402
 import things  # noqa: E402
 import zest  # noqa: E402
 from bundle import Mesh, Scene  # noqa: E402
@@ -105,46 +108,107 @@ def carousel(scene):
     scene.mesh("carousel", art["paint"], template=True, roughness=0.30, extensions={"clearcoat": {"factor": 1.0, "roughness_factor": 0.12}})
 
 
-def main(folder):
-    start = time.time()
+def match(scene, shader, smoke=None):
+    """What every arena needs: cars, and what flies, lies about and burns."""
+    cars(scene, shader)
+    things.add(scene, shader, lambda name, metres, normal=1.0: surface(scene, name, metres, normal, worn=False), smoke)
+
+
+def together(surfaces, names):
+    mesh = Mesh()
+    for name in names:
+        if name in surfaces:
+            mesh.add(surfaces[name])
+    return mesh
+
+
+def solid(art):
+    return {name: mesh for name, mesh in art.surfaces.items() if name != "glow"}
+
+
+def shaded(*arts):
+    meshes = [mesh for art in arts for mesh in solid(art).values()]
+    print("shading", sum(len(m.positions) for m in meshes), "corners")
+    kit.occlude(meshes)
+
+
+def glowing(shader, strength=4.0):
+    return {"shader": shader["glow"], "uniforms": {"strength": ("f32", strength)}, "shadow": False}
+
+
+def boardwalk():
     scene = Scene("scene", golden_hour.settings())
     golden_hour.light(scene)
     shader = shaders.add(scene)
     art, far = pier.build()
-    solid = {name: mesh for name, mesh in art.surfaces.items() if name != "glow"}
-    distant = {name: mesh for name, mesh in far.surfaces.items() if name != "glow"}
-    print("shading", sum(len(m.positions) for m in [*solid.values(), *distant.values()]), "corners")
-    kit.occlude([*solid.values(), *distant.values()])
+    shaded(art, far)
+    near, distant = solid(art), solid(far)
 
-    scene.mesh("pier_planks", solid["planks"], **surface(scene, "planks", 4.0, 0.9))
-    scene.mesh("pier_concrete", solid["concrete"], **surface(scene, "concrete", 5.0, 0.8))
-    scene.mesh("pier_paint", solid["paint"], **surface(scene, "paint", 3.0, 0.6, worn=False))
-    matte = Mesh()
-    for name in MATTE:
-        if name in solid:
-            matte.add(solid[name])
-    scene.mesh("pier_matte", matte, roughness=0.92)
-    shore = Mesh()
-    for mesh in distant.values():
-        shore.add(mesh)
-    scene.mesh("shore", shore, roughness=0.92)
-    scene.mesh("shore_glow", far["glow"], shader=shader["glow"], uniforms={"strength": ("f32", 4.0)}, shadow=False)
-    scene.mesh("pier_gloss", solid["gloss"].add(solid.get("glass", Mesh())), roughness=0.16)
-    scene.mesh("pier_glow", art["glow"], shader=shader["glow"], uniforms={"strength": ("f32", 4.0)}, shadow=False)
+    scene.mesh("pier_planks", near["planks"], **surface(scene, "planks", 4.0, 0.9))
+    scene.mesh("pier_concrete", near["concrete"], **surface(scene, "concrete", 5.0, 0.8))
+    scene.mesh("pier_paint", near["paint"], **surface(scene, "paint", 3.0, 0.6, worn=False))
+    scene.mesh("pier_matte", together(near, MATTE), roughness=0.92)
+    scene.mesh("shore", together(distant, distant), roughness=0.92)
+    scene.mesh("shore_glow", far["glow"], **glowing(shader))
+    scene.mesh("pier_gloss", near["gloss"].add(near.get("glass", Mesh())), roughness=0.16)
+    scene.mesh("pier_glow", art["glow"], **glowing(shader))
     scene.mesh("pier_rubber", pier.old_rubber(), shader=shader["skid"], uniforms={"age": ("f32", 0.35)}, shadow=False)
     scene.mesh("sea", kit.grid((-1400, pier.SEA, 1400), (2800, 0, 0), (0, 0, -2800), 2, 2), shader=shader["sea"], shadow=False)
 
-    cars(scene, shader)
-    things.add(scene, shader, lambda name, metres, normal=1.0: surface(scene, name, metres, normal, worn=False))
+    match(scene, shader)
     wheel(scene, shader)
     carousel(scene)
     scene.camera((0, 6, -60), 0, -10)
-    scene.write(folder)
-    print(f"took {time.time() - start:.0f} s")
+    return scene
+
+
+def neon_mile():
+    scene = Scene("neon_mile", blue_hour.settings())
+    shader = shaders.add(scene)
+    made = strip.Strip()
+    blue_hour.light(scene, made.lamps)
+    shaded(made.art, made.far)
+    near, distant = solid(made.art), solid(made.far)
+
+    # Wet: everything flat mirrors a little, and the puddles a lot.
+    scene.mesh("mile_asphalt", near["asphalt"], **{**surface(scene, "asphalt", 6.0, 0.55), "roughness": 0.80})
+    scene.mesh("mile_concrete", near["concrete"], **{**surface(scene, "concrete", 5.0, 0.6), "roughness": 0.72})
+    scene.mesh("mile_planks", near["planks"], **{**surface(scene, "planks", 4.0, 0.8), "roughness": 0.70})
+    scene.mesh("mile_paint", near["paint"], **surface(scene, "paint", 3.0, 0.5, worn=False))
+    scene.mesh("mile_metal", near["metal"], metallic=1.0, roughness=0.26)
+    scene.mesh("mile_gloss", near["gloss"].add(near["glass"]), roughness=0.10)
+    scene.mesh("mile_matte", together(near, MATTE), roughness=0.85)
+    scene.mesh("mile_glow", made.art["glow"], **glowing(shader, 3.0))
+    scene.mesh("mile_town", together(distant, distant), roughness=0.92, shadow=False)
+    scene.mesh("mile_town_glow", made.far["glow"], **glowing(shader, 3.0))
+    canal, sea = strip.CANAL, strip.WATER
+    scene.mesh("canal", kit.grid((canal[0], sea, strip.EDGE_Z), (canal[1] - canal[0], 0, 0), (0, 0, -2 * strip.EDGE_Z), 2, 16), shader=shader["sea"], shadow=False)
+
+    for name, art, strength in (("tram", strip.tram(), 3.5), ("tram_gate", strip.gate(), 0.0), ("tram_signals", strip.signals(), 6.0)):
+        scene.group(name, template=True)
+        for part, mesh in art.surfaces.items():
+            look = {"gloss": {"roughness": 0.16, "extensions": {"clearcoat": {"factor": 1.0, "roughness_factor": 0.06}}},
+                    "metal": {"metallic": 1.0, "roughness": 0.35}, "paint": {"roughness": 0.5}, "plain": {"roughness": 0.9},
+                    "glow": glowing(shader, strength)}[part]
+            scene.mesh(part, mesh, group=name, **look)
+
+    match(scene, shader, blue_hour.SMOKE)
+    scene.camera((-60, 6, -8), 90, -8)
+    return scene
+
+
+SCENES = {"scene": boardwalk, "neon_mile": neon_mile}
+
+
+def main(folder, names):
+    for name in names or SCENES:
+        start = time.time()
+        SCENES[name]().write(folder)
+        print(f"{name} took {time.time() - start:.0f} s")
 
 
 if __name__ == "__main__":
     after = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if len(after) != 1:
+    if not after or any(name not in SCENES for name in after[1:]):
         sys.exit(__doc__)
-    main(after[0])
+    main(after[0], after[1:])

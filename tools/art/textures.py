@@ -1,6 +1,6 @@
-"""The Boardwalk's surfaces, worked out instead of photographed.
+"""The arenas' surfaces, worked out instead of photographed.
 
-    blender -b --python-exit-code 1 --python tools/art/textures.py
+    blender -b --python-exit-code 1 --python tools/art/textures.py [-- asphalt ...]
 
 Writes media/original/textures/*.ktx2 (needs numpy, which Blender brings, and the
 `ktx` tool). Every picture repeats without a seam. The mesh builders lay them out in
@@ -9,6 +9,7 @@ metres, and vertex colours tint them.
   planks    a deck of old boards      4 m across
   concrete  slabs with cracks         5 m
   paint     painted steel, chipped    3 m
+  asphalt   a road after rain         6 m
   weather   stains and puddles       36 m, laid over the others so that nothing repeats
 """
 
@@ -160,6 +161,26 @@ def paint(size=1024):
     return base, height * 2.0, 1 - chip * 0.1, rough, np.zeros_like(u)
 
 
+def asphalt(size=1024):
+    """Stones in tar, still wet: smooth where the tar lies, rougher on the stones."""
+    rng = np.random.default_rng(57)
+    big, mid = fbm(rng, size, 3, 3, 5), fbm(rng, size, 24, 24, 4, 0.6)
+    stones, fine = noise(rng, size, 200, 200), noise(rng, size, 420, 420)
+    stone = smooth(0.52, 0.80, stones * 0.65 + fine * 0.35)
+    pale = smooth(0.80, 0.92, noise(rng, size, 260, 260))
+    # Cracks that were filled with tar, and lie there like black ribbons.
+    ridge = np.abs(fbm(rng, size, 2, 2, 5, 0.42) - 0.5)
+    where = smooth(0.47, 0.56, fbm(rng, size, 3, 3, 2))
+    tar = smooth(0.0085, 0.0060, ridge) * where
+    crack = smooth(0.0030, 0.0010, np.abs(fbm(rng, size, 5, 5, 4, 0.45) - 0.5)) * (1 - where)
+    tone = 0.225 + 0.07 * (big - 0.5) + 0.07 * (mid - 0.5) + 0.055 * stone + 0.10 * pale
+    base = tone[..., None] * color(0.98, 1.0, 1.05)
+    base = mix(base, np.broadcast_to(color(0.085, 0.085, 0.095), base.shape), np.clip(tar + crack * 0.8, 0, 1))
+    height = (stone * 0.30 + pale * 0.10 + mid * 0.25) * (1 - tar) + tar * 0.45 - crack * 0.8
+    rough = 0.40 + 0.20 * stone + 0.14 * (mid - 0.5) - tar * 0.16
+    return base, height, 1 - crack * 0.4, rough, np.zeros_like(tone)
+
+
 def weather(size=512):
     """Neutral is mid-grey. Green is roughness: dark spots are wet."""
     rng = np.random.default_rng(41)
@@ -197,16 +218,20 @@ def save(name, picture, srgb=False, quality=180):
         print(f"{out.name}: {out.stat().st_size / 1e3:.0f} KB")
 
 
-def main():
-    for name, make in (("planks", planks), ("concrete", concrete), ("paint", paint)):
+def main(only):
+    for name, make in (("planks", planks), ("concrete", concrete), ("paint", paint), ("asphalt", asphalt)):
+        if only and name not in only:
+            continue
         base, height, occlusion, rough, metal = make()
         save(f"{name}_color", base, srgb=True)
         save(f"{name}_normal", normals(height, 1.0), quality=230)
         save(f"{name}_surface", np.stack([occlusion, rough, metal], -1))
+    if only and "weather" not in only:
+        return
     tint, rough, metal = weather()
     save("weather_color", tint)
     save("weather_surface", np.stack([np.ones_like(rough), rough, metal], -1))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
