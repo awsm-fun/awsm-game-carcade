@@ -76,6 +76,13 @@ void runtime_set_clock(runtime_state *runtime, float rate) {
     send_command(runtime, BRIDGE_CMD_SET_CLOCK, float_bits(rate), 0u, 0u);
 }
 
+void runtime_set_rate(runtime_state *runtime, float rate) {
+    if (rate != runtime->rate) {
+        runtime->rate = rate;
+        runtime_set_clock(runtime, rate);
+    }
+}
+
 void runtime_set_lens(runtime_state *runtime, float f_stop) {
     send_command(runtime, BRIDGE_CMD_SET_LENS, float_bits(f_stop), 0u, 0u);
 }
@@ -584,6 +591,7 @@ void runtime_init(runtime_state *runtime, bridge_header *bridge) {
     // stack.
     memset(runtime, 0, sizeof *runtime);
     runtime->bridge = bridge;
+    runtime->rate = 1.0f;
     name_timings(bridge);
     game_init(runtime, &runtime->game);
 }

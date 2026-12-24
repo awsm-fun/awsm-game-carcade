@@ -128,6 +128,10 @@ typedef struct runtime_state {
     // fixed_step_advance() was given. Published with the step, as frame-clock
     // microseconds (bridge_snapshot_header.time_us).
     double step_time_ms;
+    // How fast time goes: at 0.5 each step stands for twice its time, so everything is
+    // half as fast and as smooth as ever, and the steps themselves are the same. Only
+    // where the steps follow the clock (fixed_step.c). See runtime_set_rate().
+    float rate;
 
     // ── The scene ──
     // Set once the renderer has described the scene. The game is not stepped
@@ -330,6 +334,9 @@ void runtime_set_scale(runtime_state *runtime, uint32_t slot, float factor);
 // How fast the scene's own clock runs (BRIDGE_CMD_SET_CLOCK): its clips,
 // particles and material animation. 1 is real time, 0 stands it still.
 void runtime_set_clock(runtime_state *runtime, float rate);
+
+// Slow motion, from the next step on: 1 is real time. The shaders' clock follows.
+void runtime_set_rate(runtime_state *runtime, float rate);
 
 // Lets go of slot `slot`: a copy is gone, a bound node is back in its place.
 void runtime_release_slot(runtime_state *runtime, uint32_t slot);

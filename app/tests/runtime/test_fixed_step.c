@@ -61,6 +61,40 @@ static void test_snapshot_times_follow_the_accumulator(void) {
     bridge_destroy(bridge);
 }
 
+// In slow motion there are fewer steps, further apart, and the moment the renderer draws
+// (a step before the frame) is never later than the newest of them.
+static void test_slow_motion(void) {
+    bridge_header *bridge = bridge_create((float)APP_STEP_HZ);
+    runtime_state *runtime = calloc(1, sizeof *runtime);
+    runtime_init(runtime, bridge);
+    fixed_step clock_state = {0};
+    const double frame_ms = 1000.0 / 144.0, step_us = 1e6 / (double)APP_STEP_HZ;
+    (void)fixed_step_advance(&clock_state, runtime, 1000.0);
+    uint32_t steps[3] = {0};
+    static const float RATES[3] = {1.0f, 0.25f, 1.0f};
+    double now_ms = 1000.0;
+    for (int part = 0; part < 3; ++part) {
+        runtime_set_rate(runtime, RATES[part]);
+        for (int frame = 0; frame < 288; ++frame) { // 2 s
+            now_ms += frame_ms;
+            steps[part] += fixed_step_advance(&clock_state, runtime, now_ms);
+            if (runtime->step < 2) {
+                continue;
+            }
+            uint32_t newest = snapshot_of(bridge, runtime->step)->time_us;
+            uint32_t before = snapshot_of(bridge, runtime->step - 1u)->time_us;
+            double drawn_us = now_ms * 1000.0 - step_us;
+            CHECK((double)newest >= drawn_us - 1.0);
+            CHECK((double)before <= drawn_us + 1.0);
+        }
+    }
+    CHECK_NEAR(steps[0], 2.0 * (double)APP_STEP_HZ, 1.0);
+    CHECK_NEAR(steps[1], 0.5 * (double)APP_STEP_HZ, 1.0);
+    CHECK_NEAR(steps[2], 2.0 * (double)APP_STEP_HZ, 4.0);
+    free(runtime);
+    bridge_destroy(bridge);
+}
+
 // The renderer's frame times wrap every 71 minutes, and a tab can be hidden for any
 // length of time: right after it the clock is right, and goes on.
 static void test_the_clock_after_any_absence(void) {
@@ -90,5 +124,6 @@ static void test_the_clock_after_any_absence(void) {
 int main(void) {
     test_the_clock_after_any_absence();
     test_snapshot_times_follow_the_accumulator();
+    test_slow_motion();
     return check_report();
 }

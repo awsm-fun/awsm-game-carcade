@@ -10,6 +10,7 @@
 
 #include "game/game.h"
 #include "game/hud.h"
+#include "game/tempo.h"
 #include "runtime/bridge.h"
 #include "runtime/check.h"
 #include "runtime/headless.h"
@@ -428,6 +429,66 @@ static void test_look_back(void) {
         CHECK(eye.y > spec->waist);
         CHECK(spec->crane == 0.0f || eye.z < -0.96f * spec->half_length || eye.y > spec->crane);
     }
+    fixture_free(f);
+}
+
+// A hard hit holds time for a moment, and the last wreck is slow. Never without shaking.
+static void test_tempo(void) {
+    fixture *f = fixture_driving();
+    game_state *game = &f->runtime.game;
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    CHECK(f->runtime.rate == 1.0f);
+    sim_events none = {0}, hit = {.count = 1};
+    hit.list[0] = (sim_event){.type = SIM_EVENT_HURT, .car = 1, .other = 0, .value = 30.0f};
+    CHECK(tempo_step(game, &none) == 1.0f);
+    for (int i = 0; i < 30; ++i) {
+        tempo_step(game, &none);
+    }
+    CHECK(tempo_step(game, &hit) < 0.5f);
+    CHECK(tempo_step(game, &hit) == 1.0f); // but not all the time
+    hit.list[0].value = 3.0f;              // nor for the gun
+    for (int i = 0; i < 30; ++i) {
+        CHECK(tempo_step(game, &hit) == 1.0f);
+    }
+    // Somebody else's wreck, in the last seconds and in the middle of the match.
+    sim_events wreck = {.count = 1};
+    wreck.list[0] = (sim_event){
+        .type = SIM_EVENT_WRECK, .car = 1, .other = 2, .where = match->cars[0].position};
+    match->length = match->clock = 100 * SIM_HZ;
+    CHECK(tempo_step(game, &wreck) == 1.0f);
+    match->clock = 2 * SIM_HZ;
+    int slow = 0;
+    slow += tempo_step(game, &wreck) < 1.0f ? 1 : 0;
+    for (int i = 0; i < 100; ++i) {
+        slow += tempo_step(game, &none) < 1.0f ? 1 : 0;
+    }
+    CHECK(slow > 20 && slow < 60);
+    game->shake = 0.0f;
+    CHECK(tempo_step(game, &wreck) == 1.0f && tempo_step(game, &hit) == 1.0f);
+    fixture_free(f);
+}
+
+// The same in a running match, and time is itself again wherever one leaves it.
+static void test_tempo_in_a_match(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->phase = SIM_PHASE_PLAY;
+    match->clock = 3 * SIM_HZ;
+    run(f, 0.02f);
+    CHECK(f->runtime.rate == 1.0f && f->outbox.last_clock == 1.0f);
+    // Off the pier, in the last seconds: first held, then slow.
+    car_place(&match->cars[0], (b3Vec3){0.0f, -30.0f, 0.0f}, b3Quat_identity);
+    run(f, 0.04f);
+    CHECK(match->cars[0].wrecked > 0);
+    CHECK(f->runtime.rate < 0.5f && f->outbox.last_clock == f->runtime.rate);
+    run(f, 0.2f);
+    CHECK(f->runtime.rate < 0.5f && f->outbox.last_clock == f->runtime.rate);
+    headless_menu(f->bridge, GAME_MENU_TITLE, 0);
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE);
+    CHECK(f->runtime.rate == 1.0f && f->outbox.last_clock == 1.0f);
     fixture_free(f);
 }
 
@@ -952,6 +1013,8 @@ int main(void) {
     test_nothing_is_lost_on_the_way();
     test_the_mouse_fights();
     test_look_back();
+    test_tempo();
+    test_tempo_in_a_match();
     test_settings();
     test_the_garage();
     test_the_camera_looks_at_who_did_it();
