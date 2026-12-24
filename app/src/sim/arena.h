@@ -14,6 +14,7 @@ enum {
     ARENA_BOARDWALK,
     ARENA_PROVING, // flat, empty and endless: for the tests
     ARENA_NEON_MILE,
+    ARENA_DRYDOCK,
     ARENA_COUNT,
 };
 
@@ -81,6 +82,14 @@ typedef struct arena_tram {
     uint16_t warn;  // ticks it is announced before its front comes in
 } arena_tram;
 
+// A crane that goes from mark to mark and drops what it finds there. See crane.h.
+typedef struct arena_crane {
+    int mark_count, drop_count;
+    const float (*marks)[3]; // on the ground
+    const float (*drops)[3]; // the ground, or whatever is under it
+    float high;              // of its magnet, while it travels
+} arena_crane;
+
 typedef struct arena_spec {
     const char *name;
     float fall;  // below this height a car is lost
@@ -91,6 +100,7 @@ typedef struct arena_spec {
     const arena_place *starts;
     const arena_pickup *pickups;
     arena_tram tram;
+    arena_crane crane;
 } arena_spec;
 
 const arena_spec *arena_get_spec(int arena);

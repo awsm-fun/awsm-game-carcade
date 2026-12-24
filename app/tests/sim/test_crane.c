@@ -1,0 +1,326 @@
+// test_crane.c — the crane of the Drydock: it warns, it takes what stands on its mark
+// where it said it would, and it is fair about who gets the points.
+
+#include <stdio.h>
+#include <string.h>
+
+#include "runtime/check.h"
+#include "sim/cars.h"
+#include "sim/crane.h"
+#include "sim/drive.h"
+#include "sim/fight.h"
+#include "sim/sim.h"
+#include "sim/tuning.h"
+
+static sim_input in[SIM_CARS];
+static sim_events events;
+static int seen[SIM_EVENT_TYPES];
+static sim_event last[SIM_EVENT_TYPES];
+
+static sim_match *match(void) {
+    return (sim_match *)(uintptr_t)sim_get();
+}
+
+static sim_car *car(int i) {
+    return &match()->cars[i];
+}
+
+static void run(int ticks) {
+    for (int t = 0; t < ticks; ++t) {
+        sim_step(in, &events);
+        for (int i = 0; i < events.count; ++i) {
+            seen[events.list[i].type] += 1;
+            last[events.list[i].type] = events.list[i];
+        }
+    }
+}
+
+static const float *mark_of(int turn) {
+    const arena_crane *crane = &arena_get_spec(ARENA_DRYDOCK)->crane;
+    return crane->marks[turn % crane->mark_count];
+}
+
+static const float *drop_of(int turn) {
+    const arena_crane *crane = &arena_get_spec(ARENA_DRYDOCK)->crane;
+    return crane->drops[turn % crane->drop_count];
+}
+
+// Nothing but the dock's floor is under it.
+static bool over_the_dock(int turn) {
+    const float *to = drop_of(turn);
+    float fraction;
+    b3Vec3 normal;
+    return !sim_look((b3Vec3){to[0], to[1] + 1.0f, to[2]}, (b3Vec3){0.0f, -6.0f, 0.0f}, &fraction,
+                     &normal);
+}
+
+static int a_turn_over(bool dock) {
+    int turn = 0;
+    while (over_the_dock(turn) != dock) {
+        turn += 1;
+    }
+    return turn;
+}
+
+// The crane's turn number `turn`, a moment before it grabs. The cars are out of the way.
+static void begin(int turn, int kind, uint8_t skill) {
+    sim_setup setup = {.arena = ARENA_DRYDOCK, .seed = 3};
+    memset(setup.cars, kind, sizeof setup.cars);
+    memset(setup.bots, skill, sizeof setup.bots);
+    sim_start(&setup);
+    memset(in, 0, sizeof in);
+    match()->phase = SIM_PHASE_PLAY; // points count
+    match()->clock = 100000;
+    match()->tick = (uint32_t)turn * CRANE_EVERY + 400;
+    run(1);
+    memset(seen, 0, sizeof seen);
+}
+
+static void put_on_mark(int turn, int i, float x, float z, float yaw) {
+    const float *mark = mark_of(turn);
+    car_place(car(i), (b3Vec3){mark[0] + x, mark[1] + 0.05f, mark[2] + z}, arena_yaw(yaw));
+}
+
+static void test_it_warns(void) {
+    sim_start(&(sim_setup){.arena = ARENA_DRYDOCK, .seed = 3});
+    memset(seen, 0, sizeof seen);
+    for (int turn = 0; turn < 5; ++turn) {
+        while (seen[SIM_EVENT_CRANE] == turn) {
+            run(1);
+        }
+        const sim_event *said = &last[SIM_EVENT_CRANE];
+        CHECK(said->value > 3.9f);
+        CHECK(said->where.x == mark_of(turn)[0] && said->where.z == mark_of(turn)[2]);
+        // Then it comes down there, when it said, and not before.
+        int wait = (int)(said->value * (float)SIM_HZ + 0.5f);
+        while (seen[SIM_EVENT_GRAB] == turn) {
+            run(1);
+            wait -= 1;
+        }
+        CHECK(wait == 0);
+        b3Vec3 magnet = b3ToVec3(b3Body_GetPosition(match()->magnet));
+        CHECK_NEAR(magnet.x, said->where.x, 0.05);
+        CHECK_NEAR(magnet.z, said->where.z, 0.05);
+        crane_now now;
+        CHECK(crane_look(match(), &now) && now.carries && !now.warns);
+    }
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 3});
+    crane_now now;
+    CHECK(!crane_look(match(), &now));
+}
+
+// Every pair of a mark and a drop, every car, from the middle and a corner of the mark,
+// and in low gravity.
+static void test_every_ride_ends_where_it_should(void) {
+    const arena_crane *crane = &arena_get_spec(ARENA_DRYDOCK)->crane;
+    int rides = 0, docks = 0;
+    float worst = 0.0f;
+    for (int turn = 0; turn < crane->mark_count * crane->drop_count; ++turn) {
+        for (int kind = 0; kind < CAR_KINDS; ++kind) {
+            for (int way = 0; way < 3; ++way) {
+                begin(turn, kind, 0);
+                bool dock = over_the_dock(turn);
+                float aside = way == 1 ? 0.6f * CRANE_WIDE : 0.0f;
+                put_on_mark(turn, 0, aside, turn % 2 == 0 ? aside : -aside, (float)turn);
+                if (way == 2) {
+                    b3World_SetGravity(match()->world, (b3Vec3){0.0f, -0.28f * SIM_GRAVITY, 0.0f});
+                }
+                bool torn = false;
+                for (int t = 0; t < 780 && seen[SIM_EVENT_WRECK] == 0; ++t) {
+                    run(1);
+                    crane_now now;
+                    crane_look(match(), &now);
+                    torn = torn || (now.carries && !crane_holds(match(), 0));
+                    if (seen[SIM_EVENT_DROP] == 1 && car(0)->grounded >= 2) {
+                        break;
+                    }
+                }
+                const float *to = drop_of(turn);
+                b3Vec3 at = car(0)->position;
+                float miss = b3Length((b3Vec3){at.x - to[0], 0.0f, at.z - to[2]});
+                bool good = !torn && seen[SIM_EVENT_GRAB] == 1 && seen[SIM_EVENT_DROP] == 1 &&
+                            (seen[SIM_EVENT_WRECK] == 1) == dock;
+                good = good && (dock || (miss < 4.0f && b3AbsFloat(at.y - to[1]) < 1.0f));
+                if (!good) {
+                    printf("turn %d, %s, way %d: torn %d, wrecked %d, %.1f m off at height %.1f\n",
+                           turn, car_get_spec(kind)->name, way, torn, seen[SIM_EVENT_WRECK],
+                           (double)miss, (double)at.y);
+                }
+                CHECK(good);
+                worst = dock ? worst : b3MaxFloat(worst, miss);
+                rides += 1;
+                docks += dock;
+            }
+        }
+    }
+    printf("%d rides, %d of them into the dock; the others came down %.1f m off at most\n", rides,
+           docks, (double)worst);
+    CHECK(docks > 0 && docks < rides / 2);
+}
+
+static void test_only_on_the_mark(void) {
+    begin(0, CAR_MARLIN, 0);
+    put_on_mark(0, 0, CRANE_WIDE + 1.5f, 0.0f, 0.0f);
+    put_on_mark(0, 1, 0.0f, 0.0f, 0.0f);
+    car(1)->wrecked = WRECKED; // a wreck stays where it is
+    run(120);
+    CHECK(!crane_holds(match(), 0) && !crane_holds(match(), 1));
+    CHECK(seen[SIM_EVENT_GRAB] == 1 && last[SIM_EVENT_GRAB].car == -1);
+}
+
+static void test_one_can_fight_up_there(void) {
+    begin(0, CAR_MARLIN, 0);
+    put_on_mark(0, 0, 0.0f, 0.0f, 0.0f);
+    run(260);
+    CHECK(crane_holds(match(), 0) && car(0)->position.y > 8.0f);
+    // It turns where it steers,
+    in[0].steer = 127;
+    b3Vec3 before = b3RotateVector(car(0)->rotation, b3Vec3_axisZ);
+    run(30);
+    CHECK(b3Dot(before, b3RotateVector(car(0)->rotation, b3Vec3_axisZ)) < 0.95f);
+    in[0].steer = 0;
+    // shoots,
+    in[0].buttons = SIM_BUTTON_FIRE;
+    run(20);
+    CHECK(seen[SIM_EVENT_SHOT] > 0);
+    in[0].buttons = 0;
+    // can't get off,
+    in[0].buttons = SIM_BUTTON_HOP;
+    run(2);
+    in[0].buttons = 0;
+    CHECK(crane_holds(match(), 0));
+    // and is hurt and wrecked like on the ground. Then it falls off.
+    car(0)->shield = 0;
+    fight_hurt(match(), 0, 1, 10.0f, SIM_BY_ROCKET, nullptr);
+    CHECK(car(0)->health < car_get_spec(CAR_MARLIN)->health && crane_holds(match(), 0));
+    fight_hurt(match(), 0, 1, 500.0f, SIM_BY_ROCKET, nullptr);
+    CHECK(car(0)->wrecked > 0 && !crane_holds(match(), 0));
+}
+
+// Turns the time on until it has been in the dock.
+static void ride(void) {
+    for (int t = 0; t < 780 && seen[SIM_EVENT_WRECK] == 0; ++t) {
+        run(1);
+    }
+}
+
+static void test_who_gets_the_points(void) {
+    int dock = a_turn_over(true), ground = a_turn_over(false);
+    // Nobody: an own goal.
+    begin(dock, CAR_MARLIN, 0);
+    put_on_mark(dock, 0, 0.0f, 0.0f, 0.0f);
+    ride();
+    CHECK(seen[SIM_EVENT_WRECK] == 1 && last[SIM_EVENT_WRECK].other == -1);
+    CHECK((int)last[SIM_EVENT_WRECK].value == SIM_BY_FALL && car(0)->score < 0);
+
+    // Whoever pushed it there, however long the ride is. A push, not a hit that hurts.
+    begin(dock, CAR_MARLIN, 0);
+    put_on_mark(dock, 0, 0.0f, 0.0f, 0.0f);
+    put_on_mark(dock, 1, 0.0f, -CRANE_WIDE - 2.0f, 0.0f);
+    b3Body_SetLinearVelocity(car(1)->body, (b3Vec3){0.0f, 0.0f, 4.0f});
+    in[1].drive = 60;
+    for (int t = 0; t < 60 && car(0)->last_by < 0; ++t) {
+        run(1);
+    }
+    in[1].drive = -127;
+    CHECK(car(0)->last_by == 1 && car(0)->health == car_get_spec(CAR_MARLIN)->health);
+    ride();
+    CHECK(seen[SIM_EVENT_WRECK] == 1 && last[SIM_EVENT_WRECK].car == 0);
+    CHECK(last[SIM_EVENT_WRECK].other == 1 && car(1)->score > 0);
+
+    // Two that hang there together didn't put each other there.
+    begin(dock, CAR_MARLIN, 0);
+    put_on_mark(dock, 0, -1.3f, 0.0f, 0.0f);
+    put_on_mark(dock, 1, 1.3f, 0.0f, 0.0f);
+    car(0)->last_by = 1;
+    car(1)->last_by = 0;
+    car(0)->last_tick = car(1)->last_tick = match()->tick;
+    run(200);
+    memset(seen, 0, sizeof seen);
+    for (int t = 0; t < 40; ++t) { // not even when they bump into each other up there
+        b3Vec3 way = b3Sub(car(1)->position, car(0)->position);
+        b3Body_SetLinearVelocity(car(0)->body, b3MulSV(6.0f, b3Normalize(way)));
+        b3Body_SetLinearVelocity(car(1)->body, b3MulSV(-6.0f, b3Normalize(way)));
+        run(1);
+    }
+    CHECK(seen[SIM_EVENT_HIT] > 0 && crane_holds(match(), 0) && crane_holds(match(), 1));
+    ride();
+    run(60);
+    CHECK(seen[SIM_EVENT_WRECK] == 2);
+    CHECK(car(0)->score < 0 && car(1)->score < 0);
+
+    // Set down on the ground it costs nothing, whoever it was.
+    begin(ground, CAR_MARLIN, 0);
+    put_on_mark(ground, 0, 0.0f, 0.0f, 0.0f);
+    car(0)->last_by = 1;
+    car(0)->last_tick = match()->tick;
+    run(780);
+    CHECK(seen[SIM_EVENT_DROP] == 1 && seen[SIM_EVENT_WRECK] == 0);
+    CHECK(car(0)->health == car_get_spec(CAR_MARLIN)->health);
+}
+
+// Something solid is in the way: it lets go rather than pull a car through it.
+static void test_it_does_not_pull_through_things(void) {
+    begin(0, CAR_REPO, 0);
+    put_on_mark(0, 0, 0.0f, 0.0f, 0.0f);
+    run(100);
+    CHECK(crane_holds(match(), 0));
+    for (int t = 0; t < 120 && crane_holds(match(), 0); ++t) {
+        b3Body_SetLinearVelocity(car(0)->body, (b3Vec3){0.0f, -30.0f, 0.0f});
+        b3Body_SetTransform(car(0)->body, b3ToPos((b3Vec3){-10.0f, 0.1f, -4.0f}), b3Quat_identity);
+        run(1);
+    }
+    CHECK(!crane_holds(match(), 0) && seen[SIM_EVENT_DROP] == 1);
+}
+
+// Back to before the grab, from after a wreck in the air: the same as without.
+static void test_it_rewinds(void) {
+    static uint8_t save[2 << 20];
+    int turn = a_turn_over(false);
+    begin(turn, CAR_COMET, 0);
+    put_on_mark(turn, 0, 0.5f, 0.5f, 1.0f);
+    size_t size = sim_save(save, sizeof save);
+    CHECK(size > 0);
+    run(500);
+    uint64_t straight = sim_hash();
+    CHECK(seen[SIM_EVENT_GRAB] == 1);
+    for (int guess = 100; guess < 500; guess += 90) {
+        sim_restore(save);
+        run(guess);
+        fight_hurt(match(), 0, 1, 500.0f, SIM_BY_ROCKET, nullptr);
+        run(20);
+        sim_restore(save);
+        CHECK(!crane_holds(match(), 0));
+        run(500);
+        CHECK(sim_hash() == straight);
+    }
+}
+
+static void test_bots_leave_a_lit_mark(void) {
+    int bots = 0;
+    for (int skill = 1; skill <= 3; ++skill) {
+        int caught = 0;
+        for (int turn = 0; turn < 12; ++turn) {
+            begin(turn, turn % CAR_KINDS, (uint8_t)skill);
+            match()->tick -= 60;
+            put_on_mark(turn, 0, -1.0f, 0.5f, 0.7f * (float)turn);
+            run(145);
+            caught += crane_holds(match(), 0);
+        }
+        printf("skill %d: the crane caught %d of 12 bots that stood on its mark\n", skill, caught);
+        bots += caught;
+    }
+    CHECK(bots < 9);
+}
+
+int main(void) {
+    test_it_warns();
+    test_every_ride_ends_where_it_should();
+    test_only_on_the_mark();
+    test_one_can_fight_up_there();
+    test_who_gets_the_points();
+    test_it_does_not_pull_through_things();
+    test_it_rewinds();
+    test_bots_leave_a_lit_mark();
+    return check_report();
+}

@@ -4,7 +4,7 @@
 #include "sim/bots.h"
 
 #include "sim/boss.h"
-
+#include "sim/crane.h"
 #include "sim/fight.h"
 #include "sim/nav.h"
 #include "sim/tram.h"
@@ -310,6 +310,23 @@ static bool mind_the_tram(const sim_match *m, int index, float *steer, float *dr
     return true;
 }
 
+// Off a mark that is lit, the shortest way.
+static bool mind_the_crane(const sim_match *m, int index, float *steer, float *drive) {
+    const sim_car *car = &m->cars[index];
+    crane_now now;
+    if (!crane_look(m, &now) || !now.warns || now.until > 0.6f + 0.5f * (float)car->bot.skill ||
+        !crane_reaches(&now, car->position)) {
+        return false;
+    }
+    b3Vec3 out = b3Sub(car->position, now.from);
+    out.y = 0.0f;
+    b3Vec3 to = b3InvRotateVector(car->rotation, out);
+    bool behind = to.z < 0.0f;
+    *drive = behind ? -1.0f : 1.0f;
+    *steer = b3ClampFloat(b3Atan2(-to.x, b3AbsFloat(to.z)) * 2.2f, -1.0f, 1.0f);
+    return true;
+}
+
 sim_input bots_drive(sim_match *m, int index) {
     sim_car *car = &m->cars[index];
     sim_bot *bot = &car->bot;
@@ -403,7 +420,7 @@ sim_input bots_drive(sim_match *m, int index) {
         }
     }
 
-    if (mind_the_tram(m, index, &steer, &drive)) {
+    if (mind_the_tram(m, index, &steer, &drive) || mind_the_crane(m, index, &steer, &drive)) {
         bot->stuck = 0; // it waits
         input.buttons &= (uint16_t)~SIM_BUTTON_HANDBRAKE;
         off = 1.0f; // no turbo

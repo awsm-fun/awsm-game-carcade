@@ -51,6 +51,29 @@ static const walls WALLS[] = {
                 {70.0f, 0.05f, 0.0f, 0.0f},      // and into the one in the north
             },
     },
+    {
+        .arena = ARENA_DRYDOCK,
+        .west = -82.0f,
+        .east = 84.0f,
+        .south = -60.0f,
+        .north = 64.0f,
+        .count = 12,
+        .from =
+            {
+                {-13.0f, 5.85f, -45.2f, -90.0f}, // the third row, west
+                {-20.0f, 6.45f, 25.0f, -90.0f},  // off the bow, over the dock
+                {27.5f, 5.85f, -14.0f, 0.0f},    // from the first row onto the ship
+                {40.0f, 0.05f, -30.0f, 90.0f},   // up the bank in the east
+                {24.0f, 5.85f, -45.2f, 90.0f},   // the third row, east
+                {-50.0f, 0.05f, 30.0f, -90.0f},  // up the bank in the west
+                {-16.5f, 6.45f, 20.0f, 0.0f},    // the deck, north along the gangway
+                {38.0f, 2.95f, -28.0f, 180.0f},  // up to the third row, and south
+                {-28.0f, 2.95f, -26.5f, 180.0f}, // the same in the west
+                {57.0f, 6.45f, 18.0f, 0.0f},     // the ship's stern, north
+                {5.0f, 0.05f, 52.0f, 90.0f},     // the kicker on the north quay
+                {-10.0f, 0.05f, -55.0f, -90.0f}, // the kicker in the south
+            },
+    },
 };
 
 static void test_nobody_gets_out(const walls *w) {

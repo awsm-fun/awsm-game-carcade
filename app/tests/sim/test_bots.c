@@ -218,23 +218,31 @@ static void test_held_bots_come_back(void) {
             sim_match *m = (sim_match *)(uintptr_t)sim_get();
             sim_input none[SIM_CARS] = {0};
             sim_events events;
-            b3Vec3 at = b3Add(m->cars[0].position, (b3Vec3){0.0f, (float)high, 0.0f});
-            b3Quat turn = m->cars[0].rotation;
+            // All of them, or a rival that comes near makes it back up.
+            b3Vec3 at[SIM_CARS];
+            b3Quat turn[SIM_CARS];
+            for (int c = 0; c < SIM_CARS; ++c) {
+                at[c] = b3Add(m->cars[c].position, (b3Vec3){0.0f, (float)high, 0.0f});
+                turn[c] = m->cars[c].rotation;
+            }
             int ticks = 0;
-            while (b3Distance(m->cars[0].position, at) < 2.0f && ticks < 1800) {
-                b3Body_SetTransform(m->cars[0].body, b3ToPos(at), turn);
-                b3Body_SetLinearVelocity(m->cars[0].body, b3Vec3_zero);
-                b3Body_SetAngularVelocity(m->cars[0].body, b3Vec3_zero);
+            do {
+                for (int c = 0; c < SIM_CARS; ++c) {
+                    b3Body_SetTransform(m->cars[c].body, b3ToPos(at[c]), turn[c]);
+                    b3Body_SetLinearVelocity(m->cars[c].body, b3Vec3_zero);
+                    b3Body_SetAngularVelocity(m->cars[c].body, b3Vec3_zero);
+                    m->cars[c].shield = 60; // nor does anybody end its wait
+                }
                 sim_step(none, &events);
                 ticks += 1;
-            }
-            CHECK(ticks < 1800);
+            } while (b3Distance(m->cars[0].position, at[0]) < 2.0f && ticks < 1800);
+            CHECK(ticks < 1800 && m->cars[0].deaths == 0);
         }
     }
 }
 
 int main(int argc, char **argv) {
-    static const uint8_t PLAYED[] = {ARENA_BOARDWALK, ARENA_NEON_MILE};
+    static const uint8_t PLAYED[] = {ARENA_BOARDWALK, ARENA_NEON_MILE, ARENA_DRYDOCK};
     test_held_bots_come_back();
     constexpr int MATCHES = 24; // at each skill. Fewer say little: matches differ a lot
     int matches = argc > 1 ? atoi(argv[1]) : MATCHES;

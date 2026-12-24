@@ -65,6 +65,8 @@ class Layout:
     props: list = field(default_factory=list)  # (kind, (x, y, z), yaw)
     starts: list = field(default_factory=list)  # ((x, y, z), yaw)
     pickups: list = field(default_factory=list)  # ((x, y, z), good)
+    marks: list = field(default_factory=list)  # (x, y, z), where a crane grabs
+    drops: list = field(default_factory=list)  # and what is under it when it lets go
 
     def box(self, x0, x1, y0, y1, z0, z1, surface=WOOD, tag="deck"):
         """An upright box from corner to corner."""

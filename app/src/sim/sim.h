@@ -37,6 +37,7 @@ enum {
     SIM_CARRIED = 3, // kinds of weapon in a car
     SIM_PICKUPS = 24,
     SIM_FLAMES = 32, // patches of burning road
+    SIM_HELD = 10,   // things that hang from the crane at once
     SIM_EVENTS = 64, // in one tick, at most; more are dropped, the same in every browser
 };
 
@@ -194,6 +195,9 @@ typedef enum sim_event_type {
     SIM_EVENT_CHEW,    // and bites on it
     SIM_EVENT_SPIT,    // and out it goes, along the normal
     SIM_EVENT_CLOSE,   // a near miss, and turbo for it: other = who came by, value = m between them
+    SIM_EVENT_CRANE,   // its mark lights up: value = seconds until it grabs at `where`
+    SIM_EVENT_GRAB,    // it has a car now, or (car = -1) came down on none
+    SIM_EVENT_DROP,    // a car falls off it
     SIM_EVENT_TYPES,
 } sim_event_type;
 
@@ -343,6 +347,13 @@ typedef struct sim_prop {
     uint16_t gone; // ticks until it is back: it fell off
 } sim_prop;
 
+// On the crane.
+typedef struct sim_held {
+    uint8_t tag; // SIM_TAG_CAR or SIM_TAG_PROP + its index; 0: nothing
+    b3JointId joint;
+    float rope; // m
+} sim_held;
+
 typedef struct sim_shot {
     bool live;
     uint8_t kind; // sim_weapon or SIM_SHOT_*
@@ -453,8 +464,10 @@ typedef struct sim_match {
     uint8_t phase;  // sim_phase
     uint32_t clock; // ticks left of it
     uint32_t length;
-    b3BodyId tram; // null: there is none in this arena
     sim_boss boss;
+    b3BodyId tram;   // null: there is none in this arena
+    b3BodyId magnet; // the crane's; the same
+    sim_held held[SIM_HELD];
 } sim_match;
 
 typedef struct sim_setup {

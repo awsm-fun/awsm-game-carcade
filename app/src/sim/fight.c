@@ -5,6 +5,7 @@
 
 #include <math.h>
 
+#include "sim/crane.h"
 #include "sim/drive.h"
 #include "sim/jackpot.h"
 #include "sim/special.h"
@@ -182,6 +183,7 @@ void fight_wreck(sim_match *m, int victim, int by, sim_how how, sim_events *even
     if (by < 0 && car->last_by >= 0 && m->tick - car->last_tick < BLAME) {
         by = car->last_by;
     }
+    crane_let_go(m, victim, events);
     car->wrecked = WRECKED;
     car->health = 0.0f;
     car->shield = 0;
@@ -1016,6 +1018,9 @@ void fight_rams(sim_match *m, const b3Vec3 before[SIM_CARS], const sim_events *h
                 continue; // a burnt-out hull is only in the way
             }
             m->cars[a].touched[b] = m->cars[b].touched[a] = 30;
+            if (crane_holds(m, a) && crane_holds(m, b)) {
+                continue; // they swing against each other
+            }
             // Any shove counts, if it ends in the sea.
             m->cars[a].last_by = (int8_t)find_shover(m, a, b);
             m->cars[b].last_by = (int8_t)find_shover(m, b, a);

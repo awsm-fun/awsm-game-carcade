@@ -199,6 +199,25 @@ static constexpr float RAM_MOST = 60.0f;
 static constexpr int RAM_WAIT = 25; // ticks before the same two count again
 static constexpr float WALL_FROM = 13.0f;
 static constexpr float WALL_DAMAGE = 1.1f;
+// ── The crane: ticks into each of its runs, and metres ──
+static constexpr uint32_t CRANE_EVERY = 1200;
+static constexpr float CRANE_COMES = 330; // over the mark
+static constexpr float CRANE_WARNS = 240; // for so long before it grabs
+static constexpr float CRANE_DOWN = 435;  // it starts to come down
+static constexpr float CRANE_GRABS = 480;
+static constexpr float CRANE_CARRIES = 540; // sideways, while it still goes up
+static constexpr float CRANE_UP = 640;
+static constexpr float CRANE_LOWERS = 770;
+static constexpr float CRANE_THERE = 830;
+static constexpr float CRANE_OPENS = 900;  // what it holds hangs still by then
+static constexpr float CRANE_WIDE = 4.0f;  // half of a mark
+static constexpr float CRANE_OVER = 3.2f;  // the magnet over the mark when it grabs
+static constexpr float CRANE_DROP = 7.0f;  // and over the ground when it opens
+static constexpr float CRANE_ROPE = 1.0f;  // how short it pulls what it holds
+static constexpr float CRANE_REEL = 3.0f;  // m/s
+static constexpr float CRANE_CALM = 6.0f;  // 1/s, takes the swing out of what it holds
+static constexpr float CRANE_TEARS = 1.0f; // stretched by so much, the rope lets go
+
 static constexpr uint32_t BLAME = 360; // ticks a hit still counts for a fall
 
 // ── Pickups ──
