@@ -101,7 +101,10 @@ export const LAYOUT = {
     REELS: 24,
     JACKPOT: 25,
     BALL: 26,
+    WHEEL: 27,
   },
+  // sim_wheel_news: what there is to say about the Ferris wheel
+  sim_wheel_news: { HURT: 0, BREAKS: 1, LANDS: 2, CRASHES: 3, SPLASHES: 4 },
   // SIM_PICKUP_*: the weapons, then the rest
   sim_pickup: { ROCKET: 0, SEEKER: 1, PINBALL: 2, GUM: 3, ZAPPER: 4, REMOTE: 5, SKYROCKET: 6, REPAIR: 7, TURBO: 8, SHIELD: 9, JACKPOT: 10 },
   sim_jackpot: { NONE: 0, MOON: 1, SWAP: 2, TURBO: 3, ARSENAL: 4, TILT: 5 },
@@ -117,4 +120,5 @@ export const ONLINE = LAYOUT.online;
 export const ONLINE_SETUP = LAYOUT.online_setup;
 export const PHASE = LAYOUT.sim_phase;
 export const EVENT = LAYOUT.sim_event;
+export const WHEEL = LAYOUT.sim_wheel_news;
 export const PICKUP = LAYOUT.sim_pickup;

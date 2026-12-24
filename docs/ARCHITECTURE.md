@@ -122,7 +122,7 @@ flowchart LR
 The code is in [`app/src/sim/`](../app/src/sim/sim.h). `drive.c` moves the cars, `fight.c`
 has weapons, damage and points, and `bots.c` drives whoever has no player, by a map of
 the arena that `nav.c` works out from its shapes. `special.c` has each car's special
-move, `jackpot.c` the slot machine.
+move, `jackpot.c` the slot machine, and `wheel.c` the Ferris wheel once it is loose.
 
 Everything that decides a match happens in one function: the old state and the players'
 inputs go in, the new state and a list of events come out.
@@ -205,6 +205,12 @@ away from where it is comes back somewhere else, like one that fell in the sea.
 - **The slot machine** turns up among the good things. Whoever takes it pulls the lever for
   all four: low gravity, endless turbo, a full rack each, everyone's weapons swapped, or
   everyone goes flying. The reels turn for a moment first, so everyone sees it coming.
+
+- **The Ferris wheel** has a target on its hub. Shoot it often enough, and the wheel drops
+  onto the pier, rolls to the shore and back, and leaves through the lower deck into the
+  sea. It wrecks what it hits, and whoever shot it loose gets the points. If nobody does, it
+  goes by itself when the last minute begins. It follows a fixed route, not the physics: so
+  it never gets stuck, and nobody gets crushed between it and a wall.
 
 - **The bumper** (Q) sends a rocket back if you hit the key just before it arrives.
 - **Bots** press the same buttons as a player. They know where everyone is, as the marks

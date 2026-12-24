@@ -247,8 +247,8 @@ static void test_points(void) {
 
     // More for what takes driving than for a shot.
     for (int how = 0; how < SIM_HOWS; ++how) {
-        bool driven =
-            how == SIM_BY_RAM || how == SIM_BY_WALL || how == SIM_BY_FALL || how == SIM_BY_BALL;
+        bool driven = how == SIM_BY_RAM || how == SIM_BY_WALL || how == SIM_BY_FALL ||
+                      how == SIM_BY_BALL || how == SIM_BY_WHEEL;
         duel(30.0f, 60 * SIM_HZ * 5);
         fight_wreck(match(), 1, 0, (sim_how)how, nullptr);
         CHECK(car(0)->score == (driven ? 150 : 100));

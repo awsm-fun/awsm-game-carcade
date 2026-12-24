@@ -1,7 +1,7 @@
 // hud.js — what lies over the picture during a match: health, turbo, weapons,
 // scores, the clock, marks on the rivals, and short loud words for what just
 // happened. It reads the game's numbers (layout.js) and never decides anything.
-import { CAR, CUE, EVENT, HUD, PHASE, PICKUP } from './layout.js';
+import { CAR, CUE, EVENT, HUD, PHASE, PICKUP, WHEEL } from './layout.js';
 
 // Who sits where: a colour and a shape, so that nobody depends on colour alone.
 export const SEATS = [
@@ -22,7 +22,7 @@ const WEAPON_ICONS = [
   'M12 21v-7 M9 14V7l3-4l3 4v7z M4 6l2 2 M20 6l-2 2 M3 12h2 M21 12h-2',
 ];
 // How a rival was wrecked (sim_how).
-const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the sea', 'pipped', 'hooked', 'flattened', 'fried'];
+const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the sea', 'pipped', 'hooked', 'flattened', 'fried', 'wheeled away'];
 // The special moves, in the order of CAR_SPECIAL_*.
 const SPECIALS = ['Harpoon', 'Pips', 'Wrecking ball', 'Afterburn'];
 
@@ -329,6 +329,11 @@ export class MatchHud {
         break;
       case EVENT.JACKPOT:
         if (JACKPOTS[other]) this.shout(JACKPOTS[other].name, 'jackpot', 2600, JACKPOTS[other].small);
+        break;
+      case EVENT.WHEEL:
+        if (other === WHEEL.BREAKS) {
+          this.shout('Wheel on the loose', 'jackpot', 2600, who >= 0 ? `${nameOf(hud, who)} shot it down` : 'get out of its way');
+        }
         break;
       case EVENT.HOOK:
         if (other === me) this.shout('Hooked', 'bad', 1200, `by ${nameOf(hud, who)}`);

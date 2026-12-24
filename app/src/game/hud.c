@@ -8,6 +8,7 @@
 #include "sim/fight.h"
 #include "sim/special.h"
 #include "sim/tuning.h"
+#include "sim/wheel.h"
 
 static vec3 from_b3(b3Vec3 v) {
     return (vec3){v.x, v.y, v.z};
@@ -106,6 +107,11 @@ void hud_step(runtime_state *runtime, const game_state *game) {
     if (threat != nullptr) {
         hud[GAME_HUD_THREAT] = 1.0f;
         hud[GAME_HUD_THREAT_AT] = angle_to(camera, from_b3(threat->position));
+    }
+    b3Vec3 away;
+    if (me->wrecked == 0 && wheel_comes_by(match, me->position, 2.0f, &away)) {
+        hud[GAME_HUD_THREAT] = 1.0f; // worse than anything that flies
+        hud[GAME_HUD_THREAT_AT] = angle_to(camera, from_b3(wheel_look(match).hub));
     }
     for (int c = 0; c < SIM_CARS; ++c) {
         const sim_car *car = &match->cars[c];
