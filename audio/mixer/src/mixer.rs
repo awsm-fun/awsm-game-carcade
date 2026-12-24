@@ -310,8 +310,9 @@ impl Mixer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::{game_cue, game_screen, sim_event};
-    use crate::scene::{busy, cue, cue_message, frame_message};
+    use crate::layout::{game_cue, game_screen, game_sound_shot};
+    use crate::layout::{sim_event, sim_weapon};
+    use crate::scene::{busy, cue, cue_message, frame_message, hud, shot_at};
 
     fn hears(at: V3) -> (f32, f32) {
         let g = pan([0.0; 3], [0.0, 0.0, 1.0], at);
@@ -444,11 +445,14 @@ mod tests {
     /// -50 dB: what every family has to reach.
     const HEARD: f32 = 0.003;
 
+    /// How many kinds of event the game has.
+    const EVENTS: usize = sim_event::SNAP as usize + 1;
+
     /// Three seconds in which everything there is happens.
     fn play(mixer: &mut Mixer) -> (f32, [f32; FAMILIES.len()]) {
         let (mut all, mut each) = (0.0f32, [0.0f32; FAMILIES.len()]);
         let hud = frame_message(&busy(game_screen::PLAY));
-        for frame in 0..180 {
+        for frame in 0..9 * EVENTS {
             mixer.tell(&hud);
             let near = [3.0, 0.0, 4.0];
             let mut happens = |kind: u32, value: f32, other: i32, made_of: u32| {
@@ -462,7 +466,7 @@ mod tests {
             }
             // The others in turn, each with other numbers the next time.
             if frame % 3 == 1 {
-                let (kind, round) = (frame as u32 / 3 % 20, frame / 60);
+                let (kind, round) = ((frame / 3 % EVENTS) as u32, frame / 3 / EVENTS);
                 let other = round as i32;
                 let value = [2.0, 7.0, 16.0][round];
                 happens(kind, value, other, frame as u32 % 9);
@@ -474,6 +478,52 @@ mod tests {
             }
         }
         (all, each)
+    }
+
+    #[test]
+    fn every_weapon_is_heard() {
+        // Fired, or what it does then. A rival does it, beside me.
+        let events = [
+            (sim_event::LAUNCH, sim_weapon::ROCKET, 0.0),
+            (sim_event::LAUNCH, sim_weapon::SEEKER, 0.0),
+            (sim_event::LAUNCH, sim_weapon::PINBALL, 0.0),
+            (sim_event::LAUNCH, sim_weapon::GUM, 0.0),
+            (sim_event::LAUNCH, sim_weapon::REMOTE, 0.0),
+            (sim_event::LAUNCH, sim_weapon::SKYROCKET, 0.0),
+            (sim_event::ZAP, 2, 12.0),
+            (sim_event::STICK, 2, sim_weapon::GUM as f32),
+            (sim_event::STICK, 2, sim_weapon::REMOTE as f32),
+            (sim_event::SNAP, 2, 0.0),
+        ];
+        for (kind, other, value) in events {
+            let mut mixer = Mixer::new(48_000.0);
+            mixer.tell(&frame_message(&hud(game_screen::PLAY)));
+            parts(&mut mixer, 100);
+            mixer.tell(&frame_message(&hud(game_screen::PLAY)));
+            let mut cue = cue(kind, 1, value, [4.0, 0.0, 3.0]);
+            cue.more[game_cue::OTHER as usize] = other as f32;
+            mixer.tell(&cue_message(&cue));
+            let weapon = parts(&mut mixer, 40).1[Family::Weapon as usize];
+            assert!(weapon > 0.03, "{kind} {other} {value}: {weapon}");
+        }
+        // In the air, but for gum and lightning.
+        for (weapon, heard) in [
+            (sim_weapon::ROCKET, true),
+            (sim_weapon::SEEKER, true),
+            (sim_weapon::PINBALL, true),
+            (sim_weapon::GUM, false),
+            (sim_weapon::ZAPPER, false),
+            (sim_weapon::REMOTE, true),
+            (sim_weapon::SKYROCKET, true),
+        ] {
+            let mut mixer = Mixer::new(48_000.0);
+            let mut numbers = hud(game_screen::PLAY);
+            numbers[shot_at(0, game_sound_shot::KIND)] = weapon as f32 + 1.0;
+            numbers[shot_at(0, game_sound_shot::AT)] = 4.0;
+            mixer.tell(&frame_message(&numbers));
+            let flight = parts(&mut mixer, 200).1[Family::Flight as usize];
+            assert_eq!(flight > HEARD, heard, "{weapon}: {flight}");
+        }
     }
 
     #[test]

@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "sim/cars.h"
+#include "sim/tuning.h"
 
 static void put(float *out, b3Vec3 v) {
     out[0] = v.x;
@@ -93,15 +94,21 @@ static void put_shot(float *out, const sim_match *match, int slot) {
     if (shot->kind == SIM_WEAPON_SEEKER && shot->target >= 0) {
         float far = b3Distance(match->cars[shot->target].position, shot->position);
         out[GAME_SOUND_SHOT_CLOSE] = 1.0f - fminf(far / 60.0f, 1.0f);
+    } else if (shot->kind == SIM_WEAPON_REMOTE) {
+        out[GAME_SOUND_SHOT_CLOSE] = fminf((float)shot->age / (float)REMOTE_LASTS, 1.0f);
     }
 }
 
-// What is heard while it flies. The rest must not take the place of one of these: gum lies
-// around for a long time.
+// What is heard while it flies, or while it waits: a remote beeps where it sticks. Gum is
+// silent and lies around for a long time. It must not take the place of one of these.
 static bool is_heard(const sim_shot *shot) {
-    return shot->live && !shot->stuck &&
-           (shot->kind == SIM_WEAPON_ROCKET || shot->kind == SIM_WEAPON_SEEKER ||
-            shot->kind == SIM_WEAPON_PINBALL);
+    return shot->live && shot->kind != SIM_WEAPON_GUM;
+}
+
+// The least goes first: the nearest, but what comes in swarms only takes what is left.
+static float rank(const sim_shot *shot, b3Vec3 eye) {
+    float far = b3DistanceSquared(shot->position, eye);
+    return shot->kind == SIM_WEAPON_SKYROCKET ? 1.0e6f + far : far;
 }
 
 void sound_step(float *out, const game_state *game, const view_camera *camera) {
@@ -121,7 +128,7 @@ void sound_step(float *out, const game_state *game, const view_camera *camera) {
         int nearest = -1;
         float least = INFINITY;
         for (int i = 0; i < SIM_SHOTS; ++i) {
-            float far = b3DistanceSquared(match->shots[i].position, eye);
+            float far = rank(&match->shots[i], eye);
             if (is_heard(&match->shots[i]) && !taken[i] && far < least) {
                 least = far;
                 nearest = i;

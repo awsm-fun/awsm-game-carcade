@@ -28,6 +28,13 @@ fn main() {
         "saved",
         "pickup",
         "bounce",
+        "gum",
+        "splat",
+        "snap",
+        "zap",
+        "toss",
+        "clamp",
+        "volley",
     ];
     for (kind, name) in kinds.iter().enumerate() {
         match *name {
@@ -47,6 +54,12 @@ fn main() {
                         &format!("weapon-bounce-{n}"),
                         &fire(kind, n, 1.0, 1.5),
                     );
+                }
+            }
+            "splat" | "clamp" | "zap" => {
+                for n in 0..2 {
+                    let name = format!("weapon-{name}-{n}");
+                    save(&folder, &name, &fire(kind, n as f32, 1.0, 2.0));
                 }
             }
             "shot" => {

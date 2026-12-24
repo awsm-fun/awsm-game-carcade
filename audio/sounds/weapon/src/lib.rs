@@ -9,11 +9,19 @@
 //!   what comes down again. Wider ones are lower and longer.
 //! * **Bumper:** a blade of chrome drawn past your ear. When it hits: the biggest bell on
 //!   the pier.
+//! * **Gum:** a wet lump that leaves the hand and slaps down. Caught in it, you hear it
+//!   stretch, and then let go: a rubber band as long as a car.
+//! * **Zapper:** a hundred sparks a second, each a tiny bang. Every jump to the next car
+//!   comes a moment later, and higher.
+//! * **Remote:** a tin with a magnet: a throw, a clack, and it holds.
+//! * **Skyrockets:** five tubes, one right after the other.
 //!
 //! Aims at a gain of 1: a shot peaks at -8 dB, its crack within 1 ms, -20 dB after 60 ms,
 //! so that the next one has room. An explosion of 5 m peaks at -1, 0.9 .. 1.6 s to -40 dB,
 //! most of it under 400 Hz; a small one is 6 dB less and shorter. The bumper's bell rings
-//! 600 Hz up, over everything, for a second.
+//! 600 Hz up, over everything, for a second. The bolt is as loud as a rocket's launch, with
+//! its middle over 2.5 kHz; gum stays under 1.6 kHz and, but for a car that is caught,
+//! 6 dB under that.
 
 use dsp::*;
 
@@ -37,6 +45,20 @@ pub enum Kind {
     Pickup = 10,
     /// The steel ball off a wall. `power`: how often so far.
     Bounce = 11,
+    /// Gum is thrown.
+    Gum = 12,
+    /// It lands. `power`: 1 if it has caught a car.
+    Splat = 13,
+    /// It lets go of a car.
+    Snap = 14,
+    /// The zapper's bolt. `power`: which jump, 0 for the first.
+    Zap = 15,
+    /// A remote is thrown.
+    Toss = 16,
+    /// It holds. `power`: 1 on a car.
+    Clamp = 17,
+    /// Five skyrockets leave.
+    Volley = 18,
 }
 
 #[repr(usize)]
@@ -78,6 +100,16 @@ struct Drop {
     edge: f32,
 }
 
+/// Sparks: small bangs, one after the other, never quite regular.
+#[derive(Clone, Copy, Default)]
+struct Sparks {
+    after: f32,
+    rate: f32, // a second
+    level: Fade,
+    next: f32, // seconds
+    bang: Fade,
+}
+
 const NONE: f32 = 1.0e9;
 
 pub struct Weapon {
@@ -100,6 +132,8 @@ pub struct Weapon {
     rubble: Modes<4>,
     rubble_blow: Blow,
     ragged: OnePole,
+    sparks: Sparks,
+    sparks_band: [OnePole; 2],
     left: f32,
     out: Out,
 }
@@ -107,7 +141,7 @@ pub struct Weapon {
 impl Processor for Weapon {
     const PARAMS: &'static [ParamDesc] = &[
         ParamDesc::new("trigger", 0.0, 1.0e6, 0.0),
-        ParamDesc::new("kind", 0.0, 11.0, 0.0),
+        ParamDesc::new("kind", 0.0, 18.0, 0.0),
         ParamDesc::new("power", 0.0, 12.0, 1.0),
         ParamDesc::new("near", 0.0, 1.0, 1.0), // 1: it is on your own car
         ParamDesc::new("air", 0.0, 1.0, 0.0),
@@ -138,6 +172,8 @@ impl Processor for Weapon {
             rubble: Modes::default(),
             rubble_blow: Blow::default(),
             ragged: OnePole::default(),
+            sparks: Sparks::default(),
+            sparks_band: Default::default(),
             left: 0.0,
             out: Out::default(),
         }
@@ -213,9 +249,11 @@ impl Weapon {
         }
         self.second.0 -= dt;
         self.debris_after -= dt;
+        self.spark(dt);
         let tail_k = OnePole::k(self.tail_hz, sr);
         let ragged_k = OnePole::k(70.0, sr);
         let crack_k = OnePole::k(900.0, sr);
+        let sparks_k = [OnePole::k(1300.0, sr), OnePole::k(4200.0, sr)];
         let part = 1.0 / left.len() as f32;
 
         for (i, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
@@ -261,6 +299,10 @@ impl Weapon {
             }
             y += self.rubble.push(self.rubble_blow.step());
 
+            let spark = self.sparks.bang.step() * noise;
+            let dull = self.sparks_band[1].low(spark, sparks_k[1]);
+            y += 1.6 * self.sparks_band[0].high(dull, sparks_k[0]) + 0.5 * dull + 0.12 * spark;
+
             // What stays in the air is all around.
             let tail = self.tail.step();
             let a = 3.0 * tail * self.tail_low[0].low(noise, tail_k);
@@ -269,6 +311,34 @@ impl Weapon {
             *l = a;
             *r = b;
         }
+    }
+
+    fn spark(&mut self, dt: f32) {
+        let s = &mut self.sparks;
+        s.after -= dt;
+        if s.after > 0.0 || s.level.level < 0.002 {
+            return;
+        }
+        s.next -= dt;
+        if s.next <= 0.0 {
+            s.next += self.rng.vary(1.0 / s.rate, 0.4);
+            let level = s.level.level * self.rng.range(0.45, 1.0);
+            s.bang = Fade::new(level, self.rng.range(0.006, 0.016), self.sr);
+            // What it jumps to hums along.
+            self.blow = Blow::new(0.0006, 0.5 * level, self.sr);
+        }
+        for _ in 0..SLICE {
+            s.level.step();
+        }
+    }
+
+    fn sparks(&mut self, after: f32, level: f32, seconds: f32, rate: f32) {
+        self.sparks = Sparks {
+            after,
+            rate,
+            level: Fade::new(level, seconds, self.sr),
+            ..Default::default()
+        };
     }
 
     fn rush(
@@ -350,6 +420,7 @@ impl Weapon {
             self.debris = Fade::default();
             self.blow = Blow::default();
             self.second = (0.0, Blow::default());
+            self.sparks = Sparks::default();
         }
         let mut goes_on = 0.8f32;
         match kind {
@@ -529,6 +600,133 @@ impl Weapon {
                 self.blow = Blow::new(0.0006, 0.7, sr);
                 self.second = (0.075, Blow::new(0.0005, 0.85, sr));
                 goes_on = 0.5;
+            }
+            12 => {
+                // Out of the hand: a smack, and the air closing behind a wet lump.
+                self.drop(0, 0.0, 0.42, (150.0 * v, 330.0), 0.05, 0.12, 0.1);
+                self.rush(0, 2.0, 0.004, 0.14, (420.0, 1250.0 * v), 0.07, 2.2, 0.3);
+                self.rush(1, 0.7, 0.05, 0.2, (900.0, 420.0), 0.12, 1.4, 0.2);
+                goes_on = 0.4;
+            }
+            13 => {
+                let caught = power.clamp(0.0, 1.0);
+                self.drop(
+                    0,
+                    0.0,
+                    0.42 + 0.5 * caught,
+                    (210.0 * v, 72.0),
+                    0.025,
+                    0.14,
+                    0.1,
+                );
+                self.rush(
+                    0,
+                    2.1 + 2.0 * caught,
+                    0.003,
+                    0.13,
+                    (1300.0 * v, 330.0),
+                    0.06,
+                    1.8,
+                    0.6,
+                );
+                self.rush(1, 0.9, 0.05, 0.18, (480.0, 1300.0), 0.12, 2.6, 0.5);
+                goes_on = 0.5;
+                if caught > 0.5 {
+                    // It stretches: two strands that rub, tighter and tighter.
+                    self.drop(1, 0.09, 0.46, (118.0 * v, 236.0), 0.45, 1.1, 1.0);
+                    self.drop(2, 0.12, 0.36, (127.0 * v, 281.0), 0.5, 1.1, 1.0);
+                    self.rush(2, 0.9, 0.35, 0.5, (420.0, 1100.0), 0.8, 2.4, 1.0);
+                    goes_on = 1.3;
+                }
+            }
+            14 => {
+                self.crack = Fade::new(0.7, 0.02, sr);
+                self.drop(0, 0.0, 0.66, (640.0 * v, 118.0), 0.09, 0.75, 0.35);
+                self.drop(1, 0.0, 0.38, (655.0 * v, 126.0), 0.095, 0.7, 0.35);
+                self.drop(2, 0.0, 0.6, (170.0, 60.0), 0.03, 0.16, 0.1);
+                self.rush(0, 0.5, 0.003, 0.12, (2200.0, 600.0), 0.07, 1.2, 0.4);
+                goes_on = 0.7;
+            }
+            15 => {
+                let jump = power.clamp(0.0, 4.0);
+                let up = 1.0 + 0.16 * jump;
+                let after = 0.05 * jump;
+                let level = 1.0 / (1.0 + 0.35 * jump);
+                self.sparks(after, 3.0 * level, 0.8, 104.0 * up * v);
+                self.ring([
+                    (1210.0 * up, 0.05, 0.25),
+                    (2730.0 * up, 0.04, 0.25),
+                    (4380.0 * up, 0.03, 0.2),
+                    (6900.0 * up, 0.02, 0.15),
+                    (208.0 * up, 0.08, 0.35),
+                    (104.0 * up, 0.12, 0.35),
+                ]);
+                self.drop(0, after, 0.5 * level, (260.0 * up, 58.0), 0.02, 0.16, 0.3);
+                self.drop(
+                    1,
+                    after,
+                    0.16 * level,
+                    (3400.0 * up, 900.0),
+                    0.05,
+                    0.16,
+                    0.8,
+                );
+                if jump == 0.0 {
+                    // The first has to break through the air.
+                    self.crack = Fade::new(1.0, 0.035, sr);
+                    self.tail = Fade::new(0.10, 0.8, sr);
+                    self.tail_hz = 700.0;
+                }
+                goes_on = 1.0 + after;
+            }
+            16 => {
+                self.metal([
+                    (640.0, 0.05, 0.4),
+                    (1130.0, 0.045, 0.4),
+                    (1980.0, 0.035, 0.3),
+                    (3050.0, 0.025, 0.2),
+                    (4700.0, 0.015, 0.1),
+                ]);
+                self.blow = Blow::new(0.0008, 0.75, sr);
+                self.drop(0, 0.0, 0.5, (170.0, 78.0), 0.025, 0.11, 0.1);
+                self.rush(0, 0.8, 0.02, 0.2, (800.0, 1700.0), 0.1, 1.2, 0.2);
+                goes_on = 0.4;
+            }
+            17 => {
+                // The magnet pulls it in: a clack, and the tin rings against what it holds.
+                let car = power.clamp(0.0, 1.0);
+                self.metal([
+                    (430.0, 0.05 + 0.10 * car, 0.4 + 0.3 * car),
+                    (890.0, 0.05 + 0.08 * car, 0.5),
+                    (1640.0, 0.05, 0.45),
+                    (2870.0, 0.035, 0.35),
+                    (4300.0, 0.02, 0.2),
+                ]);
+                self.blow = Blow::new(0.0006, 0.9 + 0.1 * car, sr);
+                self.second = (0.028, Blow::new(0.0005, 0.35, sr));
+                self.crack = Fade::new(0.3, 0.01, sr);
+                self.drop(0, 0.0, 0.3 + 0.35 * car, (150.0, 84.0), 0.02, 0.1, 0.1);
+                goes_on = 0.4;
+            }
+            18 => {
+                // Five tubes: the thumps one by one, the fire together.
+                for i in 0..4 {
+                    let after = 0.052 * i as f32;
+                    let hz = self.rng.vary(230.0 + 24.0 * i as f32, 0.05);
+                    self.drop(i, after, 0.8, (hz, 74.0), 0.025, 0.12, 0.25);
+                }
+                self.second = (0.208, Blow::new(0.0016, 0.5, sr));
+                self.metal([
+                    (260.0, 0.07, 0.7),
+                    (540.0, 0.06, 0.5),
+                    (1010.0, 0.04, 0.3),
+                    (1900.0, 0.03, 0.2),
+                    (3100.0, 0.02, 0.1),
+                ]);
+                self.rush(0, 2.4, 0.012, 0.85, (1500.0 * v, 3300.0), 0.4, 0.8, 0.9);
+                self.rush(1, 1.5, 0.10, 0.75, (700.0, 1500.0), 0.3, 0.7, 0.8);
+                self.crack = Fade::new(0.35, 0.03, sr);
+                goes_on = 1.1;
             }
             _ => {
                 // Higher with every wall: you can hear how dangerous it has become.

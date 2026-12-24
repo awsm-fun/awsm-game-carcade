@@ -2,7 +2,7 @@
 
 use crate::director::Cue;
 use crate::layout::{
-    game_hud, game_hud_car, game_sound, game_sound_car, game_sound_shot, sim_phase,
+    game_hud, game_hud_car, game_sound, game_sound_car, game_sound_shot, sim_phase, sim_weapon,
 };
 use crate::mixer::message;
 use crate::voices::V3;
@@ -56,8 +56,15 @@ pub fn busy(screen: u32) -> Vec<f32> {
         set(game_sound_car::SCRAPE, 5.0 * far);
         set(game_sound_car::SCRAPE_ON, far);
     }
-    for shot in 0..3 {
-        hud[shot_at(shot, game_sound_shot::KIND)] = shot as f32 + 1.0;
+    let flying = [
+        sim_weapon::ROCKET,
+        sim_weapon::SEEKER,
+        sim_weapon::PINBALL,
+        sim_weapon::REMOTE,
+        sim_weapon::SKYROCKET,
+    ];
+    for (shot, weapon) in flying.into_iter().enumerate() {
+        hud[shot_at(shot, game_sound_shot::KIND)] = weapon as f32 + 1.0;
         hud[shot_at(shot, game_sound_shot::SLOT)] = shot as f32;
         hud[shot_at(shot, game_sound_shot::AT)] = 5.0 * (shot as f32 - 1.0);
         hud[shot_at(shot, game_sound_shot::VELOCITY) + 2] = 40.0;

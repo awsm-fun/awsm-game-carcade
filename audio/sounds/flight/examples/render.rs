@@ -11,6 +11,8 @@ fn main() {
         (0, "rocket", 55.0f32),
         (1, "seeker", 34.0),
         (2, "pinball", 38.0),
+        (3, "remote", 40.0),
+        (4, "skyrocket", 40.0),
     ] {
         save(
             &folder,
