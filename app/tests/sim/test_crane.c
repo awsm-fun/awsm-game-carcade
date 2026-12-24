@@ -388,6 +388,45 @@ static void test_it_rewinds(void) {
     }
 }
 
+// Who is between a dustcart's teeth isn't there to be taken, but goes along with it. And
+// a dustcart doesn't eat what hangs on the crane.
+static void test_not_the_one_inside(void) {
+    int turn = a_turn_over(false);
+    begin(turn, CAR_MULCH, 0);
+    match()->tick -= 40;
+    put_on_mark(turn, 0, 0.0f, -2.6f, 0.0f);
+    put_on_mark(turn, 1, 0.0f, 2.2f, 0.0f);
+    car(0)->special = 1.0f;
+    in[0].buttons = SIM_BUTTON_SPECIAL;
+    run(1);
+    in[0].buttons = 0;
+    CHECK(seen[SIM_EVENT_SWALLOW] == 1 && car(1)->inside == 0);
+    float ground = car(0)->position.y, highest = 0.0f;
+    while (seen[SIM_EVENT_GRAB] == 0) {
+        run(1);
+    }
+    CHECK(crane_holds(match(), 0) && !crane_holds(match(), 1) && car(1)->inside == 0);
+    while (car(1)->inside == 0) {
+        highest = b3MaxFloat(highest, car(1)->position.y - ground);
+        run(1);
+    }
+    CHECK(seen[SIM_EVENT_GRAB] == 1 && highest > 1.0f);
+
+    begin(turn, CAR_MULCH, 0);
+    put_on_mark(turn, 1, 0.0f, 0.0f, 0.0f);
+    while (seen[SIM_EVENT_GRAB] == 0) {
+        run(1);
+    }
+    b3Vec3 at = car(1)->position;
+    car_place(car(0), (b3Vec3){at.x, at.y, at.z - 4.8f}, arena_yaw(0.0f));
+    car(0)->special = 1.0f;
+    in[0].buttons = SIM_BUTTON_SPECIAL;
+    run(1);
+    in[0].buttons = 0;
+    run(20);
+    CHECK(seen[SIM_EVENT_SWALLOW] == 0 && crane_holds(match(), 1));
+}
+
 // Wherever they stand on it, and whatever is beside it. Without minding the crane they are
 // often still there, looking for a way around what stands south of the first mark.
 static void test_bots_leave_a_lit_mark(void) {
@@ -428,6 +467,7 @@ int main(void) {
     test_a_remote_rides_along();
     test_it_does_not_pull_through_things();
     test_it_rewinds();
+    test_not_the_one_inside();
     test_bots_leave_a_lit_mark();
     return check_report();
 }

@@ -138,7 +138,7 @@ static void grab(sim_match *m, const crane_now *now, sim_events *events) {
     bool empty = true;
     for (int i = 0; i < SIM_CARS; ++i) {
         const sim_car *car = &m->cars[i];
-        if (car->wrecked > 0 || !crane_reaches(now, car->position)) {
+        if (sim_is_out(car) || !crane_reaches(now, car->position)) {
             continue;
         }
         take(m, SIM_TAG_CAR + i, car->body, (b3Vec3){0.0f, car_get_spec(car->kind)->roof, 0.0f},
