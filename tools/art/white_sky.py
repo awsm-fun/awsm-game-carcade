@@ -37,12 +37,12 @@ def paint(width=WIDTH):
     high = mix(rgb(0.240, 0.390, 0.580), rgb(0.420, 0.520, 0.600), toward**2)
     sky = mix(low, high, smooth(0.10, 0.95, h) ** 0.8)
 
-    # ── It isn't quite even: banks that drift, hardly to be seen ──
+    # ── It isn't quite even: banks that drift, clearer where the sun doesn't blind ──
     rng = np.random.default_rng(31)
     n = noise(rng)
     flat = 1.0 / np.maximum(h + 0.22, 0.12)
     bank = fbm(n, d[..., 0] * flat * 0.9 + 7, d[..., 2] * flat * 0.5 + 2, 6, 0.5)
-    sky *= (1 + 0.34 * (smooth(0.35, 0.70, bank) - 0.5) * smooth(0.03, 0.25, h))[..., None]
+    sky *= (1 + (0.70 - 0.36 * toward**2) * (smooth(0.35, 0.70, bank) - 0.5) * smooth(0.03, 0.25, h))[..., None]
 
     # ── The sun behind it ──
     sky += rgb(1.00, 0.76, 0.48) * (1.10 * np.exp(-((angle / 24) ** 1.3)))[..., None]

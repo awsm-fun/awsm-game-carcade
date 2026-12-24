@@ -15,7 +15,7 @@ from layout import quat
 from pier import DARK, STEEL, ribbon
 
 # Quiet colours, one for each block of containers. What shouts here are cars and pickups.
-BRICK, SLATE, SAND, MOSS, OCHRE, CHALK, PLUM = ((0.40, 0.090, 0.045), (0.060, 0.175, 0.300), (0.52, 0.42, 0.26), (0.075, 0.250, 0.180),
+BRICK, SLATE, SAND, MOSS, OCHRE, CHALK, PLUM = ((0.33, 0.098, 0.062), (0.060, 0.175, 0.300), (0.52, 0.42, 0.26), (0.075, 0.250, 0.180),
                                                 (0.52, 0.27, 0.05), (0.62, 0.61, 0.55), (0.26, 0.055, 0.060))
 FLAG = (0.02, 0.13, 0.13)
 GULLS = ((20, 24, 25), (-40, 17, -45), (62, 14, 52))
@@ -371,8 +371,8 @@ def squares(art):
     says it all the time. The light that comes before it grabs is crane_mark."""
     layout = drydock.build()
     for x, y, z in layout.marks:
-        corner(art, x, y + 0.014, z, MARK, (0.80, 0.26, 0.06), 0.35, 1.9)
-        lying(art, "LIFT", 1.9, x - 0.6, z, 90, (0.80, 0.26, 0.06), y + 0.026)
+        corner(art, x, y + 0.014, z, MARK, (0.98, 0.30, 0.05), 0.35, 1.9)
+        lying(art, "LIFT", 1.9, x - 0.6, z, 90, (0.98, 0.30, 0.05), y + 0.026)
     for x, y, z in layout.drops:
         if (x, z) in ((-40.5, 25), (65, 25)):
             continue
