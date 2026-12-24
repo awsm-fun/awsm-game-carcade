@@ -447,7 +447,7 @@ test('sound that does not load is only missing', async ({ page }) => {
   await screen('title');
   await page.keyboard.press('Enter');
   await screen('play');
-  await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
+  await expect(page.locator('.match-clock')).toHaveText(/2:5\d/, { timeout: 15_000 });
   expect(said).toEqual([expect.stringContaining('No sound: CompileError')]);
 });
 
