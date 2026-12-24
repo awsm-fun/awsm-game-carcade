@@ -233,6 +233,13 @@ void game_menu(runtime_state *runtime, game_state *game, uint32_t action, uint32
         break;
     }
     if (!runtime_scene_ready(runtime)) {
+        // The menu can be there a moment before the scene is. The match starts with it.
+        if (action == GAME_MENU_PLAY && !online_running()) {
+            game->skill = value >= 1 && value <= 3 ? (int)value : game->skill;
+            game->plays = true;
+        } else if (action == GAME_MENU_TITLE) {
+            game->plays = false;
+        }
         return;
     }
     // Any of these starts something else instead.
