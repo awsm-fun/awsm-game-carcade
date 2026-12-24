@@ -568,8 +568,8 @@ static void test_a_bomb_rides_along(void) {
 // A whole match of four busy cars fits, with room to spare.
 static void test_saves_fit(uint8_t arena) {
     size_t most = 0;
-    sim_start(&(sim_setup){
-        .arena = arena, .seed = 308, .bots = {3, 3, 3, 3}, .length = 5 * 60 * SIM_HZ});
+    sim_start(
+        &(sim_setup){.arena = arena, .seed = 308, .bots = {3, 3, 3, 3}, .length = 5 * 60 * SIM_HZ});
     const sim_input none[SIM_CARS] = {0};
     for (int t = 0; t < 5 * 60 * SIM_HZ; ++t) {
         sim_step(none, nullptr);
