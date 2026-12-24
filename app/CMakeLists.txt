@@ -238,6 +238,7 @@ add_library(core
     src/lobby/lobby_wire.c
     src/runtime/bridge.c
     src/runtime/fixed_step.c
+    src/runtime/frame_clock.c
     src/runtime/headless.c
     src/runtime/runtime.c
 )

@@ -56,6 +56,7 @@ static uint32_t apart(uint32_t a, uint32_t b) {
 
 void said_begin(said_state *said) {
     said->count = said->gone = 0;
+    said->forgotten = 0;
 }
 
 void said_rewind(said_state *said, uint32_t tick) {
@@ -94,6 +95,7 @@ static void forget(said_state *said, uint32_t tick) {
         }
     }
     said->count = kept;
+    said->forgotten = tick > said->forgotten ? tick : said->forgotten;
 }
 
 void said_hear(said_state *said, const sim_events *events) {
@@ -105,6 +107,9 @@ void said_hear(said_state *said, const sim_events *events) {
             one->here = true;
             said->gone -= 1;
             continue;
+        }
+        if (event->tick < said->forgotten) {
+            continue; // a repair goes back this far, and it was all said the first time
         }
         if (said->count == SAID_MAX) {
             // Many ticks at once, catching up: the first quarter is old news.

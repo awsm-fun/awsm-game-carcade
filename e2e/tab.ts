@@ -77,6 +77,9 @@ export async function openTab(url: string) {
         await send('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', ...enter }, sessionId);
         await send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter }, sessionId);
       },
+      // The left mouse button goes down there, and stays down.
+      pressMouse: (x: number, y: number) =>
+        send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }, sessionId),
       close,
     };
   } catch (error) {

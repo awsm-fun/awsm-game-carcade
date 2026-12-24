@@ -345,6 +345,34 @@ static void test_events_one_by_one(void) {
     said_take(&said, 240, 235, false, &draw, &tell);
     CHECK(tell.count == 0);
 
+    // A repair goes back further than anything is remembered. What was told then
+    // isn't told again...
+    said_begin(&said);
+    hear(100, SIM_EVENT_WRECK, 2, 0);
+    int wrecks = 0;
+    for (uint32_t t = 101; t <= 260; ++t) {
+        said_take(&said, t, t - 36, false, &draw, &tell);
+        wrecks += tell.count;
+    }
+    CHECK(wrecks == 1);
+    said_rewind(&said, 60);
+    hear(100, SIM_EVENT_WRECK, 2, 0);
+    said_take(&said, 260, 224, false, &draw, &tell);
+    CHECK(draw.count == 0 && tell.count == 0);
+    // ...nor what is still remembered, however much else happens on the way there.
+    said_begin(&said);
+    hear(1000, SIM_EVENT_WRECK, 2, 0);
+    said_take(&said, 1000, 1000, false, &draw, &tell);
+    CHECK(tell.count == 1);
+    said_rewind(&said, 0);
+    for (uint32_t t = 1; t < 900; ++t) {
+        hear(t, SIM_EVENT_PROP, 0, 1);
+        hear(t, SIM_EVENT_SHOT, 1, -1);
+    }
+    hear(1000, SIM_EVENT_WRECK, 2, 0);
+    said_take(&said, 1000, 1000, false, &draw, &tell);
+    CHECK(draw.count == 0 && tell.count == 0);
+
     // After a long sleep nobody wants to hear all that was missed.
     said_begin(&said);
     for (uint32_t t = 0; t < 3000; ++t) {

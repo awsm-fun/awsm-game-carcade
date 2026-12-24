@@ -253,6 +253,7 @@ app/                  the C app: a CMake project (CMakeLists.txt, CMakePresets.j
     physics.c         Box3D world creation, its assert hook, collider → shape
     camera.c          orbit camera, click-to-ray picking
     fixed_step.c      turns wall-clock time into whole fixed steps
+    frame_clock.c     keeps the time between frames, also after a long absence
     math3d.h          small vector / quaternion / matrix library
     web_main.c        browser entry point (app_start, app_run)
     main.c            native entry point: a headless run with no browser

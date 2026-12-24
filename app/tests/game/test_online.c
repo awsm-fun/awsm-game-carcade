@@ -13,11 +13,13 @@
 #include "game/game.h"
 #include "game/hud.h"
 #include "game/online.h"
+#include "game/replay.h"
 #include "game/rivals.h"
 #include "runtime/bridge.h"
 #include "runtime/check.h"
 #include "runtime/headless.h"
 #include "runtime/runtime.h"
+#include "sim/block.h"
 
 enum { ME = 1, TICKS_MAX = 4000, WAY_MAX = 512 };
 static constexpr double TICK_MS = 1000.0 / 60.0;
@@ -44,10 +46,12 @@ static struct {
     parcel way[WAY_MAX];
     uint32_t now; // in ticks
     uint32_t sends, signs;
+    uint32_t sent_to[AGREE_PLAYERS]; // bytes
     uint32_t cues[HEADLESS_CUE_KINDS];
     uint32_t commands;
     uint32_t rewinds, lost;
-    bool cheats; // rival 2 presses what no player can
+    bool cheats;  // rival 2 presses what no player can
+    bool differs; // all three say that my game is another one than theirs
     uint32_t delay;
 } t;
 
@@ -70,7 +74,8 @@ static void rival_send(void *context, uint32_t to, const uint8_t *bytes, uint32_
     post(to, ((rival *)context)->seat, ONLINE_PACKET, bytes, length);
 }
 
-// The rivals' games are only a list of moves, so they say nothing about states.
+// The rivals' games are only a list of moves, so they say nothing about states,
+// unless it is to say something else.
 static bool about_a_state(const uint8_t *bytes) {
     return bytes[8 + AGREE_MATCH_BYTES] == STATEMENT_STATE;
 }
@@ -86,7 +91,7 @@ static void rival_sign(void *context, uint32_t ticket, uint32_t block, const uin
                        uint32_t length) {
     (void)block;
     rival *r = context;
-    if (!about_a_state(bytes) && waiting_count[r->seat] < 256) {
+    if ((t.differs || !about_a_state(bytes)) && waiting_count[r->seat] < 256) {
         asked *a = &waiting[r->seat][waiting_count[r->seat]++];
         a->ticket = ticket;
         crypto_ed25519_sign(a->signature, r->secret, bytes, length);
@@ -137,6 +142,7 @@ static void page(void) {
     while (bridge_bytes_pop(bridge_get_bytes(t.bridge, BRIDGE_BYTES_APP_TO_DOM), &message, bytes)) {
         if (message.type == ONLINE_SEND) {
             t.sends += 1;
+            t.sent_to[message.u[0]] += message.length;
             post(message.u[0], ME, ONLINE_PACKET, bytes, message.length);
         } else if (message.type == ONLINE_SIGN && !about_a_state(bytes)) {
             t.signs += 1;
@@ -207,7 +213,7 @@ static void run(uint32_t ticks, how is, bool quiet) {
         runtime_read_messages(&t.runtime);
         runtime_follow(&t.runtime, now_ms - 5.0, -1.0);
         t.rewinds += online_status().rewound > 0 ? 1 : 0;
-        if (is == SEEN) {
+        if (is == SEEN && game_online()) { // or else the frames set the pace again
             runtime_follow(&t.runtime, now_ms, now_ms - 0.3);
             empty_rings();
             // What the renderer waits for is there: the moment one step ago.
@@ -226,12 +232,14 @@ static online_setup setup_of_the_match(void) {
     return setup;
 }
 
-static void begin(uint32_t delay) {
+static void begin_with(uint32_t delay, bool early) {
     memset(&t, 0, sizeof t);
     t.delay = delay;
     t.bridge = bridge_create((float)APP_STEP_HZ);
     runtime_init(&t.runtime, t.bridge);
-    game_headless_scene(t.bridge, false);
+    if (!early) {
+        game_headless_scene(t.bridge, false);
+    }
     runtime_step(&t.runtime, (float)(TICK_MS / 1000.0));
     empty_rings();
     memset(t.cues, 0, sizeof t.cues);
@@ -262,6 +270,10 @@ static void begin(uint32_t delay) {
         // tick that is played again is written again.
         r->agree = p == ME ? nullptr : agree_create(&is);
     }
+}
+
+static void begin(uint32_t delay) {
+    begin_with(delay, false);
 }
 
 static void end(void) {
@@ -344,19 +356,25 @@ static void test_hidden(void) {
     begin(5);
     run(300, SEEN, false);
     headless_key(t.bridge, BRIDGE_KEY_FORWARD, true);
+    bridge_record mouse = {.type = BRIDGE_EV_POINTER_DOWN};
+    CHECK(bridge_ring_push(bridge_get_ring(t.bridge, BRIDGE_RING_DOM_TO_APP), &mouse));
     run(60, SEEN, false);
     // As the page does when it is hidden.
     headless_key(t.bridge, BRIDGE_KEY_FORWARD, false);
+    mouse = (bridge_record){.type = BRIDGE_EV_POINTER_UP, .u = {BRIDGE_BUTTON_CANCELLED}};
+    CHECK(bridge_ring_push(bridge_get_ring(t.bridge, BRIDGE_RING_DOM_TO_APP), &mouse));
     headless_menu(t.bridge, GAME_MENU_PAUSE, 0);
     uint32_t tick = sim_get()->tick, step = t.runtime.step, sends = t.sends, signs = t.signs;
     run(600, HIDDEN, false);
     CHECK(sim_get()->tick >= tick + 590);
     CHECK(online_status().settled_tick > tick + 500);
     CHECK(t.sends > sends + 600 && t.signs > signs + 100);
-    // The key that was let go is let go for everyone.
+    // What was let go is let go for everyone.
     sim_input mine;
+    memcpy(&mine, &t.rivals[0].played[tick - 20][ME], sizeof mine);
+    CHECK(mine.drive == 127 && (mine.buttons & SIM_BUTTON_FIRE) != 0);
     memcpy(&mine, &t.rivals[0].played[tick + 300][ME], sizeof mine);
-    CHECK(mine.drive == 0);
+    CHECK(mine.drive == 0 && mine.buttons == 0);
     CHECK(t.runtime.step == step);
     bridge_record rec;
     CHECK(!bridge_ring_pop(bridge_get_ring(t.bridge, BRIDGE_RING_APP_TO_RENDERER), &rec));
@@ -440,6 +458,105 @@ static void test_a_short_tap(void) {
     end();
 }
 
+// The picture is that of the match, from my seat, and what I press gets there.
+static void check_all_is_well(void) {
+    CHECK(game_online());
+    CHECK(t.runtime.game.screen == GAME_SCREEN_PLAY);
+    CHECK(t.runtime.game.me == ME && t.runtime.game.watched == ME);
+    const bridge_snapshot_header *snapshot = newest();
+    const bridge_pose *poses = bridge_snapshot_poses(newest());
+    CHECK(snapshot->pose_count > SLOT_CARS + SIM_CARS);
+    for (int c = 0; c < SIM_CARS; ++c) {
+        const sim_car *car = &sim_get()->cars[c];
+        CHECK((poses[SLOT_CARS + c].flags & BRIDGE_POSE_ACTIVE) != 0);
+        CHECK_NEAR(poses[SLOT_CARS + c].position[0], car->position.x, 0.5);
+        CHECK_NEAR(poses[SLOT_CARS + c].position[2], car->position.z, 0.5);
+    }
+    headless_key(t.bridge, BRIDGE_KEY_HORN, true);
+    uint32_t tick = sim_get()->tick;
+    run(40, SEEN, true);
+    headless_key(t.bridge, BRIDGE_KEY_HORN, false);
+    run(20, SEEN, true);
+    sim_input mine;
+    memcpy(&mine, &t.rivals[0].played[tick + 20][ME], sizeof mine);
+    CHECK((mine.buttons & SIM_BUTTON_HORN) != 0);
+}
+
+// The match doesn't wait for the scene, and doesn't end when it is loaded again.
+static void test_the_scene_comes_when_it_likes(void) {
+    begin_with(5, true);
+    run(90, SEEN, true);
+    CHECK(sim_get()->tick > 60 && t.runtime.game.screen == GAME_SCREEN_PLAY);
+    game_headless_scene(t.bridge, false);
+    uint32_t tick = sim_get()->tick;
+    run(30, SEEN, true);
+    CHECK(sim_get()->tick >= tick + 28);
+    check_all_is_well();
+    // Again in the middle of it, as when anti-aliasing is changed.
+    run(120, SEEN, false);
+    game_headless_scene(t.bridge, false);
+    tick = sim_get()->tick;
+    uint32_t commands = t.commands;
+    run(30, SEEN, true);
+    CHECK(sim_get()->tick >= tick + 28);
+    CHECK(t.commands > commands + SIM_CARS); // everything is there once more
+    check_all_is_well();
+    end();
+}
+
+// The others say twice that my game isn't theirs. It is built anew, the second time
+// from the start, and the page isn't told of the same wrecks again.
+static void test_a_repair_tells_nothing_twice(void) {
+    begin(5);
+    headless_key(t.bridge, BRIDGE_KEY_FORWARD, true);
+    headless_key(t.bridge, BRIDGE_KEY_FIRE, true);
+    // Two seconds after a wreck: it isn't remembered any more, but not so old yet that
+    // nobody would hear of it.
+    for (int i = 0; i < 1500 && t.cues[SIM_EVENT_WRECK] == 0; ++i) {
+        run(1, SEEN, false);
+    }
+    run(80, SEEN, false);
+    CHECK(t.cues[SIM_EVENT_WRECK] == 1 && online_status().repairs == 0);
+    t.differs = true;
+    run(300, SEEN, false);
+    headless_key(t.bridge, BRIDGE_KEY_FORWARD, false);
+    headless_key(t.bridge, BRIDGE_KEY_FIRE, false);
+    run(180, SEEN, true);
+    CHECK(online_status().repairs == 2);
+    CHECK(t.cues[SIM_EVENT_WRECK] > 0);
+    compare_with_a_straight_run();
+    end();
+}
+
+// A match that outgrows its saves can't be played on: back to the title.
+static void test_too_big_to_save(void) {
+    begin(5);
+    run(60, SEEN, false);
+    CHECK(game_online());
+    CHECK(block_alloc(REPLAY_SAVE_BYTES) != nullptr);
+    run(30, SEEN, false);
+    CHECK(!game_online() && t.runtime.game.screen == GAME_SCREEN_TITLE);
+    end();
+}
+
+// A player whose link is new may know nothing any more: they are told all of it again.
+static void test_a_new_link(void) {
+    uint32_t sent[2];
+    for (int is_new = 0; is_new < 2; ++is_new) {
+        begin(5);
+        run(300, SEEN, false);
+        if (is_new == 1) {
+            to_game(ONLINE_CONNECTED, 3, nullptr, 0);
+        }
+        memset(t.sent_to, 0, sizeof t.sent_to);
+        run(5, SEEN, false);
+        sent[is_new] = t.sent_to[3];
+        end();
+    }
+    printf("sent in five ticks: %u bytes, over a new link %u\n", sent[0], sent[1]);
+    CHECK(sent[1] > sent[0]);
+}
+
 static void test_impossible_moves_are_refused(void) {
     begin(5);
     run(30, SEEN, false);
@@ -486,6 +603,10 @@ static void test_bad_setups(void) {
 int main(void) {
     test_bad_setups();
     test_nobody_there();
+    test_the_scene_comes_when_it_likes();
+    test_a_repair_tells_nothing_twice();
+    test_too_big_to_save();
+    test_a_new_link();
     test_a_short_tap();
     test_impossible_moves_are_refused();
     test_after_a_sleep();

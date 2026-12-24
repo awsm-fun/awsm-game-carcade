@@ -27,7 +27,8 @@ typedef struct said_event {
 
 typedef struct said_state {
     int count;
-    int gone; // how many of them aren't `here`
+    int gone;           // how many of them aren't `here`
+    uint32_t forgotten; // everything before this tick: it was said, and is forgotten
     said_event list[SAID_MAX];
 } said_state;
 

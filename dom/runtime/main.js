@@ -498,7 +498,7 @@ function main() {
   // when. What it means is decided in the game. Pointer
   // capture keeps a drag going when it leaves the canvas.
 
-  let drag = null; // { id, x, y } of the pressed pointer, in CSS pixels
+  let drag = null; // { id, type, x, y } of the pressed pointer, in CSS pixels
 
   // Client (CSS pixel) coordinates → normalized device coordinates: x right,
   // y up, both -1..1 across the canvas.
@@ -528,7 +528,7 @@ function main() {
     try {
       canvas.setPointerCapture(event.pointerId);
     } catch {}
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    drag = { id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY };
     const [x, y] = toNdc(event.clientX, event.clientY);
     app?.bridge?.setPointer(x, y, event.buttons);
     app?.bridge?.sendPointerDown(event.button, x, y, pointerKind(event), event.timeStamp);
@@ -570,6 +570,11 @@ function main() {
   }
   canvas.addEventListener('pointerup', endPress);
   canvas.addEventListener('pointercancel', endPress);
+  // A hidden page doesn't hear of the release, and a match with others goes on.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || !drag) return;
+    endPress({ type: 'pointercancel', pointerId: drag.id, pointerType: drag.type, timeStamp: performance.now() });
+  });
 
   canvas.addEventListener(
     'wheel',

@@ -1,7 +1,7 @@
 // RUNTIME: shared by every game; your game goes in app/src/game/ and dom/game.js
 //
-// Tests for fixed_step.c: frame times in, whole steps out, each snapshot
-// stamped with the moment its step stands for. No scene is ever described,
+// Tests for fixed_step.c and frame_clock.c: frame times in, whole steps out, each
+// snapshot stamped with the moment its step stands for. No scene is ever described,
 // so of your game's hooks only game_init runs: this holds whatever the game
 // is.
 
@@ -14,6 +14,7 @@
 #include "runtime/bridge.h"
 #include "runtime/check.h"
 #include "runtime/fixed_step.h"
+#include "runtime/frame_clock.h"
 #include "runtime/runtime.h"
 
 // Snapshot `step`, as the renderer would find it: step N is in ring entry
@@ -60,7 +61,34 @@ static void test_snapshot_times_follow_the_accumulator(void) {
     bridge_destroy(bridge);
 }
 
+// The renderer's frame times wrap every 71 minutes, and a tab can be hidden for any
+// length of time: right after it the clock is right, and goes on.
+static void test_the_clock_after_any_absence(void) {
+    for (int minutes = 0; minutes <= 300; minutes += 3) {
+        frame_clock clock = {.period_ms = 1000.0 / 60.0};
+        const int64_t start = 1'782'000'000'000'000; // about now, in microseconds
+        int64_t own = start;
+        for (int frame = 0; frame < 120; ++frame) {
+            own += 16'667;
+            frame_clock_frame(&clock, (uint32_t)(own - 300), own);
+        }
+        CHECK(clock.now_us == own - 300);
+        own += minutes * 60 * INT64_C(1'000'000);
+        for (int frame = 0; frame < 3; ++frame) {
+            own += 16'667;
+            frame_clock_frame(&clock, (uint32_t)(own - 300), own);
+            CHECK(clock.now_us == own - 300 && clock.frame_us == own - 300);
+        }
+        CHECK_NEAR(clock.period_ms, 16.667, 0.1);
+        // Between frames it goes by this thread's own clock, and never back.
+        frame_clock_advance(&clock, own + 5000);
+        frame_clock_frame(&clock, (uint32_t)(own + 4000), own + 5100);
+        CHECK(clock.now_us == own + 5000 && clock.frame_us == own + 4000);
+    }
+}
+
 int main(void) {
+    test_the_clock_after_any_absence();
     test_snapshot_times_follow_the_accumulator();
     return check_report();
 }

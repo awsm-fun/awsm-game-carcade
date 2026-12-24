@@ -109,6 +109,40 @@ test('hidden, a match against bots stands still', async () => {
   }
 });
 
+// The browser never says that a mouse button came up in another tab. In a match with
+// others the gun would go on firing all the while.
+test('hidden, the mouse lets go', async () => {
+  const { tab, screen, hide } = await openGame();
+  try {
+    await screen('title');
+    await tab.pressEnter();
+    await screen('play');
+    await tab.evaluate(() => {
+      const { bridge } = (window as any).__awsm;
+      const ups = ((window as any).ups = [] as number[]);
+      const send = bridge.sendPointerUp.bind(bridge);
+      bridge.sendPointerUp = (button: number, ...rest: unknown[]) => {
+        ups.push(button);
+        return send(button, ...rest);
+      };
+    });
+    const heat = () =>
+      tab.evaluate(async () => {
+        const path = './layout.js';
+        const { HUD } = await import(path);
+        return (window as any).__awsm.hud[HUD.HEAT] as number;
+      });
+    const ups = () => tab.evaluate(() => (window as any).ups as number[]);
+    await tab.pressMouse(400, 300);
+    await expect.poll(heat, { timeout: 15_000 }).toBeGreaterThan(0.1); // it fires, once the match has begun
+    expect(await ups()).toEqual([]);
+    await hide();
+    await expect.poll(ups).toEqual([0xffffffff]); // BUTTON_CANCELLED
+  } finally {
+    await tab.close();
+  }
+});
+
 // A match starts in a hidden tab, with three others who never answer. Up to three
 // seconds of it can be played like that, and the talking goes on, without one frame.
 test('hidden, a match with others goes on', async () => {
