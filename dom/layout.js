@@ -33,8 +33,10 @@ export const LAYOUT = {
     SPEED_MARKS: 27,
     ARMOUR_MARKS: 28,
     GRIP_MARKS: 29,
-    CARS: 30,
-    SOUND: 74, // for audio/mixer/src/layout.rs
+    SPECIAL: 30,
+    SPECIAL_KIND: 31,
+    CARS: 32,
+    SOUND: 76, // for audio/mixer/src/layout.rs
   },
   // GAME_HUD_CAR_*: the same for each car
   game_hud_car: {
@@ -93,9 +95,16 @@ export const LAYOUT = {
     ZAP: 18,
     STICK: 19,
     SNAP: 20,
+    SPECIAL: 21,
+    HOOK: 22,
+    LOOSE: 23,
+    REELS: 24,
+    JACKPOT: 25,
+    BALL: 26,
   },
   // SIM_PICKUP_*: the weapons, then the rest
-  sim_pickup: { ROCKET: 0, SEEKER: 1, PINBALL: 2, GUM: 3, ZAPPER: 4, REMOTE: 5, SKYROCKET: 6, REPAIR: 7, TURBO: 8, SHIELD: 9 },
+  sim_pickup: { ROCKET: 0, SEEKER: 1, PINBALL: 2, GUM: 3, ZAPPER: 4, REMOTE: 5, SKYROCKET: 6, REPAIR: 7, TURBO: 8, SHIELD: 9, JACKPOT: 10 },
+  sim_jackpot: { NONE: 0, MOON: 1, SWAP: 2, TURBO: 3, ARSENAL: 4, TILT: 5 },
 };
 
 export const SCREEN = LAYOUT.game_screen;

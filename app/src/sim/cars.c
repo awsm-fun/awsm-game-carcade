@@ -11,6 +11,7 @@ static const car_spec SPECS[CAR_KINDS] = {
     [CAR_MARLIN] =
         {
             .name = "Marlin",
+            .special = CAR_SPECIAL_HARPOON,
             .speed_marks = 4,
             .armour_marks = 3,
             .grip_marks = 4,
@@ -49,6 +50,7 @@ static const car_spec SPECS[CAR_KINDS] = {
     [CAR_ZEST] =
         {
             .name = "Zest",
+            .special = CAR_SPECIAL_PIPS,
             .speed_marks = 4,
             .armour_marks = 1,
             .grip_marks = 5,
@@ -66,7 +68,7 @@ static const car_spec SPECS[CAR_KINDS] = {
             .axle_front = 1.02f,
             .axle_back = -1.0f,
             .mass = 900.0f,
-            .health = 88.0f,
+            .health = 80.0f,
             .centre_height = 0.38f,
             .inertia = 1.45f,
             .travel = 0.3f,
@@ -87,6 +89,7 @@ static const car_spec SPECS[CAR_KINDS] = {
     [CAR_REPO] =
         {
             .name = "Repo",
+            .special = CAR_SPECIAL_BALL,
             .speed_marks = 2,
             .armour_marks = 5,
             .grip_marks = 2,
@@ -126,6 +129,7 @@ static const car_spec SPECS[CAR_KINDS] = {
     [CAR_COMET] =
         {
             .name = "Comet",
+            .special = CAR_SPECIAL_AFTERBURN,
             .speed_marks = 5,
             .armour_marks = 2,
             .grip_marks = 3,

@@ -284,6 +284,63 @@ body:not([data-screen='play']) .match {
   color: var(--cream);
 }
 
+.shout.jackpot {
+  font-size: 3.4em;
+  color: #ff9ad5;
+}
+
+/* The slot machine: three windows, and a strip of pictures behind each. */
+.reels {
+  display: grid;
+  grid-template-columns: repeat(3, 4.6em);
+  gap: 0.4em;
+  padding: 0.6em;
+  background: #ffd84a;
+  border-radius: 0.5em;
+  box-shadow: 0 0.4em 0 #a8660f;
+  animation: shout 0.22s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.reel {
+  height: 4.6em;
+  overflow: hidden;
+  background: var(--cream);
+  border-radius: 0.25em;
+  box-shadow: inset 0 0.7em 0.7em -0.5em #0007, inset 0 -0.7em 0.7em -0.5em #0007;
+}
+
+.strip {
+  transform: translateY(-100%);
+  margin-top: 4.6em;
+  animation: reel calc(var(--turn) * var(--stop)) cubic-bezier(0.25, 0.6, 0.3, 1.04);
+}
+
+@keyframes reel {
+  from {
+    transform: translateY(0);
+  }
+}
+
+.strip svg {
+  display: block;
+  width: 3em;
+  height: 4.6em;
+  margin: 0 auto;
+  fill: none;
+  stroke: var(--plum);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.reels .small {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-weight: 800;
+  color: var(--plum);
+  text-shadow: none;
+}
+
 @keyframes shout {
   from {
     transform: scale(1.7) skewX(-12deg);
@@ -350,6 +407,25 @@ body:not([data-screen='play']) .match {
 
 .bar.turbo > i {
   background: linear-gradient(90deg, #ff7a2e, #ffd84a);
+}
+
+.bar.special > i {
+  background: linear-gradient(90deg, #6d3df0, #ff4fae);
+  opacity: 0.6;
+}
+
+.bar.special:is(.ready, .now) > i {
+  opacity: 1;
+}
+
+.bar.special.ready {
+  animation: arm-ready 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes arm-ready {
+  to {
+    box-shadow: 0 0 0.9em #ff4fae;
+  }
 }
 
 .bar.heat > i {
@@ -670,7 +746,7 @@ body:not([data-screen='play']) .match {
 
 /* ── Less motion ───────────────────────────────────────────────────────── */
 
-body.calm :is(.shout, .match-hurt.now, .bar, .bar > i, .match-threat span) {
+body.calm :is(.shout, .match-hurt.now, .bar, .bar > i, .match-threat span, .reels, .strip, .arm.out) {
   animation: none;
 }
 
@@ -779,6 +855,15 @@ body.calm .match-threat span {
 .touch > .touch-parry {
   --at-x: 2.75;
   --at-y: 1.25;
+}
+.touch > .touch-special {
+  --at-x: 1.55;
+  --at-y: 2.6;
+  opacity: 0.45;
+}
+.touch > .touch-special.ready {
+  opacity: 1;
+  border-color: #ff4fae;
 }
 .touch > .touch-next {
   --at-x: 0.35;

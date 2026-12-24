@@ -194,6 +194,23 @@ return TransparentShadingOutput(vec4<f32>(vec3<f32>(0.006, 0.005, 0.005) * dark,
 """
 
 
+# A rope or a chain between two things: the mesh lies along +Z and is `whole` metres long.
+# The game says how far apart the ends are (`long`) and how deep it hangs (`sag`).
+ROPE_VERTEX = """
+let m = input.material;
+let part = input.position.z / m.whole;
+let at = vec3<f32>(input.position.xy, m.long * part) - vec3<f32>(0.0, m.sag * 4.0 * part * (1.0 - part), 0.0);
+return VertexDisplaceOutput(at, input.normal, input.tangent);
+"""
+
+ROPE = """
+let n = normalize(input.world_normal);
+let c = material_vertex_color(input, 0u).rgb;
+let sun = max(dot(n, vec3<f32>(0.595, 0.259, 0.761)), 0.0);
+return OpaqueShadingOutput(c * (sample_ibl_diffuse(n) + vec3<f32>(3.3, 2.0, 1.05) * sun), 1.0);
+"""
+
+
 def add(scene):
     lit = ["vertex_color", "textures", "camera", "frame_globals"]
     return {
@@ -201,6 +218,8 @@ def add(scene):
         "sea": scene.shader("sea", SEA, [("deep", "color3", [0.012, 0.075, 0.085]), ("shallow", "color3", [0.05, 0.32, 0.27])],
                             ["ibl", "camera", "frame_globals"], ["normals", "view_dir"]),
         "fx": scene.shader("fx", FX, FX_UNIFORMS, lit, alpha="blend", double_sided=True, vertex=FX_VERTEX),
+        "rope": scene.shader("rope", ROPE, [("whole", "f32", 1.0), ("long", "f32", 1.0), ("sag", "f32", 0.0)],
+                             ["vertex_color", "ibl"], ["normals"], vertex=ROPE_VERTEX),
         "shield": scene.shader("shield", SHIELD, [("color", "color3", [0.10, 0.75, 1.0]), ("strength", "f32", 3.0)], lit,
                                ["normals", "view_dir"], alpha="blend", double_sided=True),
         "beam": scene.shader("beam", BEAM, [], lit, ["normals", "view_dir"], alpha="blend", double_sided=True),

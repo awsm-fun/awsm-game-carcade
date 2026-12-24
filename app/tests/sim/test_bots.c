@@ -18,11 +18,11 @@ static constexpr double TICKS = 5.0 * 60.0 * (double)SIM_HZ;
 
 typedef struct tally {
     int matches;
-    double wrecks, by[SIM_BY_FALL + 1], alone, damage[SIM_BY_FALL + 1];
+    double wrecks, by[SIM_HOWS], alone, damage[SIM_HOWS];
     double pickups, launches, with[SIM_WEAPONS], parries, stuck, driven, best;
     double score[SIM_TEMPERS], won[SIM_TEMPERS];
     struct {
-        double won, score, wrecks, deaths, falls;
+        double won, score, wrecks, deaths, falls, specials;
     } cars[CAR_KINDS];
 } tally;
 
@@ -52,6 +52,9 @@ static void play(tally *t, uint32_t seed, int skill) {
                 t->launches += 1.0;
                 t->with[e->other] += 1.0;
             }
+            if (e->type == SIM_EVENT_SPECIAL) {
+                t->cars[m->cars[e->car].kind].specials += 1.0;
+            }
             t->parries += e->type == SIM_EVENT_PARRY && e->value > 0.0f;
         }
         for (int c = 0; c < SIM_CARS; ++c) {
@@ -80,19 +83,22 @@ static void print_cars(const tally *t) {
     double n = t->matches;
     for (int k = 0; k < CAR_KINDS; ++k) {
         printf(
-            "  %-6s wins %4.1f%%: %4.0f points, %.1f wrecks, is wrecked %.1f times (%.1f alone)\n",
+            "  %-6s wins %4.1f%%: %4.0f points, %.1f wrecks, is wrecked %.1f times (%.1f alone), "
+            "%.0f specials\n",
             car_get_spec(k)->name, 100.0 * t->cars[k].won / n, t->cars[k].score / n,
-            t->cars[k].wrecks / n, t->cars[k].deaths / n, t->cars[k].falls / n);
+            t->cars[k].wrecks / n, t->cars[k].deaths / n, t->cars[k].falls / n,
+            t->cars[k].specials / n);
     }
 }
 
 static void print(const tally *t, int skill) {
     static const char *const HOW[] = {"gun",    "rocket",    "seeker", "pinball", "gum",  "zapper",
-                                      "remote", "skyrocket", "blast",  "ram",     "wall", "fall"};
+                                      "remote", "skyrocket", "blast",  "ram",     "wall", "fall",
+                                      "pip",    "hook",      "ball",   "fire"};
     double n = t->matches;
     printf("skill %d, %d matches: %.1f wrecks a match (%.1f without a rival's help):", skill,
            t->matches, t->wrecks / n, t->alone / n);
-    for (int i = 0; i <= SIM_BY_FALL; ++i) {
+    for (int i = 0; i < SIM_HOWS; ++i) {
         printf(" %s %.1f", HOW[i], t->by[i] / n);
     }
     printf(
@@ -147,6 +153,8 @@ int main(int argc, char **argv) {
         }
         all.matches += t.matches;
         for (int k = 0; k < CAR_KINDS; ++k) {
+            CHECK(t.cars[k].specials / n >= 1.0); // and what their own car can do
+            all.cars[k].specials += t.cars[k].specials;
             all.cars[k].won += t.cars[k].won;
             all.cars[k].score += t.cars[k].score;
             all.cars[k].wrecks += t.cars[k].wrecks;

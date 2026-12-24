@@ -9,8 +9,9 @@
 //! least left to say, and if it is quieter itself, it isn't played.
 
 use crate::layout::{
-    game_cue, game_hud, game_hud_car, game_screen, game_sound, game_sound_car, game_sound_of,
-    game_sound_shot, sim_event, sim_how, sim_phase, sim_weapon,
+    car_special, game_cue, game_hud, game_hud_car, game_screen, game_sound, game_sound_car,
+    game_sound_of, game_sound_shot, sim_event, sim_how, sim_jackpot, sim_phase, sim_shot,
+    sim_weapon,
 };
 use crate::voices::{Family, Stage, Voice, V3};
 use dsp::settle;
@@ -21,6 +22,8 @@ use weapon::Kind as Fire;
 
 const CARS: usize = 4;
 const SHOTS: usize = game_sound::SHOTS as usize;
+/// The voice in the air that belongs to the burning road.
+const FIRE: usize = SHOTS;
 /// How fast sound is, m/s.
 const SOUND: f32 = 343.0;
 /// How far behind the car you listen, m.
@@ -65,6 +68,8 @@ fn flight_of(weapon: i32) -> Option<Fly> {
         sim_weapon::PINBALL => Some(Fly::Pinball),
         sim_weapon::REMOTE => Some(Fly::Remote),
         sim_weapon::SKYROCKET => Some(Fly::Skyrocket),
+        sim_shot::PIP => Some(Fly::Pip),
+        sim_shot::HOOK => Some(Fly::Hook),
         _ => None,
     }
 }
@@ -173,7 +178,8 @@ pub struct Director {
     pressed: f32,
     impacts: [Slot; 8],
     weapons: [Slot; 11],
-    words: [Slot; 2],
+    /// What you do, what the game tells you, and the slot machine.
+    words: [Slot; 3],
     shots: [Shot; SHOTS],
     lands: [f32; CARS],
     hops: [f32; CARS],
@@ -182,6 +188,10 @@ pub struct Director {
     prop_hit: (f32, f32),
     /// Where the last bolt ended, when, and how many jumps it had made.
     bolt: (V3, f32, u32),
+    /// What each car holds: 1 is the chain of a wrecking ball, 0 a rope.
+    chain: [f32; CARS],
+    /// When each ball last hit something, and how hard.
+    balls: [(f32, f32); CARS],
     bullet: [f32; CARS],
     /// Whether each car still drove, and when it last fell into the sea.
     drove: [bool; CARS],
@@ -198,6 +208,8 @@ pub struct Director {
 }
 
 const GUNS: usize = 4;
+/// The slot machine's among the interface's voices.
+const MACHINE: usize = 2;
 
 impl Default for Director {
     fn default() -> Self {
@@ -222,6 +234,8 @@ impl Default for Director {
             hits: [(-1.0, 0.0); CARS],
             prop_hit: (-1.0, 0.0),
             bolt: ([0.0; 3], -1.0, 0),
+            chain: [0.0; CARS],
+            balls: [(-1.0, 0.0); CARS],
             bullet: [-1.0; CARS],
             drove: [false; CARS],
             splash: [-10.0; CARS],
@@ -247,9 +261,7 @@ impl Director {
 
     /// `hud`: all the game's numbers. `now`: seconds, on a clock of the page's own.
     pub fn frame(&mut self, stage: &mut impl Stage, hud: &[f32], now: f32) {
-        if hud.len()
-            < (game_hud::SOUND + game_sound::SHOT) as usize + SHOTS * game_sound_shot::SIZE as usize
-        {
+        if hud.len() < (game_hud::SOUND + game_sound::COUNT) as usize {
             return;
         }
         let dt = (now - self.now).clamp(0.0, 0.1);
@@ -294,6 +306,7 @@ impl Director {
             );
         }
         self.fly(stage, &sound[game_sound::SHOT as usize..]);
+        self.burn(stage, &sound[game_sound::FIRE as usize..]);
         self.ambience(stage);
         if self.screen == game_screen::PLAY {
             self.warn(stage, hud);
@@ -312,7 +325,7 @@ impl Director {
     pub fn leave(&mut self, stage: &mut impl Stage) {
         self.forget(stage);
         for (family, count) in [
-            (Family::Flight, SHOTS),
+            (Family::Flight, SHOTS + 1),
             (Family::Interface, self.words.len()),
         ] {
             for index in 0..count {
@@ -326,7 +339,7 @@ impl Director {
     /// What is left of the match in the world stops.
     fn forget(&mut self, stage: &mut impl Stage) {
         self.hush(stage);
-        for index in 0..SHOTS {
+        for index in 0..SHOTS + 1 {
             stage.set(
                 Voice {
                     family: Family::Flight,
@@ -380,6 +393,12 @@ impl Director {
                 stage.set(Voice { family, index }, "gain", 0.0);
             }
         }
+        // Its reels would go on clicking.
+        let machine = Voice {
+            family: Family::Interface,
+            index: MACHINE,
+        };
+        stage.set(machine, "gain", 0.0);
         // The triggers go on counting: a worklet hears a change, not a number.
         for slot in self.impacts.iter_mut().chain(self.weapons.iter_mut()) {
             slot.until = 0.0;
@@ -564,6 +583,25 @@ impl Director {
         }
     }
 
+    fn burn(&mut self, stage: &mut impl Stage, fire: &[f32]) {
+        let voice = Voice {
+            family: Family::Flight,
+            index: FIRE,
+        };
+        let much = fire[3];
+        stage.set(voice, "live", if much > 0.0 { 1.0 } else { 0.0 });
+        if much <= 0.0 {
+            return;
+        }
+        let at = v3(fire);
+        let (gain, air, _) = self.hear(at, [0.0; 3], &REACH_FLIGHT);
+        stage.place(voice, at);
+        stage.set(voice, "kind", Fly::Fire as u32 as f32);
+        stage.set(voice, "close", much);
+        stage.set(voice, "air", air);
+        stage.set(voice, "gain", gain * level::FLIGHT * self.world);
+    }
+
     fn ambience(&mut self, stage: &mut impl Stage) {
         let voice = Voice {
             family: Family::Place,
@@ -733,6 +771,72 @@ impl Director {
                 self.fire(stage, kind, on, cue.at, held, &REACH_WEAPON);
             }
             sim_event::SNAP => self.fire(stage, Fire::Snap, 1.0, cue.at, mine, &REACH_WEAPON),
+            sim_event::SPECIAL => {
+                let ball = cue.other() == car_special::BALL as i32;
+                let kind = match u32::try_from(cue.other()) {
+                    Ok(car_special::HARPOON) => Fire::Harpoon,
+                    Ok(car_special::PIPS) => Fire::Pips,
+                    Ok(car_special::BALL) => Fire::Chain,
+                    Ok(car_special::AFTERBURN) => Fire::Ignite,
+                    _ => return,
+                };
+                if let Some(chain) = usize::try_from(car)
+                    .ok()
+                    .and_then(|i| self.chain.get_mut(i))
+                {
+                    *chain = if ball { 1.0 } else { 0.0 };
+                }
+                self.fire(stage, kind, 1.0, cue.at, mine, &REACH_WEAPON);
+            }
+            sim_event::HOOK => {
+                let holds = cue.other() >= 0;
+                if holds {
+                    if let Some(chain) = usize::try_from(car)
+                        .ok()
+                        .and_then(|i| self.chain.get_mut(i))
+                    {
+                        *chain = 0.0;
+                    }
+                }
+                // Both ends of the rope pull.
+                let near = holds && (mine || cue.other() == self.watched as i32);
+                let power = if holds { 1.0 } else { 0.0 };
+                self.fire(stage, Fire::Bite, power, cue.at, near, &REACH_WEAPON);
+            }
+            sim_event::LOOSE => {
+                let chain = usize::try_from(car).ok().and_then(|i| self.chain.get(i));
+                let chain = chain.copied().unwrap_or(0.0);
+                self.fire(stage, Fire::Part, chain, cue.at, mine, &REACH_WEAPON);
+            }
+            sim_event::BALL => {
+                let Some(last) = usize::try_from(car)
+                    .ok()
+                    .and_then(|i| self.balls.get_mut(i))
+                else {
+                    return;
+                };
+                // It rolls and drags behind the car: only a blow is a clang.
+                if cue.value < 2.0 || !fresh(last, self.now, cue.value) {
+                    return;
+                }
+                let held = cue.other() == self.watched as i32;
+                let power = cue.value / 25.0;
+                self.fire(stage, Fire::Clang, power, cue.at, held, &REACH_BLAST);
+            }
+            sim_event::REELS if self.screen == game_screen::PLAY => {
+                self.say(stage, Say::Reels, cue.value);
+            }
+            sim_event::JACKPOT if self.screen == game_screen::PLAY => {
+                let kind = match u32::try_from(cue.other()) {
+                    Ok(sim_jackpot::MOON) => Say::Moon,
+                    Ok(sim_jackpot::SWAP) => Say::Swap,
+                    Ok(sim_jackpot::TURBO) => Say::Turbo,
+                    Ok(sim_jackpot::ARSENAL) => Say::Arsenal,
+                    Ok(sim_jackpot::TILT) => Say::Tilt,
+                    _ => return,
+                };
+                self.say(stage, kind, 1.0);
+            }
             sim_event::PICKUP => self.fire(stage, Fire::Pickup, 1.0, cue.at, mine, &REACH_IMPACT),
             sim_event::POINTS if my_own => {
                 let times = cue.other();
@@ -856,6 +960,12 @@ impl Director {
             Fire::Zap => (0.7, 0.4),
             Fire::Splat if power > 0.5 => (0.6, 0.7),
             Fire::Snap => (0.6, 0.4),
+            Fire::Harpoon | Fire::Ignite => (0.7, 0.6),
+            Fire::Pips => (0.4, 0.7),
+            Fire::Chain => (0.6, 0.6),
+            Fire::Bite if power > 0.5 => (0.7, 0.9),
+            Fire::Part => (0.6, 0.4),
+            Fire::Clang => (power.clamp(0.1, 1.0), 0.6),
             Fire::Bounce => (0.5, 0.4),
             _ => (0.3, 0.3),
         };
@@ -877,9 +987,13 @@ impl Director {
 
     /// The interface speaks. The page uses it for its buttons too.
     pub fn say(&mut self, stage: &mut impl Stage, kind: Say, power: f32) {
-        // One voice for what you do, one for what the game tells you.
-        let button = matches!(kind, Say::Move | Say::Choose | Say::Back);
-        let index = if button { 0 } else { 1 };
+        // One voice for what you do, one for what the game tells you, and one for the slot
+        // machine: points must not stop its reels.
+        let index = match kind {
+            Say::Move | Say::Choose | Say::Back => 0,
+            Say::Reels | Say::Moon | Say::Swap | Say::Turbo | Say::Arsenal | Say::Tilt => MACHINE,
+            _ => 1,
+        };
         let voice = Voice {
             family: Family::Interface,
             index,
@@ -1259,5 +1373,90 @@ mod tests {
             assert!(close > last, "{up}: {close}");
             last = close;
         }
+    }
+
+    /// An event with something in `other`.
+    fn with(kind: u32, car: i32, other: i32, value: f32, at: V3) -> Cue {
+        let mut cue = cue(kind, car, value, at);
+        cue.more[game_cue::OTHER as usize] = other as f32;
+        cue
+    }
+
+    #[test]
+    fn a_rope_snaps_and_a_chain_rattles() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        let at = [4.0, 0.0, 3.0];
+        let ball = car_special::BALL as i32;
+        let harpoon = car_special::HARPOON as i32;
+        // Car 1 swings a ball, car 2 has me on its rope; a parry gives car 1 a rope later.
+        d.cue(&mut s, &with(sim_event::SPECIAL, 1, ball, 0.0, at));
+        d.cue(&mut s, &with(sim_event::SPECIAL, 2, harpoon, 0.0, at));
+        d.cue(&mut s, &with(sim_event::HOOK, 2, 0, 0.0, at));
+        assert_eq!(s.get(Family::Weapon, GUNS + 2, "near"), 1.0, "it holds me");
+        d.cue(&mut s, &with(sim_event::LOOSE, 1, -1, 0.0, at));
+        d.cue(&mut s, &with(sim_event::LOOSE, 2, -1, 0.0, at));
+        d.cue(&mut s, &with(sim_event::HOOK, 1, 3, 0.0, at));
+        d.cue(&mut s, &with(sim_event::LOOSE, 1, -1, 0.0, at));
+        let power = |i| s.get(Family::Weapon, GUNS + i, "power");
+        assert_eq!((power(3), power(4), power(6)), (1.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn a_ball_that_drags_along_is_not_sixty_blows() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        for i in 0..60 {
+            d.frame(&mut s, &hud(game_screen::PLAY), 1.0 + i as f32 / 60.0);
+            let speed = if i % 2 == 0 { 1.0 } else { 3.0 };
+            let at = [4.0, 0.0, 3.0];
+            d.cue(&mut s, &with(sim_event::BALL, 1, -1, speed, at));
+        }
+        let blows = s.triggers(Family::Weapon);
+        assert!((3.0..=8.0).contains(&blows), "{blows}");
+    }
+
+    #[test]
+    fn points_dont_stop_the_reels() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        let pulled = with(sim_event::REELS, 3, 2, 1.8, [9.0, 0.0, 0.0]);
+        d.cue(&mut s, &pulled);
+        d.cue(&mut s, &with(sim_event::POINTS, 0, 1, 100.0, [0.0; 3]));
+        let kind = |s: &Heard, i| s.get(Family::Interface, i, "kind");
+        assert_eq!(kind(&s, MACHINE), Say::Reels as u32 as f32);
+        assert_eq!(s.get(Family::Interface, MACHINE, "power"), 1.8);
+        assert_eq!(kind(&s, 1), Say::Wrecked as u32 as f32);
+        for (result, say) in [
+            (sim_jackpot::MOON, Say::Moon),
+            (sim_jackpot::SWAP, Say::Swap),
+            (sim_jackpot::TURBO, Say::Turbo),
+            (sim_jackpot::ARSENAL, Say::Arsenal),
+            (sim_jackpot::TILT, Say::Tilt),
+        ] {
+            d.cue(
+                &mut s,
+                &with(sim_event::JACKPOT, 3, result as i32, 9.0, [0.0; 3]),
+            );
+            assert_eq!(kind(&s, MACHINE), say as u32 as f32);
+        }
+        // In a pause they stand still.
+        d.cue(&mut s, &pulled);
+        d.frame(&mut s, &hud(game_screen::PAUSED), 1.1);
+        assert_eq!(s.get(Family::Interface, MACHINE, "gain"), 0.0);
+    }
+
+    #[test]
+    fn the_road_burns_until_it_is_out() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut h = hud(game_screen::PLAY);
+        let fire = (game_hud::SOUND + game_sound::FIRE) as usize;
+        h[fire..fire + 4].copy_from_slice(&[6.0, 0.0, 9.0, 0.6]);
+        d.frame(&mut s, &h, 1.0);
+        let live = |s: &Heard| s.get(Family::Flight, FIRE, "live");
+        assert_eq!(live(&s), 1.0);
+        assert_eq!(s.places[&(Family::Flight as usize, FIRE)], [6.0, 0.0, 9.0]);
+        h[fire + 3] = 0.0;
+        d.frame(&mut s, &h, 1.1);
+        assert_eq!(live(&s), 0.0);
     }
 }

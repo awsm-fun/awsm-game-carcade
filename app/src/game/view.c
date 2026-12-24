@@ -7,6 +7,8 @@
 #include "game/hud.h"
 #include "sim/arena.h"
 #include "sim/cars.h"
+#include "sim/drive.h"
+#include "sim/special.h"
 #include "sim/tuning.h"
 
 // Scene nodes. Every slot is a copy. The four cars of a match differ in paint and
@@ -41,10 +43,11 @@ static const char *const PROP_NODES[ARENA_PROP_KINDS] = {
     [ARENA_PROP_BALL] = "prop_ball",
     [ARENA_PROP_BIN] = "prop_bin",
 };
-static const char *const SHOT_NODES[SIM_WEAPONS] = {
+static const char *const SHOT_NODES[SIM_SHOT_KINDS] = {
     [SIM_WEAPON_ROCKET] = "shot_rocket",   [SIM_WEAPON_SEEKER] = "shot_seeker",
     [SIM_WEAPON_PINBALL] = "shot_pinball", [SIM_WEAPON_GUM] = "shot_gum",
     [SIM_WEAPON_REMOTE] = "shot_remote",   [SIM_WEAPON_SKYROCKET] = "shot_skyrocket",
+    [SIM_SHOT_PIP] = "shot_pip",           [SIM_SHOT_HOOK] = "shot_harpoon",
 };
 static const char *const PICKUP_NODES[SIM_PICKUP_KINDS] = {
     [SIM_WEAPON_ROCKET] = "pickup_rocket",       [SIM_WEAPON_SEEKER] = "pickup_seeker",
@@ -52,6 +55,7 @@ static const char *const PICKUP_NODES[SIM_PICKUP_KINDS] = {
     [SIM_WEAPON_ZAPPER] = "pickup_zapper",       [SIM_WEAPON_REMOTE] = "pickup_remote",
     [SIM_WEAPON_SKYROCKET] = "pickup_skyrocket", [SIM_PICKUP_REPAIR] = "pickup_repair",
     [SIM_PICKUP_TURBO] = "pickup_turbo",         [SIM_PICKUP_SHIELD] = "pickup_shield",
+    [SIM_PICKUP_JACKPOT] = "pickup_jackpot",
 };
 
 // The Ferris wheel's middle and size, as in tools/art/boardwalk.py.
@@ -198,12 +202,20 @@ void view_begin(runtime_state *runtime, game_state *game) {
         game->shown_burns[c] = 0;
         game->shown_turbos[c] = false;
         game->shown_gummed[c] = false;
+        game->shown_ropes[c] = 0;
+        game->shown_balls[c] = false;
         runtime_release_slot(runtime, (uint32_t)(SLOT_GUMMED + c));
+        runtime_release_slot(runtime, (uint32_t)(SLOT_ROPES + c));
+        runtime_release_slot(runtime, (uint32_t)(SLOT_BALLS + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_BURNS + c));
         runtime_release_slot(runtime, (uint32_t)(SLOT_TURBOS + c));
         for (int w = 0; w < SIM_WHEELS; ++w) {
             game->skids[c][w].sliding = false;
         }
+    }
+    for (int i = 0; i < SIM_FLAMES; ++i) {
+        game->shown_flames[i] = false;
+        runtime_release_slot(runtime, (uint32_t)(SLOT_FLAMES + i));
     }
     for (int i = 0; i < GAME_SKIDS; ++i) {
         game->skid_left[i] = 0;
@@ -369,6 +381,96 @@ static void step_skids(runtime_state *runtime, game_state *game) {
     }
 }
 
+// ── Special moves ──────────────────────────────────────────────────────────
+
+// Between two places, `length` long if it is loose: then it hangs through.
+static void draw_rope(runtime_state *runtime, game_state *game, int index, uint8_t kind, vec3 from,
+                      vec3 to, float length) {
+    uint32_t slot = (uint32_t)(SLOT_ROPES + index);
+    vec3 way = vec3_sub(to, from);
+    float apart = fmaxf(vec3_length(way), 0.1f);
+    quat rotation = facing(way);
+    if (game->shown_ropes[index] != kind) {
+        game->shown_ropes[index] = kind;
+        show(runtime, slot, kind == 1 ? "rope" : "chain", from, rotation);
+    } else {
+        runtime_set_pose(runtime, slot, from, rotation, false);
+    }
+    // A shallow bow: its depth from how much longer it is than what it spans.
+    float loose = fmaxf(length * length - apart * apart, 0.0f);
+    float sag = fminf(sqrtf(0.1875f * loose), fmaxf(0.5f * (from.y + to.y) - 0.1f, 0.0f));
+    runtime_set_slot_uniform(runtime, slot, "long", apart);
+    runtime_set_slot_uniform(runtime, slot, "sag", sag);
+}
+
+static void draw_ball(runtime_state *runtime, game_state *game, int index, b3BodyId ball) {
+    uint32_t slot = (uint32_t)(SLOT_BALLS + index);
+    bool there = B3_IS_NON_NULL(ball);
+    if (there) {
+        vec3 at = to_vec3(b3ToVec3(b3Body_GetPosition(ball)));
+        quat turned = to_quat(b3Body_GetRotation(ball));
+        if (game->shown_balls[index]) {
+            runtime_set_pose(runtime, slot, at, turned, false);
+        } else {
+            show(runtime, slot, "wrecking_ball", at, turned);
+        }
+    } else if (game->shown_balls[index]) {
+        runtime_release_slot(runtime, slot);
+    }
+    game->shown_balls[index] = there;
+}
+
+static void step_specials(runtime_state *runtime, game_state *game) {
+    const sim_match *match = sim_get();
+    b3Vec3 ends[SIM_CARS]; // of the ropes
+    uint8_t kinds[SIM_CARS] = {0};
+    for (int i = 0; i < SIM_SHOTS; ++i) {
+        const sim_shot *shot = &match->shots[i];
+        if (shot->live && shot->kind == SIM_SHOT_HOOK) {
+            kinds[shot->owner] = 1;
+            ends[shot->owner] = shot->position;
+        }
+    }
+    for (int c = 0; c < SIM_CARS; ++c) {
+        const sim_car *car = &match->cars[c];
+        const car_spec *spec = car_get_spec(car->kind);
+        draw_ball(runtime, game, c, car->ball);
+        b3Vec3 from = car_muzzle(car);
+        if (car->hooked >= 0) {
+            kinds[c] = 1;
+            ends[c] = car_middle(&match->cars[car->hooked]);
+        } else if (B3_IS_NON_NULL(car->rope)) {
+            kinds[c] = 2;
+            ends[c] = b3ToVec3(b3Body_GetPosition(car->ball));
+            b3Vec3 crane = {0.0f, spec->crane > 0.0f ? spec->crane : spec->roof, spec->axle_back};
+            from = b3Add(car->position, b3RotateVector(car->rotation, crane));
+        }
+        if (kinds[c] > 0) {
+            draw_rope(runtime, game, c, kinds[c], to_vec3(from), to_vec3(ends[c]),
+                      kinds[c] == 2 ? BALL_CHAIN : 0.0f);
+        } else if (game->shown_ropes[c] > 0) {
+            game->shown_ropes[c] = 0;
+            runtime_release_slot(runtime, (uint32_t)(SLOT_ROPES + c));
+        }
+    }
+    for (int i = 0; i < SIM_FLAMES; ++i) {
+        const sim_flame *flame = &match->flames[i];
+        uint32_t slot = (uint32_t)(SLOT_FLAMES + i);
+        bool burns = flame->left > 0;
+        vec3 at = vec3_add(to_vec3(flame->position), (vec3){0.0f, 0.08f, 0.0f});
+        // Its place in the list may be used again while it still burns.
+        if (burns != game->shown_flames[i] || flame->left == FLAME_LASTS - 1) {
+            game->shown_flames[i] = burns;
+            show(runtime, slot, burns ? "road_fire" : nullptr, at, to_camera(runtime, at));
+        } else if (burns) {
+            runtime_set_pose(runtime, slot, at, to_camera(runtime, at), false);
+            if (flame->left < 60 && flame->left % 6 == 0) {
+                runtime_set_scale(runtime, slot, 0.2f + 0.8f * (float)flame->left / 60.0f);
+            }
+        }
+    }
+}
+
 static void read_events(runtime_state *runtime, game_state *game, const sim_events *events,
                         bool jumped[SIM_CARS]) {
     const sim_match *match = sim_get();
@@ -408,6 +510,14 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
                 add_puff(runtime, game, "fx_gum", to_vec3(event->where),
                          event->other >= 0 ? 1.6f : 0.8f, 32);
             }
+            break;
+        case SIM_EVENT_BALL:
+            add_puff(runtime, game, event->other >= 0 ? "fx_spark" : "fx_dust",
+                     to_vec3(event->where), clampf(event->value / 8.0f, 0.5f, 1.5f), 26);
+            shake = mine || event->other == game->me ? event->value * 0.012f : 0.0f;
+            break;
+        case SIM_EVENT_HOOK:
+            add_puff(runtime, game, "fx_spark", to_vec3(event->where), 1.3f, 24);
             break;
         case SIM_EVENT_SNAP:
             add_puff(runtime, game, "fx_gum", to_vec3(match->cars[event->car].position), 2.0f, 40);
@@ -459,7 +569,7 @@ static void step_shots(runtime_state *runtime, game_state *game) {
         const sim_shot *shot = &sim_get()->shots[i];
         uint32_t slot = (uint32_t)(SLOT_SHOTS + i);
         bool patch = shot->stuck && shot->kind == SIM_WEAPON_GUM;
-        uint8_t shows = shot->live ? (uint8_t)(shot->kind + 1 + (patch ? SIM_WEAPONS : 0)) : 0;
+        uint8_t shows = shot->live ? (uint8_t)(shot->kind + 1 + (patch ? SIM_SHOT_KINDS : 0)) : 0;
         vec3 position = to_vec3(shot->position);
         quat rotation = facing(to_vec3(shot->velocity));
         if (shot->stuck) {
@@ -488,7 +598,7 @@ static void step_shots(runtime_state *runtime, game_state *game) {
             }
         }
         bool burns = shot->kind == SIM_WEAPON_ROCKET || shot->kind == SIM_WEAPON_SEEKER ||
-                     shot->kind == SIM_WEAPON_SKYROCKET;
+                     shot->kind == SIM_WEAPON_SKYROCKET || shot->kind == SIM_SHOT_PIP;
         if (shows != 0 && burns && shot->age % (shot->kind == SIM_WEAPON_SKYROCKET ? 6 : 3) == 1) {
             vec3 back = vec3_scale(vec3_normalize(to_vec3(shot->velocity)), -0.6f);
             add_puff(runtime, game, "fx_trail", vec3_add(position, back), 1.0f, 42);
@@ -611,7 +721,7 @@ static void step_burns(runtime_state *runtime, game_state *game) {
         }
 
         slot = (uint32_t)(SLOT_TURBOS + c);
-        bool boosts = car->boosting && car->wrecked == 0;
+        bool boosts = (car->boosting || special_burns(car)) && car->wrecked == 0;
         vec3 position = to_vec3(car->position);
         rotation = to_quat(car->rotation);
         if (boosts != game->shown_turbos[c]) {
@@ -653,6 +763,7 @@ void view_step(runtime_state *runtime, game_state *game, const sim_events *event
     step_pickups(runtime, game);
     step_marks(runtime, game);
     step_skids(runtime, game);
+    step_specials(runtime, game);
     step_burns(runtime, game);
     step_effects(runtime, game);
     step_scenery(runtime, game, false);

@@ -9,6 +9,7 @@
 #include "sim/drive.h"
 #include "sim/fight.h"
 #include "sim/nav.h"
+#include "sim/special.h"
 #include "sim/tuning.h"
 
 // Lives in the block, so it is saved and restored with the physics. The block
@@ -97,6 +98,10 @@ static bool is_car(int tag) {
     return tag >= SIM_TAG_CAR && tag < SIM_TAG_CAR + SIM_CARS;
 }
 
+static bool is_ball(int tag) {
+    return tag >= SIM_TAG_BALL && tag < SIM_TAG_BALL + SIM_CARS;
+}
+
 static void read_hits(sim_events *events) {
     b3ContactEvents contacts = b3World_GetContactEvents(match->world);
     for (int i = 0; i < contacts.hitCount; ++i) {
@@ -104,6 +109,21 @@ static void read_hits(sim_events *events) {
         int a = tag_of(hit->shapeIdA);
         int b = tag_of(hit->shapeIdB);
         b3Vec3 normal = hit->normal;
+        if (is_ball(a) || is_ball(b)) {
+            // The clang counts for its owner; `normal` is where the ball was going.
+            int ball = is_ball(a) ? a : b, other = is_ball(a) ? b : a;
+            const sim_car *owner = &match->cars[ball - SIM_TAG_BALL];
+            sim_emit(match, events,
+                     (sim_event){
+                         .type = SIM_EVENT_BALL,
+                         .car = (int8_t)(ball - SIM_TAG_BALL),
+                         .other = (int16_t)(is_car(other) ? other - SIM_TAG_CAR : -1),
+                         .value = hit->approachSpeed,
+                         .where = b3ToVec3(hit->point),
+                         .normal = b3Normalize(b3Body_GetLinearVelocity(owner->ball)),
+                     });
+            continue;
+        }
         if (!is_car(a)) { // the car first, if there is one
             int swap = a;
             a = b;
@@ -153,6 +173,7 @@ static void bring_back(int index, bool wreck, sim_events *events) {
     const arena_place *start = &arena->starts[best];
     b3Vec3 at = {start->position[0], start->position[1] + 0.05f, start->position[2]};
     sim_car *car = &match->cars[index];
+    special_drop(match, index, events);
     car_place(car, at, arena_yaw(start->yaw));
     if (wreck) {
         car->health = car_get_spec(car->kind)->health;
@@ -345,6 +366,12 @@ uint64_t sim_hash(void) {
                            car->bot.pickup};
         mix(&hash, tally, sizeof tally);
         mix(&hash, car->ammo, sizeof car->ammo);
+        float special[] = {car->special, car->rope_length, (float)car->special_left,
+                           (float)car->hooked};
+        mix(&hash, special, sizeof special);
+        if (B3_IS_NON_NULL(car->ball)) {
+            mix_body(&hash, car->ball);
+        }
     }
     for (int i = 0; i < SIM_SHOTS; ++i) {
         const sim_shot *shot = &match->shots[i];
@@ -354,11 +381,17 @@ uint64_t sim_hash(void) {
             mix(&hash, state, sizeof state);
         }
     }
+    for (int i = 0; i < SIM_FLAMES; ++i) {
+        const sim_flame *flame = &match->flames[i];
+        float state[] = {flame->position.x, flame->position.z, (float)flame->left};
+        mix(&hash, state, sizeof state);
+    }
     for (int i = 0; i < match->pickup_count; ++i) {
         uint16_t state[] = {match->pickups[i].kind, match->pickups[i].wait};
         mix(&hash, state, sizeof state);
     }
-    uint32_t clock[] = {match->phase, match->clock};
+    uint32_t clock[] = {match->phase, match->clock, match->jackpot, match->jackpot_reels,
+                        match->jackpot_left};
     mix(&hash, clock, sizeof clock);
     for (int i = 0; i < match->prop_count; ++i) {
         mix_body(&hash, match->props[i].body);

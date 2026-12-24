@@ -26,7 +26,7 @@ enum {
     GAME_SOUND_CAR_KIND = GAME_SOUND_CAR_VELOCITY + 3, // CAR_*
     GAME_SOUND_CAR_SPEED,                              // along its nose, m/s
     GAME_SOUND_CAR_DRIVE,                              // the throttle, -1 .. 1
-    GAME_SOUND_CAR_BOOST,                              // 0 or 1: the turbo
+    GAME_SOUND_CAR_BOOST,                              // 0 or 1: the turbo, or the afterburner
     GAME_SOUND_CAR_WHEELS,                             // on the ground, 0 .. 1
     GAME_SOUND_CAR_SLIP_FRONT,                         // m/s sideways over the ground
     GAME_SOUND_CAR_SLIP_BACK,
@@ -40,19 +40,21 @@ enum {
 
 // For each thing in the air, and a remote that sticks.
 enum {
-    GAME_SOUND_SHOT_KIND,                              // sim_weapon + 1; 0: none
+    GAME_SOUND_SHOT_KIND,                              // sim_weapon or SIM_SHOT_*, + 1; 0: none
     GAME_SOUND_SHOT_SLOT,                              // which one, while it flies
     GAME_SOUND_SHOT_AT,                                // three
     GAME_SOUND_SHOT_VELOCITY = GAME_SOUND_SHOT_AT + 3, // three, m/s
     GAME_SOUND_SHOT_CLOSE = GAME_SOUND_SHOT_VELOCITY +
-        3, // 0 .. 1: a seeker to its target, a remote to its end
+        3, // 0 .. 1: a seeker or a pip to its target, a remote to its end
     GAME_SOUND_SHOT_SIZE,
 };
 
 enum {
     GAME_SOUND_SHOTS = 6, // the nearest that make a sound, swarms last
     GAME_SOUND_SHOT = GAME_SOUND_CARS + SIM_CARS * GAME_SOUND_CAR_SIZE, // the first one's
-    GAME_SOUND_COUNT = GAME_SOUND_SHOT + GAME_SOUND_SHOTS * GAME_SOUND_SHOT_SIZE,
+    // The nearest burning road: where, three, and how much of it burns there, 0 .. 1.
+    GAME_SOUND_FIRE = GAME_SOUND_SHOT + GAME_SOUND_SHOTS * GAME_SOUND_SHOT_SIZE,
+    GAME_SOUND_COUNT = GAME_SOUND_FIRE + 4,
 };
 
 // What something is made of: first the ARENA_SURFACE_*, then a car, then the ARENA_PROP_*.

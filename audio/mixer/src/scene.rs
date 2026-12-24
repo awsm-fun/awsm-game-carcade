@@ -17,7 +17,7 @@ pub fn shot_at(shot: usize, number: u32) -> usize {
 
 /// A match that runs: I am car 0 and look along +Z, the others are 20 m away.
 pub fn hud(screen: u32) -> Vec<f32> {
-    let mut hud = vec![0.0; shot_at(game_sound::SHOTS as usize, 0)];
+    let mut hud = vec![0.0; (game_hud::SOUND + game_sound::COUNT) as usize];
     hud[game_hud::SCREEN as usize] = screen as f32;
     hud[game_hud::PHASE as usize] = sim_phase::PLAY as f32;
     hud[game_hud::CLOCK as usize] = 100.0;

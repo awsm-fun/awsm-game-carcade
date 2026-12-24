@@ -16,7 +16,7 @@
 # `cargo build --release -p engine --features module`.
 #
 # It is one node and not one for each voice: a node with parameters costs the browser about
-# a third of a percent of a core even when it is silent, and there are 36 voices.
+# a third of a percent of a core even when it is silent, and there are 38 voices.
 [workspace]
 members = ["mixer", "sounds/*"]
 default-members = ["mixer"]

@@ -60,9 +60,10 @@ pub const FAMILIES: [FamilySpec; 7] = [
     spec::<impact::Impact>(Family::Impact, "impact", 8, Bus::Effects, true),
     // The first four are the cars' guns.
     spec::<weapon::Weapon>(Family::Weapon, "weapon", 11, Bus::Effects, true),
-    spec::<flight::Flight>(Family::Flight, "flight", 6, Bus::Effects, true),
+    // One for each shot, and the last for burning road.
+    spec::<flight::Flight>(Family::Flight, "flight", 7, Bus::Effects, true),
     spec::<place::Place>(Family::Place, "place", 1, Bus::Effects, false),
-    spec::<interface::Interface>(Family::Interface, "interface", 2, Bus::Effects, false),
+    spec::<interface::Interface>(Family::Interface, "interface", 3, Bus::Effects, false),
 ];
 
 /// One voice.

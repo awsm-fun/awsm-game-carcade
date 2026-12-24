@@ -3,7 +3,22 @@
 #ifndef SIM_DRIVE_H
 #define SIM_DRIVE_H
 
+#include "sim/cars.h"
 #include "sim/sim.h"
+
+// Its middle, where its nose points, and where shots leave it.
+static inline b3Vec3 car_middle(const sim_car *car) {
+    return b3MulAdd(car->position, 0.7f, b3Vec3_axisY);
+}
+
+static inline b3Vec3 car_nose(const sim_car *car) {
+    return b3RotateVector(car->rotation, b3Vec3_axisZ);
+}
+
+static inline b3Vec3 car_muzzle(const sim_car *car) {
+    float ahead = car_get_spec(car->kind)->half_length + 0.2f;
+    return b3Add(car->position, b3RotateVector(car->rotation, (b3Vec3){0.0f, 0.75f, ahead}));
+}
 
 // Creates the car's body at a starting place.
 void car_create(sim_match *match, int index, int kind, const arena_place *place);

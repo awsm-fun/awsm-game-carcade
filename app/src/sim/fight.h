@@ -29,6 +29,9 @@ void fight_wreck(sim_match *match, int victim, int by, sim_how how, sim_events *
 // away, within the cone, and in plain view. `cosine` is the cone's half angle's.
 int fight_aim(const sim_match *match, int index, float range, float cosine, b3Vec3 *way);
 
+// Something new that flies, from the muzzle of car `index`; or null if there is no room.
+sim_shot *fight_new_shot(sim_match *match, int index, int kind);
+
 // The remote car `index` has out, or null. It goes off when its weapon is pressed again.
 const sim_shot *fight_remote(const sim_match *match, int index);
 

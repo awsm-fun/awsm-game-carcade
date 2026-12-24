@@ -6,6 +6,8 @@
 #include <math.h>
 
 #include "sim/drive.h"
+#include "sim/jackpot.h"
+#include "sim/special.h"
 #include "sim/tuning.h"
 
 float sim_random(sim_match *m) {
@@ -15,19 +17,6 @@ float sim_random(sim_match *m) {
     r ^= r << 5;
     m->random = r;
     return (float)(r >> 8) / 16777216.0f;
-}
-
-static b3Vec3 middle(const sim_car *car) {
-    return b3MulAdd(car->position, 0.7f, b3Vec3_axisY);
-}
-
-static b3Vec3 nose(const sim_car *car) {
-    return b3RotateVector(car->rotation, b3Vec3_axisZ);
-}
-
-static b3Vec3 muzzle(const sim_car *car) {
-    float ahead = car_get_spec(car->kind)->half_length + 0.2f;
-    return b3Add(car->position, b3RotateVector(car->rotation, (b3Vec3){0.0f, 0.75f, ahead}));
 }
 
 static bool in_play(const sim_match *m) {
@@ -42,7 +31,7 @@ static bool plain_view(b3Vec3 from, b3Vec3 to) {
 
 int fight_aim(const sim_match *m, int index, float range, float cosine, b3Vec3 *way) {
     const sim_car *car = &m->cars[index];
-    b3Vec3 from = muzzle(car), ahead = nose(car);
+    b3Vec3 from = car_muzzle(car), ahead = car_nose(car);
     int best = -1;
     *way = ahead;
     for (int i = 0; i < SIM_CARS; ++i) {
@@ -50,14 +39,14 @@ int fight_aim(const sim_match *m, int index, float range, float cosine, b3Vec3 *
         if (i == index || other->wrecked > 0) {
             continue;
         }
-        b3Vec3 to = b3Sub(middle(other), from);
+        b3Vec3 to = b3Sub(car_middle(other), from);
         float far = b3Length(to);
         if (far > range || far < 0.5f) {
             continue;
         }
         to = b3MulSV(1.0f / far, to);
         float straight = b3Dot(to, ahead);
-        if (straight > cosine && plain_view(from, middle(other))) {
+        if (straight > cosine && plain_view(from, car_middle(other))) {
             cosine = straight;
             best = i;
             *way = to;
@@ -84,6 +73,11 @@ static void add_points(sim_match *m, int index, int points, int chain, sim_event
                          .where = m->cars[index].position});
 }
 
+// Worth more than a shot: these take driving.
+static bool is_driven(sim_how how) {
+    return how == SIM_BY_RAM || how == SIM_BY_WALL || how == SIM_BY_FALL || how == SIM_BY_BALL;
+}
+
 static void count_wreck(sim_match *m, int victim, int by, sim_how how, sim_events *events) {
     sim_car *lost = &m->cars[victim];
     lost->deaths += 1;
@@ -92,7 +86,7 @@ static void count_wreck(sim_match *m, int victim, int by, sim_how how, sim_event
     } else {
         sim_car *winner = &m->cars[by];
         int points = 100;
-        if (how >= SIM_BY_RAM) {
+        if (is_driven(how)) {
             points += 50;
         }
         if (lost->streak >= 3) {
@@ -144,7 +138,7 @@ static void explode(sim_match *m, b3Vec3 at, float wide, float damage, float pus
     }
     for (int i = 0; i < SIM_CARS; ++i) {
         sim_car *car = &m->cars[i];
-        b3Vec3 away = b3Sub(middle(car), at);
+        b3Vec3 away = b3Sub(car_middle(car), at);
         float far = b3Length(away);
         if (i == spare || far > wide + 1.0f) {
             continue;
@@ -175,6 +169,7 @@ void fight_wreck(sim_match *m, int victim, int by, sim_how how, sim_events *even
     car->shield = 0;
     car->parry = 0;
     car->gummed = 0;
+    special_drop(m, victim, events);
     for (int w = 0; w < SIM_WEAPONS; ++w) {
         car->ammo[w] = 0;
     }
@@ -192,7 +187,7 @@ void fight_wreck(sim_match *m, int victim, int by, sim_how how, sim_events *even
         b3Pos at = b3OffsetPos(b3Body_GetWorldCenter(car->body),
                                b3RotateVector(car->rotation, (b3Vec3){0.5f, 0.0f, 0.6f}));
         b3Body_ApplyLinearImpulse(car->body, up, at, true);
-        explode(m, middle(car), 6.0f, 12.0f, 7.0f, by, victim, SIM_BY_BLAST, events);
+        explode(m, car_middle(car), 6.0f, 12.0f, 7.0f, by, victim, SIM_BY_BLAST, events);
     }
 }
 
@@ -215,6 +210,7 @@ void fight_hurt(sim_match *m, int victim, int by, float amount, sim_how how, sim
     }
     amount = b3MinFloat(amount, car->health);
     car->health -= amount;
+    car->special = b3MinFloat(car->special + SPECIAL_HURT * amount, 1.0f);
     if (by >= 0 && by != victim) {
         car->damage_by[by] += amount;
     }
@@ -232,7 +228,7 @@ void fight_hurt(sim_match *m, int victim, int by, float amount, sim_how how, sim
 
 // ── What flies ─────────────────────────────────────────────────────────────
 
-static sim_shot *new_shot(sim_match *m, int index, sim_weapon kind) {
+sim_shot *fight_new_shot(sim_match *m, int index, int kind) {
     for (int i = 0; i < SIM_SHOTS; ++i) {
         sim_shot *shot = &m->shots[i];
         if (!shot->live) {
@@ -241,7 +237,7 @@ static sim_shot *new_shot(sim_match *m, int index, sim_weapon kind) {
                                .owner = (int8_t)index,
                                .target = -1,
                                .on = -1,
-                               .position = muzzle(&m->cars[index])};
+                               .position = car_muzzle(&m->cars[index])};
             return shot;
         }
     }
@@ -250,7 +246,7 @@ static sim_shot *new_shot(sim_match *m, int index, sim_weapon kind) {
 
 // Lightning needs no time: from car to car, as long as the next one is near.
 static void zap(sim_match *m, int index, sim_events *events) {
-    b3Vec3 way, from = muzzle(&m->cars[index]);
+    b3Vec3 way, from = car_muzzle(&m->cars[index]);
     int victim = fight_aim(m, index, ZAPPER_RANGE, ZAPPER_CONE, &way);
     if (victim < 0) {
         sim_emit(m, events,
@@ -259,7 +255,7 @@ static void zap(sim_match *m, int index, sim_events *events) {
                              .other = -1,
                              .value = 9.0f,
                              .where = from,
-                             .normal = nose(&m->cars[index])});
+                             .normal = car_nose(&m->cars[index])});
         return;
     }
     float damage = ZAPPER_DAMAGE;
@@ -267,7 +263,7 @@ static void zap(sim_match *m, int index, sim_events *events) {
     uint32_t been = 1u << index;
     while (victim >= 0) {
         sim_car *car = &m->cars[victim];
-        b3Vec3 to = middle(car), arc = b3Sub(to, from);
+        b3Vec3 to = car_middle(car), arc = b3Sub(to, from);
         sim_emit(m, events,
                  (sim_event){.type = SIM_EVENT_ZAP,
                              .car = (int8_t)by,
@@ -301,9 +297,9 @@ static void zap(sim_match *m, int index, sim_events *events) {
         int next = -1;
         float best = ZAPPER_JUMP;
         for (int i = 0; i < SIM_CARS; ++i) {
-            float far = b3Distance(middle(&m->cars[i]), to);
+            float far = b3Distance(car_middle(&m->cars[i]), to);
             if ((been & (1u << i)) == 0 && m->cars[i].wrecked == 0 && far < best &&
-                plain_view(to, middle(&m->cars[i]))) {
+                plain_view(to, car_middle(&m->cars[i]))) {
                 best = far;
                 next = i;
             }
@@ -316,7 +312,7 @@ static void zap(sim_match *m, int index, sim_events *events) {
 // Up over the walls, and down around whoever is nearest ahead, in sight or not.
 static void volley(sim_match *m, int index) {
     const sim_car *car = &m->cars[index];
-    b3Vec3 ahead = nose(car), goal = b3MulAdd(car->position, 40.0f, ahead), moves = b3Vec3_zero;
+    b3Vec3 ahead = car_nose(car), goal = b3MulAdd(car->position, 40.0f, ahead), moves = b3Vec3_zero;
     float best = SKYROCKET_FAR;
     for (int i = 0; i < SIM_CARS; ++i) {
         b3Vec3 to = b3Sub(m->cars[i].position, car->position);
@@ -331,12 +327,12 @@ static void volley(sim_match *m, int index) {
     for (int i = 0; i < SKYROCKETS; ++i) {
         // The random numbers are drawn whether or not there is room for the shot.
         float x = 9.0f * (sim_random(m) - 0.5f), z = 9.0f * (sim_random(m) - 0.5f);
-        sim_shot *shot = new_shot(m, index, SIM_WEAPON_SKYROCKET);
+        sim_shot *shot = fight_new_shot(m, index, SIM_WEAPON_SKYROCKET);
         if (shot == nullptr) {
             continue;
         }
         float time = SKYROCKET_TIME + 0.16f * (float)i;
-        shot->position = b3Add(middle(car), (b3Vec3){0.0f, 1.0f, 0.0f});
+        shot->position = b3Add(car_middle(car), (b3Vec3){0.0f, 1.0f, 0.0f});
         shot->damage = SKYROCKET_DAMAGE;
         b3Vec3 to = b3Sub(b3MulAdd(goal, 0.5f * time, moves), shot->position);
         shot->velocity =
@@ -356,7 +352,7 @@ const sim_shot *fight_remote(const sim_match *m, int index) {
 
 static void launch(sim_match *m, int index, sim_weapon kind, sim_events *events) {
     sim_car *car = &m->cars[index];
-    b3Vec3 way = nose(car);
+    b3Vec3 way = car_nose(car);
     if (car->ammo[kind] == 0) {
         return;
     }
@@ -367,7 +363,7 @@ static void launch(sim_match *m, int index, sim_weapon kind, sim_events *events)
                  (sim_event){.type = SIM_EVENT_LAUNCH,
                              .car = (int8_t)index,
                              .other = (int16_t)kind,
-                             .where = muzzle(car),
+                             .where = car_muzzle(car),
                              .normal = way});
         if (kind == SIM_WEAPON_ZAPPER) {
             zap(m, index, events);
@@ -376,7 +372,7 @@ static void launch(sim_match *m, int index, sim_weapon kind, sim_events *events)
         }
         return;
     }
-    sim_shot *shot = new_shot(m, index, kind);
+    sim_shot *shot = fight_new_shot(m, index, (int)kind);
     if (shot == nullptr) {
         return;
     }
@@ -390,11 +386,12 @@ static void launch(sim_match *m, int index, sim_weapon kind, sim_events *events)
         shot->damage = ROCKET_DAMAGE;
     } else if (kind == SIM_WEAPON_SEEKER) {
         shot->target = (int8_t)fight_aim(m, index, 90.0f, SEEKER_CONE, &way);
-        way = nose(car);
+        way = car_nose(car);
         speed = SEEKER_SPEED;
         shot->damage = SEEKER_DAMAGE;
     } else if (kind == SIM_WEAPON_GUM) {
-        shot->position = b3MulAdd(middle(car), -car_get_spec(car->kind)->half_length - 0.5f, way);
+        shot->position =
+            b3MulAdd(car_middle(car), -car_get_spec(car->kind)->half_length - 0.5f, way);
         way = b3Normalize((b3Vec3){-way.x, 0.3f, -way.z});
         speed = 5.0f;
         shot->damage = GUM_DAMAGE;
@@ -403,7 +400,7 @@ static void launch(sim_match *m, int index, sim_weapon kind, sim_events *events)
         speed = REMOTE_SPEED + along;
         shot->damage = REMOTE_DAMAGE;
     } else {
-        way = nose(car);
+        way = car_nose(car);
         way.y = 0.0f;
         way = b3LengthSquared(way) > 0.01f ? b3Normalize(way) : b3Vec3_axisZ;
         speed = PINBALL_SPEED + 0.5f * along;
@@ -423,7 +420,11 @@ static void end_shot(sim_match *m, sim_shot *shot, b3Vec3 at, int direct, sim_ev
     if (shot->kind == SIM_WEAPON_GUM) {
         return; // it fell off, or never found a place: gum doesn't go bang
     }
-    sim_how how = (sim_how)(SIM_BY_ROCKET + shot->kind);
+    if (shot->kind == SIM_SHOT_HOOK) {
+        special_hook(m, shot->owner, -1, at, events);
+        return;
+    }
+    sim_how how = shot->kind == SIM_SHOT_PIP ? SIM_BY_PIP : (sim_how)(SIM_BY_ROCKET + shot->kind);
     if (direct >= 0) {
         fight_hurt(m, direct, shot->owner, shot->damage, how, events);
     }
@@ -434,17 +435,18 @@ static void end_shot(sim_match *m, sim_shot *shot, b3Vec3 at, int direct, sim_ev
         // of its harm this way: it hits nobody, it waits.
         static const struct {
             float shows, push, wide, part;
-        } BLAST[SIM_WEAPONS] = {
+        } BLAST[SIM_SHOT_KINDS] = {
             [SIM_WEAPON_ROCKET] = {5.0f, 8.0f, 5.0f, 0.5f},
             [SIM_WEAPON_SEEKER] = {3.5f, 5.0f, 5.0f, 0.5f},
             [SIM_WEAPON_REMOTE] = {REMOTE_WIDE, 11.0f, REMOTE_WIDE, 1.25f},
             [SIM_WEAPON_SKYROCKET] = {4.0f, 5.0f, 5.0f, 0.8f},
+            [SIM_SHOT_PIP] = {1.8f, 2.5f, 2.0f, 0.5f},
         };
         float wide = BLAST[shot->kind].wide;
         explode(m, at, BLAST[shot->kind].shows, 0.0f, BLAST[shot->kind].push, shot->owner, -1, how,
                 events);
         for (int i = 0; i < SIM_CARS; ++i) {
-            float far = b3Distance(middle(&m->cars[i]), at);
+            float far = b3Distance(car_middle(&m->cars[i]), at);
             if (i != direct && far < wide) {
                 float own = i == shot->owner ? 0.4f : 1.0f;
                 float amount = BLAST[shot->kind].part * shot->damage * (1.0f - far / wide);
@@ -464,7 +466,7 @@ static int car_in_the_way(const sim_match *m, const sim_shot *shot, b3Vec3 step,
         if (car->wrecked > 0 || (i == shot->owner && shot->bounces == 0)) {
             continue;
         }
-        b3Vec3 to = b3Sub(middle(car), shot->position);
+        b3Vec3 to = b3Sub(car_middle(car), shot->position);
         float t = length > 0.0f ? b3ClampFloat(b3Dot(to, step) / length, 0.0f, 1.0f) : 0.0f;
         if (b3DistanceSquared(to, b3MulSV(t, step)) < HIT_RADIUS * HIT_RADIUS && t <= *part) {
             *part = t;
@@ -482,7 +484,7 @@ static bool parried(sim_match *m, sim_shot *shot, int index, sim_events *events)
     int back = shot->owner;
     b3Vec3 way = b3Neg(b3Normalize(shot->velocity));
     if (back != index && m->cars[back].wrecked == 0) {
-        way = b3Normalize(b3Sub(middle(&m->cars[back]), middle(car)));
+        way = b3Normalize(b3Sub(car_middle(&m->cars[back]), car_middle(car)));
     }
     float speed = b3Length(shot->velocity) * 1.2f;
     if (shot->kind == SIM_WEAPON_PINBALL) {
@@ -495,7 +497,7 @@ static bool parried(sim_match *m, sim_shot *shot, int index, sim_events *events)
     shot->age = 0;
     shot->damage *= 1.3f;
     shot->velocity = b3MulSV(speed, way);
-    shot->position = b3MulAdd(middle(car), 2.4f, way);
+    shot->position = b3MulAdd(car_middle(car), 2.4f, way);
     car->parry_wait = 0; // done well, so do it again
     sim_emit(m, events,
              (sim_event){.type = SIM_EVENT_PARRY,
@@ -511,7 +513,7 @@ static void steer_seeker(sim_match *m, sim_shot *shot) {
     b3Vec3 way = b3Normalize(shot->velocity);
     b3Vec3 want = way;
     if (shot->target >= 0 && m->cars[shot->target].wrecked == 0) {
-        want = b3Normalize(b3Sub(middle(&m->cars[shot->target]), shot->position));
+        want = b3Normalize(b3Sub(car_middle(&m->cars[shot->target]), shot->position));
     } else {
         want.y = 0.0f;
     }
@@ -524,7 +526,8 @@ static void steer_seeker(sim_match *m, sim_shot *shot) {
     b3Vec3 off = b3MulSub(want, b3Dot(want, way), way);
     float size = b3Length(off);
     if (size > 0.001f) {
-        float turn = b3MinFloat(SEEKER_TURN * SIM_DT, size);
+        float most = shot->kind == SIM_SHOT_PIP ? PIP_TURN : SEEKER_TURN;
+        float turn = b3MinFloat(most * SIM_DT, size);
         way = b3Normalize(b3MulAdd(way, turn / size, off));
     }
     shot->velocity = b3MulSV(b3Length(shot->velocity), way);
@@ -618,10 +621,10 @@ static void wait_to_go_off(sim_match *m, sim_shot *shot, sim_events *events) {
 }
 
 static void move_shot(sim_match *m, sim_shot *shot, sim_events *events) {
-    static const uint16_t LIFE[SIM_WEAPONS] = {
+    static const uint16_t LIFE[SIM_SHOT_KINDS] = {
         [SIM_WEAPON_ROCKET] = 150,    [SIM_WEAPON_SEEKER] = 300, [SIM_WEAPON_PINBALL] = 420,
         [SIM_WEAPON_GUM] = 300,       [SIM_WEAPON_ZAPPER] = 0,   [SIM_WEAPON_REMOTE] = 300,
-        [SIM_WEAPON_SKYROCKET] = 420,
+        [SIM_WEAPON_SKYROCKET] = 420, [SIM_SHOT_PIP] = 260,      [SIM_SHOT_HOOK] = HOOK_LIFE,
     };
     shot->age += 1;
     if (shot->stuck) {
@@ -632,11 +635,11 @@ static void move_shot(sim_match *m, sim_shot *shot, sim_events *events) {
         }
         return;
     }
-    if (shot->kind == SIM_WEAPON_SEEKER) {
+    if (shot->kind == SIM_WEAPON_SEEKER || shot->kind == SIM_SHOT_PIP) {
         steer_seeker(m, shot);
     } else if (shot->kind == SIM_WEAPON_REMOTE) {
         shot->velocity.y -= 0.35f * SIM_GRAVITY * SIM_DT;
-    } else if (shot->kind != SIM_WEAPON_ROCKET) {
+    } else if (shot->kind != SIM_WEAPON_ROCKET && shot->kind != SIM_SHOT_HOOK) {
         shot->velocity.y -= SIM_GRAVITY * SIM_DT;
     }
     b3Vec3 step = b3MulSV(SIM_DT, shot->velocity);
@@ -658,8 +661,11 @@ static void move_shot(sim_match *m, sim_shot *shot, sim_events *events) {
         }
         if (shot->kind == SIM_WEAPON_REMOTE) {
             // It ends up on the car's skin, not somewhere near it.
-            b3Vec3 out = b3Normalize(b3Sub(at, middle(&m->cars[car])));
-            stick(m, shot, b3MulAdd(middle(&m->cars[car]), 0.75f, out), out, car, events);
+            b3Vec3 out = b3Normalize(b3Sub(at, car_middle(&m->cars[car])));
+            stick(m, shot, b3MulAdd(car_middle(&m->cars[car]), 0.75f, out), out, car, events);
+        } else if (shot->kind == SIM_SHOT_HOOK) {
+            shot->live = false;
+            special_hook(m, shot->owner, car, at, events);
         } else {
             end_shot(m, shot, at, car, events);
         }
@@ -694,7 +700,7 @@ static void move_shot(sim_match *m, sim_shot *shot, sim_events *events) {
 
 static void fire_gun(sim_match *m, int index, sim_events *events) {
     sim_car *car = &m->cars[index];
-    b3Vec3 way, from = muzzle(car);
+    b3Vec3 way, from = car_muzzle(car);
     fight_aim(m, index, GUN_RANGE, GUN_CONE, &way);
     b3QueryFilter filter = b3DefaultQueryFilter();
     filter.maskBits = ~((SIM_CATEGORY_CAR << index) | SIM_CATEGORY_GHOST);
@@ -756,7 +762,7 @@ static void crawl(sim_match *m, int index, sim_events *events) {
         return;
     }
     if (!hopped) {
-        b3Vec3 push = b3MulSV(GUM_SNAP * (car->drive < 0.0f ? -1.0f : 1.0f), nose(car));
+        b3Vec3 push = b3MulSV(GUM_SNAP * (car->drive < 0.0f ? -1.0f : 1.0f), car_nose(car));
         b3Body_SetLinearVelocity(car->body, b3Add(v, push));
     }
     sim_emit(m, events,
@@ -764,7 +770,7 @@ static void crawl(sim_match *m, int index, sim_events *events) {
                          .car = (int8_t)index,
                          .other = -1,
                          .where = car->position,
-                         .normal = nose(car)});
+                         .normal = car_nose(car)});
 }
 
 void fight_act(sim_match *m, int index, const sim_input *input, sim_events *events) {
@@ -835,6 +841,7 @@ void fight_act(sim_match *m, int index, const sim_input *input, sim_events *even
     if (car->gummed > 0) {
         crawl(m, index, events);
     }
+    special_act(m, index, (pressed & SIM_BUTTON_SPECIAL) != 0, events);
     if ((pressed & SIM_BUTTON_PARRY) && car->parry_wait == 0) {
         car->parry = PARRY_TICKS;
         car->parry_wait = PARRY_WAIT;
@@ -843,7 +850,7 @@ void fight_act(sim_match *m, int index, const sim_input *input, sim_events *even
                              .car = (int8_t)index,
                              .other = -1,
                              .where = car->position,
-                             .normal = nose(car)});
+                             .normal = car_nose(car)});
     }
 }
 
@@ -851,7 +858,7 @@ void fight_act(sim_match *m, int index, const sim_input *input, sim_events *even
 
 // How much a hit there hurts: into the side most, on the nose least.
 static float weak_spot(const sim_car *car, b3Vec3 towards) {
-    float ahead = b3Dot(nose(car), towards);
+    float ahead = b3Dot(car_nose(car), towards);
     return ahead > 0.7f ? 0.6f : ahead < -0.7f ? 0.95f : 1.3f;
 }
 
@@ -866,7 +873,7 @@ static void pass_on(sim_match *m, int a, int b, b3Vec3 across, sim_events *event
         int to = shot->on == a ? b : a;
         b3Vec3 out = to == b ? b3Neg(across) : across;
         uint16_t age = shot->age; // passing it on doesn't win time
-        stick(m, shot, b3MulAdd(middle(&m->cars[to]), 0.75f, out), out, to, events);
+        stick(m, shot, b3MulAdd(car_middle(&m->cars[to]), 0.75f, out), out, to, events);
         shot->age = age;
     }
 }
@@ -897,8 +904,13 @@ static void ram(sim_match *m, int a, int b, const b3Vec3 before[SIM_CARS], float
         if (other->parry > 0) {
             damage *= 1.8f;
         }
-        if (other->boosting) {
+        if (special_burns(other)) {
+            damage *= BURN_RAM;
+        } else if (other->boosting) {
             damage *= 1.25f;
+        }
+        if (special_burns(car)) {
+            damage *= BURN_TAKES;
         }
         fight_hurt(m, i == 0 ? a : b, i == 0 ? b : a, b3MinFloat(damage, RAM_MOST), SIM_BY_RAM,
                    events);
@@ -922,10 +934,27 @@ static void ram(sim_match *m, int a, int b, const b3Vec3 before[SIM_CARS], float
     }
 }
 
+// How fast two cars came together. The hit's own speed is along its normal, which says
+// little when a flat nose gets under someone: then what counts is how fast that was
+// level with the ground. Brushing past stays harmless either way.
+static float closing_speed(b3Vec3 a, b3Vec3 b, const sim_event *hit) {
+    b3Vec3 speed = b3Sub(a, b);
+    b3Vec3 level = {hit->normal.x, 0.0f, hit->normal.z};
+    float length = b3Length(level);
+    float into = hit->value * 1.5f;
+    if (length > 0.1f) { // or else one landed on the other
+        into = b3MaxFloat(into, b3AbsFloat(b3Dot(speed, level)) / length);
+    }
+    return b3MinFloat(b3Length(speed), into);
+}
+
 void fight_rams(sim_match *m, const b3Vec3 before[SIM_CARS], const sim_events *hits,
                 sim_events *events) {
     for (int i = 0; i < hits->count; ++i) {
         const sim_event *hit = &hits->list[i];
+        if (hit->type == SIM_EVENT_BALL) {
+            special_ball_hit(m, hit, events);
+        }
         if (hit->type != SIM_EVENT_HIT) {
             continue;
         }
@@ -934,12 +963,11 @@ void fight_rams(sim_match *m, const b3Vec3 before[SIM_CARS], const sim_events *h
             if (m->cars[a].wrecked > 0 || m->cars[b].wrecked > 0) {
                 continue; // a burnt-out hull is only in the way
             }
-            float closing = b3Distance(before[a], before[b]);
             // Any shove counts, if it ends in the sea.
             m->cars[a].last_by = (int8_t)b;
             m->cars[b].last_by = (int8_t)a;
             m->cars[a].last_tick = m->cars[b].last_tick = m->tick;
-            ram(m, a, b, before, b3MinFloat(closing, hit->value * 1.5f), events);
+            ram(m, a, b, before, closing_speed(before[a], before[b], hit), events);
         } else if (hit->other == -1 && hit->value > WALL_FROM) {
             // Your own bad driving costs nothing. Being thrown does.
             sim_car *car = &m->cars[a];
@@ -969,8 +997,9 @@ static uint8_t draw_pickup(sim_match *m, bool good) {
          [SIM_WEAPON_ZAPPER] = 14,
          [SIM_WEAPON_REMOTE] = 14,
          [SIM_WEAPON_SKYROCKET] = 12,
-         [SIM_PICKUP_REPAIR] = 25,
-         [SIM_PICKUP_SHIELD] = 15},
+         [SIM_PICKUP_REPAIR] = 20,
+         [SIM_PICKUP_SHIELD] = 12,
+         [SIM_PICKUP_JACKPOT] = 8},
     };
     int left = (int)(sim_random(m) * 100.0f);
     for (int kind = 0; kind < SIM_PICKUP_KINDS; ++kind) {
@@ -1056,7 +1085,10 @@ static void hand_out(sim_match *m, sim_events *events) {
                 best = i;
             }
         }
-        if (best >= 0 && take(&m->cars[best], pickup->kind)) {
+        bool taken =
+            best >= 0 && (pickup->kind == SIM_PICKUP_JACKPOT ? jackpot_pull(m, best, events)
+                                                             : take(&m->cars[best], pickup->kind));
+        if (taken) {
             pickup->wait = place->good ? PICKUP_BACK_GOOD : PICKUP_BACK;
             sim_emit(
                 m, events,
@@ -1081,6 +1113,8 @@ void fight_start(sim_match *m) {
         car->health = car_get_spec(car->kind)->health;
         car->weapon = -1;
         car->last_by = -1;
+        car->hooked = -1;
+        car->special = SPECIAL_START;
     }
 }
 
@@ -1090,5 +1124,7 @@ void fight_move(sim_match *m, sim_events *events) {
             move_shot(m, &m->shots[i], events);
         }
     }
+    special_burn(m, events);
+    jackpot_step(m, events);
     hand_out(m, events);
 }

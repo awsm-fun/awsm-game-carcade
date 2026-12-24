@@ -165,6 +165,40 @@ static void test_ram(void) {
     CHECK(car(0)->health == 100.0f);
 }
 
+// Every car, from slightly different distances: what a ram does must not depend on
+// which part of a sloping nose happens to touch first.
+static void test_rams_are_fair(void) {
+    for (int kind = 0; kind < CAR_KINDS; ++kind) {
+        float least = 1000.0f, most = 0.0f, brushed = 0.0f;
+        for (int i = 0; i < 24; ++i) {
+            bool past = i >= 12;
+            sim_start(&(sim_setup){
+                .arena = ARENA_PROVING, .seed = 3, .length = 60 * SIM_HZ, .cars = {(uint8_t)kind}});
+            in[0] = in[1] = (sim_input){0};
+            float side = car_get_spec(kind)->half_width + car_get_spec(CAR_MARLIN)->half_width;
+            put(0, past ? side + 0.05f : 0.0f, 0.0f, 0.0f);
+            put(1, 0.0f, (past ? 0.0f : 10.0f) + 0.05f * (float)(i % 12), past ? 0.0f : 1.5708f);
+            put(2, 150.0f, 0.0f, 0.0f);
+            put(3, 150.0f, 80.0f, 0.0f);
+            run(200); // the countdown
+            // Straight at it, or scraping along its side.
+            b3Body_SetLinearVelocity(car(0)->body, (b3Vec3){past ? -3.0f : 0.0f, 0.0f, 18.0f});
+            run(60);
+            float hurt = car_get_spec(CAR_MARLIN)->health - car(1)->health;
+            if (past) {
+                brushed = b3MaxFloat(brushed, hurt);
+            } else {
+                least = b3MinFloat(least, hurt);
+                most = b3MaxFloat(most, hurt);
+            }
+        }
+        printf("%s rams for %.0f to %.0f, scrapes past for %.0f\n", car_get_spec(kind)->name,
+               (double)least, (double)most, (double)brushed);
+        CHECK(least > 12.0f && most < 1.35f * least);
+        CHECK(brushed < 1.0f);
+    }
+}
+
 static void test_wreck_and_back(void) {
     duel(30.0f, 60 * SIM_HZ * 5);
     arm(0, SIM_WEAPON_ROCKET);
@@ -210,6 +244,15 @@ static void test_points(void) {
     match()->clock = DOUBLE_POINTS;
     fight_wreck(match(), 0, 1, SIM_BY_GUN, nullptr);
     CHECK(car(1)->score == 190 + 2 * 2 * 150); // again within six seconds
+
+    // More for what takes driving than for a shot.
+    for (int how = 0; how < SIM_HOWS; ++how) {
+        bool driven =
+            how == SIM_BY_RAM || how == SIM_BY_WALL || how == SIM_BY_FALL || how == SIM_BY_BALL;
+        duel(30.0f, 60 * SIM_HZ * 5);
+        fight_wreck(match(), 1, 0, (sim_how)how, nullptr);
+        CHECK(car(0)->score == (driven ? 150 : 100));
+    }
 }
 
 static void test_clock(void) {
@@ -656,6 +699,7 @@ int main(void) {
     test_pinball();
     test_parry();
     test_ram();
+    test_rams_are_fair();
     test_wreck_and_back();
     test_points();
     test_stuck_is_no_repair();
