@@ -74,7 +74,7 @@ struct Spec {
     /// How uneven it runs, standing.
     lope: f32,
     horn: Horn,
-    /// So that each of them, pulling, is as loud as the others.
+    /// So that each of them is as loud as the others over a whole match.
     level: f32,
 }
 
@@ -142,7 +142,7 @@ const SPECS: [Spec; CARS] = [
             bell: 1150.0,
             loud: 1.0,
         },
-        level: 1.0,
+        level: 0.87,
     },
     // Zest: two tiny two-stroke cylinders that fire at every turn, one tin pipe as thick as
     // a thumb that rings at its own pitch whatever the revs, and five short gears to be
@@ -225,7 +225,7 @@ const SPECS: [Spec; CARS] = [
             bell: 720.0,
             loud: 1.3,
         },
-        level: 0.84,
+        level: 0.88,
     },
     // Comet: twelve small cylinders that fire evenly, so that nothing burbles: it screams.
     // One bank breathes through a longer pipe, which puts a voice an octave lower under it.
@@ -269,7 +269,7 @@ const SPECS: [Spec; CARS] = [
             bell: 1700.0,
             loud: 2.2,
         },
-        level: 0.68,
+        level: 0.66,
     },
     // Big Kahuna: a flat four with a fan instead of water, asthmatic and never in a hurry. It
     // putters through two thin tailpipes, and its valves tick like a sewing machine.
@@ -310,7 +310,7 @@ const SPECS: [Spec; CARS] = [
             bell: 900.0,
             loud: 2.2,
         },
-        level: 0.52,
+        level: 0.60,
     },
     // Riptide: three cylinders of a snowmobile, and nothing between them and the beach: short
     // open pipes that bark, revs that fall as fast as they come, and pops whenever it lifts.
@@ -351,7 +351,7 @@ const SPECS: [Spec; CARS] = [
             bell: 2000.0,
             loud: 1.7,
         },
-        level: 0.68,
+        level: 0.72,
     },
 ];
 
