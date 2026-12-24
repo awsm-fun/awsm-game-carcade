@@ -751,7 +751,7 @@ def house(art, w, high, color, name, glow, r, seen=True):
             on = r.random() < 0.42
             c = shade(r.choice((INSIDE, INSIDE, INSIDE, shade(CYAN_GLOW, 0.4), shade(PINK_GLOW, 0.4))), r.uniform(0.6, 1.3)) if on else (0.06, 0.08, 0.14)
             art.put("glow" if on else "glass", lit(0.55, 0.8, c) if on else quad(0.55, 0.8, c), (x, y, 0.012))
-            art.put("paint", beam((0.68, 0.06, 0.07), 0.02, shade(color, 1.5)), (x, y - 0.87, 0.05))
+            art.put("paint", beam((0.68, 0.06, 0.07), 0.0, shade(color, 1.5), faces="xXyYZ"), (x, y - 0.87, 0.05))  # too high up for bevels
         y += 2.9
     top_ = r.random()
     if top_ < 0.45:
@@ -926,10 +926,11 @@ def strings(art):
 # ── What moves ─────────────────────────────────────────────────────────────
 
 
-def tram():
-    """As long and wide as its body in the game. The origin is its middle, on the street."""
+def tram(x=12.0, sign="NOT STOPPING", empty=False):
+    """As long and wide as its body in the game. The origin is its middle, on the street.
+    `x`: half its length. `empty`: nobody drives it, and nobody rides."""
     art = Art(33)
-    x, y, z = 12.0, 1.65, 1.25
+    y, z = 1.65, 1.25
     low = 0.15
     cream, red = (0.86, 0.78, 0.62), (0.62, 0.06, 0.05)
     # Its nose bends in a little towards the top.
@@ -939,10 +940,11 @@ def tram():
         for y0, y1, color in ((low, 0.55, DARK), (0.55, 1.30, red), (1.30, 1.42, MUSTARD), (1.42, 2.75, (0.10, 0.10, 0.12)), (2.75, 3.45, cream)):
             inset = 0.0 if y1 <= 1.5 else 0.35 * (min(y1, 3.0) - 1.5) / 1.5
             art.put("gloss", beam((x - inset, (y1 - y0) / 2, 0.03), 0.01, color, step=2), (0, (y0 + y1) / 2, s * (z - 0.03)))
-        for i in range(11):
-            at = -10.0 + i * 2.0
+        windows = round(x - 1.0)
+        for i in range(windows):
+            at = 1.0 - windows + i * 2.0
             art.put("glow", beam((0.84, 0.50, 0.012), 0.004, shade(INSIDE, 1.2)), (at, 2.10, s * (z - 0.002)))
-            if i % 3 != 1:
+            if i % 3 != 1 and not empty:
                 guest(art, (at + 0.3, 1.98, s * (z + 0.014)), 0 if s > 0 else 180, 0.95)
         art.put("glow", tube([(-x + 0.8, 2.92, s * z), (x - 0.8, 2.92, s * z)], 0.035, GOLD_GLOW, 5, caps=False))
         art.put("glow", text("COSTA CARCADE LINE 1", 0.36, 0.0, HOT), (0, 3.14, s * (z + 0.0)), quat(0 if s > 0 else 180))
@@ -960,12 +962,13 @@ def tram():
         slant = Mesh()
         slant.face([(-z + 0.04, 1.36, x), (z - 0.04, 1.36, x), (z - 0.10, 2.85, x - 0.33), (-z + 0.10, 2.85, x - 0.33)], shade(WARM, 0.30))
         face.put("glow", slant)
-        face.put("plain", ball(0.18, NIGHT, sides=8), (0.0, 2.05, x - 0.10))  # the driver looks straight ahead
-        face.put("plain", beam((0.30, 0.22, 0.02), 0.01, NIGHT), (0.0, 1.68, x - 0.05))
+        if not empty:
+            face.put("plain", ball(0.18, NIGHT, sides=8), (0.0, 2.05, x - 0.10))  # the driver looks straight ahead
+            face.put("plain", beam((0.30, 0.22, 0.02), 0.01, NIGHT), (0.0, 1.68, x - 0.05))
         roof = Mesh()
         roof.face([(-z, 2.85, x - 0.33), (z, 2.85, x - 0.33), (z, low + 2 * y, x - 0.75), (-z, low + 2 * y, x - 0.75)], cream)
         face.put("gloss", roof)
-        face.put("glow", text("NOT STOPPING", 0.30, 0.0, GOLD_GLOW), (0, 3.08, x - 0.44), quat(0, 42))
+        face.put("glow", text(sign, 0.30, 0.0, GOLD_GLOW), (0, 3.08, x - 0.44), quat(0, 42))
         for s in (-1, 1):
             face.put("glow", lathe([(0.20, 0.0), (0.0, 0.07)], ICE, 16), (s * 0.82, 0.95, x + 0.005), quat(0, -90))
             face.put("metal", lathe([(0.25, 0.0), (0.20, 0.03)], (0.8, 0.8, 0.82), 16), (s * 0.82, 0.95, x + 0.0), quat(0, -90))

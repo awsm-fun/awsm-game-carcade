@@ -35,4 +35,8 @@ void tram_hit(sim_match *match, sim_events *events);
 // to `margin` seconds later.
 bool tram_comes_by(const sim_match *match, float x, float after, float margin);
 
+// How high its roof is over `at`, if that is inside it or within `margin` m. Else 0.
+// The one off its rails counts too (runaway.h).
+float tram_roof(const sim_match *match, b3Vec3 at, float margin);
+
 #endif // SIM_TRAM_H

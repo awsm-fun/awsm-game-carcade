@@ -40,7 +40,7 @@ enum {
     SLOT_WHEEL = SLOT_TURBOS + SIM_CARS, // the Ferris wheel
     SLOT_GONDOLAS = SLOT_WHEEL + 1,
     GAME_GONDOLAS = 12,
-    GAME_CLAW_PARTS = 11, // gantry, trolley, pole, four fingers, ring, three buttons
+    GAME_BOSS_PARTS = 16, // of the arena's own: claw_view.c, runaway_view.c
     SLOT_CAROUSEL = SLOT_GONDOLAS + GAME_GONDOLAS, // its horses
     // Another arena, other things: Neon Mile's tram uses the same slots.
     SLOT_TRAM = SLOT_WHEEL,
@@ -51,8 +51,8 @@ enum {
     SLOT_BALLS = SLOT_ROPES + SIM_CARS,
     SLOT_FLAMES = SLOT_BALLS + SIM_CARS,
     SLOT_WATER = SLOT_FLAMES + SIM_FLAMES, // each car's wave or whirlpool
-    SLOT_CLAW = SLOT_WATER + SIM_CARS,     // claw_view.c
-    SLOT_SKIDS = SLOT_CLAW + GAME_CLAW_PARTS,
+    SLOT_BOSS = SLOT_WATER + SIM_CARS,
+    SLOT_SKIDS = SLOT_BOSS + GAME_BOSS_PARTS,
     GAME_SKIDS = 150, // two metres of rubber each
     SLOT_EFFECTS = SLOT_SKIDS + GAME_SKIDS,
     GAME_EFFECTS = 96, // blasts, puffs and tracers at once
@@ -147,6 +147,7 @@ typedef struct game_state {
     float claw_open;                          // its fingers: 0 closed .. 1
     bool claw_red;                            // which ring lies there
     uint8_t claw_lit;                         // a bit for each button that is drawn
+    float runaway_lean;                       // how far its nose is up, rad
     game_gondola gondolas[GAME_GONDOLAS];
 } game_state;
 

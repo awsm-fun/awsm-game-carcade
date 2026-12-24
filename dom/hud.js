@@ -29,6 +29,7 @@ const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', '
 export const BOSSES = [
   null,
   { name: 'The Claw', small: 'it wants your car', times: 3, hit: 'Button pressed', beaten: 'Tilt', hint: 'Stand on a big button in the deck, and let the claw hit it instead of you' },
+  { name: 'The Last Tram', small: 'it has left the rails', times: 3, hit: 'Into the wall', beaten: 'Out of service', hint: 'Stand in front of a big target, and be gone when it charges' },
 ];
 const HINT_AFTER = 25; // seconds without a hit
 // The special moves, in the order of CAR_SPECIAL_*.

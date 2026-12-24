@@ -1,5 +1,5 @@
 // tempo.h — time itself, when one plays alone: a hard hit holds it for a few hundredths of
-// a second, and the last wreck of a match is seen in slow motion. The match doesn't know:
+// a second, and the last wreck of a match, or the end of a boss, is seen in slow motion. The match doesn't know:
 // its steps are the same, they only take longer (runtime_set_rate). With others in it,
 // time is everybody's, and this is never asked.
 

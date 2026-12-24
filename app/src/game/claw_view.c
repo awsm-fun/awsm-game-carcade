@@ -7,7 +7,8 @@
 #include "sim/claw.h"
 
 enum { GANTRY, TROLLEY, POLE, FINGERS, RING = FINGERS + 4, BUTTONS };
-static_assert(BUTTONS + CLAW_BUTTONS == GAME_CLAW_PARTS, "a slot for each part");
+constexpr int PARTS = BUTTONS + CLAW_BUTTONS;
+static_assert(PARTS <= GAME_BOSS_PARTS, "a slot for each part");
 
 static constexpr float RAILS = 20.0f; // as in tools/art/claw.py
 static constexpr float JOINT = 3.45f; // how far over the fingers' tips they hang
@@ -19,7 +20,7 @@ static constexpr vec3 ACROSS = {1.0f, 0.0f, 0.0f};
 static constexpr vec3 ALONG = {0.0f, 0.0f, 1.0f};
 
 static uint32_t part(int which) {
-    return (uint32_t)(SLOT_CLAW + which);
+    return (uint32_t)(SLOT_BOSS + which);
 }
 
 static bool awake(void) {
@@ -89,7 +90,7 @@ void claw_begin(runtime_state *runtime, game_state *game) {
     }
     game->claw_open = 0.3f;
     game->claw_lit = 0;
-    for (int i = RING; i < GAME_CLAW_PARTS; ++i) {
+    for (int i = RING; i < PARTS; ++i) {
         if (runtime_get_slot(runtime, part(i))->active) {
             runtime_release_slot(runtime, part(i));
         }

@@ -15,7 +15,10 @@
 #include "runtime/check.h"
 #include "runtime/headless.h"
 #include "runtime/runtime.h"
+#include "sim/boss.h"
 #include "sim/drive.h"
+#include "sim/runaway.h"
+#include "sim/tram.h"
 #include "sim/tuning.h"
 
 typedef struct fixture {
@@ -288,6 +291,15 @@ static void check_stage(const fixture *f, int stage, int score, int next) {
     CHECK((int)hud(f, GAME_HUD_RUN_SCORE) == score && (int)hud(f, GAME_HUD_NEXT_ARENA) == next);
 }
 
+// How many of the arena's own things are drawn.
+static int boss_parts(const fixture *f) {
+    int count = 0;
+    for (int i = 0; i < GAME_BOSS_PARTS; ++i) {
+        count += runtime_get_slot(&f->runtime, (uint32_t)(SLOT_BOSS + i))->active ? 1 : 0;
+    }
+    return count;
+}
+
 // Arcade goes through all arenas, and the points add up.
 static void test_arcade(void) {
     fixture *f = fixture_new();
@@ -336,10 +348,34 @@ static void test_arcade(void) {
     CHECK((int)hud(f, GAME_HUD_CARS + GAME_HUD_CAR_SCORE) == 0); // each stage from nothing
     check_stage(f, 2, 400, -1);
 
-    CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_NONE); // nobody waits here
+    // Here it is the front of the tram, and the signs that stop it.
+    CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_RUNAWAY && hud(f, GAME_HUD_BOSS_HERE) == 0.0f);
+    CHECK(boss_parts(f) == 0);
     finish(f, 250);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && hud(f, GAME_HUD_BOSS_HERE) == 1.0f);
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    CHECK(match->boss.kind == SIM_BOSS_RUNAWAY && match->length == 2 * 60 * SIM_HZ);
+    CHECK(boss_parts(f) == 1 + BOSS_LIVES);
+    CHECK(!runtime_get_slot(&f->runtime, SLOT_TRAM)->active); // the other one doesn't come
+    CHECK(fabsf(runtime_get_slot(&f->runtime, SLOT_GATES)->position.x) > 50.0f); // at the ends
+    CHECK(fabsf(runtime_get_slot(&f->runtime, SLOT_GATES)->position.y) < 0.01f); // and shut
+    // Its way lies on the street while it charges, and each sign is gone once it was hit.
+    match->phase = SIM_PHASE_PLAY;
+    match->boss.at = (b3Vec3){-60.0f, 0.0f, 0.0f};
+    match->boss.to = (b3Vec3){-30.0f, 0.0f, 0.0f};
+    match->boss.way = 0.5f * MATH3D_PI;
+    match->boss.state = SIM_BOSS_CHARGES;
+    match->boss.fast = 0.0f;
+    match->boss.near = 0;
+    run(f, 0.05f);
+    CHECK(boss_parts(f) > 1 + BOSS_LIVES + 3);
+    match->boss.hit = 1;
+    boss_turn_to(&match->boss, SIM_BOSS_LIES, 100);
+    run(f, 0.05f);
+    CHECK(boss_parts(f) == BOSS_LIVES);
+    finish(f, 50);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
-    check_stage(f, 2, 650, -1);
+    check_stage(f, 2, 700, -1);
     headless_menu(f->bridge, GAME_MENU_NEXT, 0); // that was all
     run(f, 0.1f);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
@@ -657,6 +693,13 @@ static void test_tempo(void) {
         slow += tempo_step(game, &none) < 1.0f ? 1 : 0;
     }
     CHECK(slow > 20 && slow < 60);
+    // A boss falls: slow, however much time is left. Its other news is no reason.
+    match->clock = 90 * SIM_HZ;
+    sim_events boss = {.count = 1};
+    boss.list[0] = (sim_event){.type = SIM_EVENT_BOSS, .car = -1, .other = SIM_BOSS_HURT};
+    CHECK(tempo_step(game, &boss) == 1.0f);
+    boss.list[0].other = SIM_BOSS_FALLS;
+    CHECK(tempo_step(game, &boss) < 1.0f && tempo_step(game, &none) < 1.0f);
     game->shake = 0.0f;
     CHECK(tempo_step(game, &wreck) == 1.0f && tempo_step(game, &hit) == 1.0f);
     fixture_free(f);
@@ -684,6 +727,30 @@ static void test_tempo_in_a_match(void) {
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE);
     CHECK(f->runtime.rate == 1.0f && f->outbox.last_clock == 1.0f);
     fixture_free(f);
+}
+
+// A tram drives over where the camera is: it looks from over the roof, not from inside.
+static void test_over_the_tram(void) {
+    sim_start(&(sim_setup){.arena = ARENA_NEON_MILE, .seed = 1, .boss = SIM_BOSS_RUNAWAY});
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    sim_car car = match->cars[0];
+    car.position = (b3Vec3){match->boss.at.x, 0.1f, 0.0f};
+    car.rotation = b3MakeQuatFromAxisAngle(b3Vec3_axisY, match->boss.way);
+    b3Vec3 nose = b3RotateVector(car.rotation, b3Vec3_axisZ);
+    car.position = b3MulAdd(car.position, RUNAWAY_HALF[2] + 3.0f, nose);
+    follow_camera follow = {0};
+    view_camera camera = {0};
+    for (int i = 0; i < 30; ++i) {
+        follow_step(&follow, &camera, &car, 0.0f, false, SIM_DT);
+    }
+    b3Vec3 eye = {camera.eye.x, camera.eye.y, camera.eye.z};
+    CHECK(eye.y > RUNAWAY_ABOVE + 2.0f * RUNAWAY_HALF[1] + 0.5f);
+    CHECK(tram_roof(match, eye, 0.0f) == 0.0f);
+    car.position = b3MulAdd(car.position, 30.0f, nose); // and down again behind it
+    for (int i = 0; i < 90; ++i) {
+        follow_step(&follow, &camera, &car, 0.0f, false, SIM_DT);
+    }
+    CHECK(camera.eye.y < 3.4f);
 }
 
 static void test_settings(void) {
@@ -1209,6 +1276,7 @@ int main(void) {
     test_look_back();
     test_tempo();
     test_tempo_in_a_match();
+    test_over_the_tram();
     test_settings();
     test_the_garage();
     test_the_camera_looks_at_who_did_it();

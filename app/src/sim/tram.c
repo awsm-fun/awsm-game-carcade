@@ -4,11 +4,18 @@
 
 #include "sim/drive.h"
 #include "sim/fight.h"
+#include "sim/runaway.h"
 #include "sim/tuning.h"
 
 static constexpr float EXIT = 12.0f;  // m before the wall: room for two cars and a hop
 static constexpr float PASSED = 9.0f; // m behind its front: aside by then
 static constexpr float ASIDE = 9.0f;  // m/s
+
+// Its timetable. There is none when the last one runs around loose (runaway.h).
+static const arena_tram *timetable(const sim_match *m) {
+    static const arena_tram NONE = {0};
+    return m->boss.kind == SIM_BOSS_RUNAWAY ? &NONE : &arena_get_spec(m->arena)->tram;
+}
 
 static bool look_at_tick(const arena_tram *tram, uint32_t tick, tram_now *now) {
     if (tram->every == 0) {
@@ -35,7 +42,7 @@ static bool look_at_tick(const arena_tram *tram, uint32_t tick, tram_now *now) {
 }
 
 bool tram_look(const sim_match *m, tram_now *now) {
-    return look_at_tick(&arena_get_spec(m->arena)->tram, m->tick, now);
+    return look_at_tick(timetable(m), m->tick, now);
 }
 
 // Is this between its front and the wall that it leaves through, or was it just now?
@@ -56,11 +63,11 @@ static bool presses(b3ShapeId a, b3ShapeId b, b3Pos point, b3Vec3 normal, void *
         body = b3Shape_GetBody(b);
     }
     return !tram_look(m, &now) ||
-           !is_cornered(&arena_get_spec(m->arena)->tram, &now, (float)b3Body_GetPosition(body).x);
+           !is_cornered(timetable(m), &now, (float)b3Body_GetPosition(body).x);
 }
 
 void tram_start(sim_match *m) {
-    const arena_tram *tram = &arena_get_spec(m->arena)->tram;
+    const arena_tram *tram = timetable(m);
     if (tram->every == 0) {
         return;
     }
@@ -80,7 +87,7 @@ void tram_start(sim_match *m) {
 }
 
 void tram_move(sim_match *m, sim_events *events) {
-    const arena_tram *tram = &arena_get_spec(m->arena)->tram;
+    const arena_tram *tram = timetable(m);
     tram_now before, now;
     if (!look_at_tick(tram, m->tick - 1, &before)) {
         return;
@@ -131,7 +138,7 @@ static void push_aside(b3BodyId body, float z) {
 
 void tram_hit(sim_match *m, sim_events *events) {
     constexpr float FROM = 6.0f; // m/s faster than the car, or it only pushes
-    const arena_tram *tram = &arena_get_spec(m->arena)->tram;
+    const arena_tram *tram = timetable(m);
     tram_now now;
     if (!tram_look(m, &now) || !now.there) {
         return;
@@ -179,7 +186,7 @@ void tram_hit(sim_match *m, sim_events *events) {
 }
 
 bool tram_comes_by(const sim_match *m, float x, float after, float margin) {
-    const arena_tram *tram = &arena_get_spec(m->arena)->tram;
+    const arena_tram *tram = timetable(m);
     tram_now now;
     if (!tram_look(m, &now) || !now.announced) {
         return false;
@@ -187,4 +194,21 @@ bool tram_comes_by(const sim_match *m, float x, float after, float margin) {
     // Seconds from then until its front is at x, and since its end was.
     float front = now.way * (x - now.nose) / tram->speed - after;
     return front < margin && front > -(2.0f * tram->half[0] + 2.0f) / tram->speed;
+}
+
+float tram_roof(const sim_match *m, b3Vec3 at, float margin) {
+    if (B3_IS_NULL(m->tram)) {
+        return 0.0f;
+    }
+    const arena_tram *tram = &arena_get_spec(m->arena)->tram;
+    b3Vec3 half = {tram->half[0], tram->half[1], tram->half[2]};
+    if (m->boss.kind == SIM_BOSS_RUNAWAY) {
+        half = (b3Vec3){RUNAWAY_HALF[0], RUNAWAY_HALF[1], RUNAWAY_HALF[2]};
+    }
+    b3Vec3 in = b3Body_GetLocalPoint(m->tram, (b3Pos){at.x, at.y, at.z});
+    if (b3AbsFloat(in.x) > half.x + margin || b3AbsFloat(in.y) > half.y + margin ||
+        b3AbsFloat(in.z) > half.z + margin) {
+        return 0.0f;
+    }
+    return at.y - in.y + half.y;
 }

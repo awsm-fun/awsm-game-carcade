@@ -41,8 +41,12 @@ static const struct {
     // And with a boss there. No match with others has one, but the promise is for all.
     {ARENA_BOARDWALK,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0x7c6f19449ee8aaf5ull,
+     0xc6f60edbf874de85ull,
      SIM_BOSS_CLAW},
+    {ARENA_NEON_MILE,
+     {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+     0x419433567e605663ull,
+     SIM_BOSS_RUNAWAY},
 };
 
 enum {

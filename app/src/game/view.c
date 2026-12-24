@@ -2,12 +2,14 @@
 
 #include "game/view.h"
 #include "game/claw_view.h"
+#include "game/runaway_view.h"
 
 #include <math.h>
 
 #include "game/ferris.h"
 #include "game/hud.h"
 #include "sim/arena.h"
+#include "sim/boss.h"
 #include "sim/cars.h"
 #include "sim/drive.h"
 #include "sim/special.h"
@@ -169,7 +171,10 @@ static void step_tram(runtime_state *runtime, game_state *game, bool teleport) {
     const vec3 up = {0.0f, 1.0f, 0.0f};
     tram_now now;
     if (!tram_look(sim_get(), &now)) {
-        return;
+        if (sim_get()->boss.kind != SIM_BOSS_RUNAWAY) {
+            return; // no rails here
+        }
+        now = (tram_now){0}; // its gates stay shut
     }
     vec3 at = {now.middle, 0.0f, 0.0f};
     quat facing_way = quat_from_axis_angle(up, now.way > 0.0f ? 0.0f : MATH3D_PI);
@@ -206,12 +211,39 @@ static void begin_tram(runtime_state *runtime) {
     }
 }
 
+// Sparks from under it while it charges, and smoke once it is hurt.
+static void step_runaway(runtime_state *runtime, game_state *game) {
+    const sim_match *match = sim_get();
+    const sim_boss *boss = &match->boss;
+    if (boss->kind != SIM_BOSS_RUNAWAY) {
+        return;
+    }
+    vec3 way = {sinf(boss->way), 0.0f, cosf(boss->way)}, at = to_vec3(boss->at);
+    if (boss->state == SIM_BOSS_CHARGES && match->tick % 4 == 0) {
+        float side = match->tick % 8 == 0 ? 1.2f : -1.2f;
+        vec3 wheel = vec3_add(at, (vec3){side * way.z, 0.4f, -side * way.x});
+        add_puff(runtime, game, "fx_spark", wheel, 1.5f, 26);
+        float far = b3Distance(boss->at, match->cars[game->me].position);
+        follow_shake(&game->follow, 0.25f * clampf(1.0f - far / 40.0f, 0.0f, 1.0f) * game->shake);
+    }
+    int hurts = boss_hurts(boss);
+    if (hurts > 0 && match->tick % (uint32_t)(36 / hurts) == 0) {
+        vec3 nose = vec3_add(at, vec3_scale(way, 3.6f));
+        nose.y += 2.6f;
+        add_puff(runtime, game, "fx_dust", nose, 1.0f + 0.5f * (float)hurts, 70);
+    }
+}
+
 // What moves in an arena besides the match.
 static void step_scenery(runtime_state *runtime, game_state *game, bool teleport) {
     if (sim_get()->arena == ARENA_BOARDWALK) {
         step_boardwalk(runtime, game, teleport);
     } else {
         step_tram(runtime, game, teleport);
+        if (sim_get()->arena == ARENA_NEON_MILE) {
+            runaway_step(runtime, game, teleport);
+            step_runaway(runtime, game);
+        }
     }
 }
 
@@ -282,6 +314,7 @@ void view_begin(runtime_state *runtime, game_state *game) {
         runtime_spawn_node(runtime, SLOT_CAROUSEL, "carousel", CAROUSEL, quat_identity());
     } else if (match->arena == ARENA_NEON_MILE) {
         begin_tram(runtime);
+        runaway_begin(runtime, game);
     }
     step_scenery(runtime, game, true);
 }
