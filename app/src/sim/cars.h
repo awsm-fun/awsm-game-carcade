@@ -7,17 +7,24 @@
 
 enum {
     CAR_MARLIN, // the all-rounder
+    CAR_ZEST,   // tiny, light and quick to turn
+    CAR_REPO,   // a tow truck: slow, heavy, hard to wreck
+    CAR_COMET,  // flat and fast, and slides like one
     CAR_KINDS,
 };
 
 typedef struct car_spec {
     const char *name;
+    // What the garage shows, 1 .. 5: the numbers below in short.
+    uint8_t speed_marks, armour_marks, grip_marks;
 
     // ── Shape, metres ──
     // The car's own origin is on the ground, in the middle, at rest.
     float half_width, half_length;
     float floor, waist, roof;      // heights of the underside, the shoulder and the top
+    float nose;                    // height of the front: lower than the waist on a wedge
     float cabin_front, cabin_back; // where the cabin starts and ends along +Z
+    float crane;                   // height of what stands behind the cabin, or 0
     float wheel_radius, wheel_width;
     float track;                 // from the middle to a wheel's centre
     float axle_front, axle_back; // along +Z (the back one is negative)

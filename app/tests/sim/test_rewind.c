@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "runtime/check.h"
 #include "sim/sim.h"
@@ -18,6 +19,8 @@
 // Changes whenever the game step does. If you meant to change the game, put in
 // the new one that the test prints; native and wasm must agree on it.
 static constexpr uint64_t EXPECTED = 0xe9232d2fd1c88510ull;
+// And with one of each car.
+static constexpr uint64_t EXPECTED_FOUR = 0x9373a99de5fa1113ull;
 
 enum {
     TICKS = 60 * 90,
@@ -55,11 +58,12 @@ static void play(int tick, bool guess) {
     sim_step(in, &events);
 }
 
-int main(void) {
+static void test_match(const uint8_t cars[SIM_CARS], uint64_t expected) {
     static uint64_t truth[TICKS + 1];
     // Two of them bots, and a clock: everything there is takes part.
-    const sim_setup setup = {
+    sim_setup setup = {
         .arena = ARENA_BOARDWALK, .seed = 7, .bots = {0, 0, 2, 3}, .length = TICKS - 400};
+    memcpy(setup.cars, cars, sizeof setup.cars);
 
     sim_start(&setup);
     double driven = 0.0;
@@ -99,10 +103,15 @@ int main(void) {
 
     printf("%d ticks, %d rewinds, %d different; the cars drove %.0f m; a save is %.2f MB\n", TICKS,
            rewinds, wrong, driven, (double)sim_save_size() / 1048576.0);
-    if (sim_hash() != EXPECTED) {
+    if (sim_hash() != expected) {
         printf("the match now ends in 0x%016llxull\n", (unsigned long long)sim_hash());
-        CHECK(sim_hash() == EXPECTED);
+        CHECK(sim_hash() == expected);
     }
     free(saved);
+}
+
+int main(void) {
+    test_match((const uint8_t[SIM_CARS]){0}, EXPECTED);
+    test_match((const uint8_t[SIM_CARS]){CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, EXPECTED_FOUR);
     return check_report();
 }
