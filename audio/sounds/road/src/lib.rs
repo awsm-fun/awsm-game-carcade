@@ -39,7 +39,63 @@ enum P {
     Doppler,
     Air,
     Gain,
+    Car,
 }
+
+/// What a car weighs on the road. A new car is a new row in [`BODIES`], in the order of
+/// `CAR_*` in app/src/sim/cars.h.
+struct Body {
+    /// Metres from the front wheels to the back ones.
+    wheelbase: f32,
+    /// The pitch of its tyres when they slide: small, narrow ones sing higher.
+    tyres: f32,
+    /// The pitch of the body when it lands, and how hard it comes down.
+    pitch: f32,
+    weight: f32,
+    /// What is loose in it, and how much of that is metal on metal.
+    loose: f32,
+    clank: f32,
+}
+
+pub const CARS: usize = 4;
+const BODIES: [Body; CARS] = [
+    // Marlin
+    Body {
+        wheelbase: WHEELBASE,
+        tyres: 1.0,
+        pitch: 1.0,
+        weight: 1.0,
+        loose: 1.0,
+        clank: 1.0,
+    },
+    // Zest: a biscuit tin.
+    Body {
+        wheelbase: 2.02,
+        tyres: 1.24,
+        pitch: 1.42,
+        weight: 0.72,
+        loose: 1.1,
+        clank: 0.7,
+    },
+    // Repo: a crane, a chain and a hook, and none of it tied down.
+    Body {
+        wheelbase: 3.27,
+        tyres: 0.78,
+        pitch: 0.74,
+        weight: 1.25,
+        loose: 2.4,
+        clank: 1.5,
+    },
+    // Comet: hard springs and little room: what isn't thud is floor on road.
+    Body {
+        wheelbase: 2.78,
+        tyres: 0.93,
+        pitch: 1.12,
+        weight: 0.9,
+        loose: 0.4,
+        clank: 1.4,
+    },
+];
 
 /// ARENA_SURFACE_* in app/src/sim/arena.h.
 pub const WOOD: usize = 0;
@@ -71,6 +127,7 @@ struct Tyre {
 
 pub struct Road {
     sr: f32,
+    car: usize,
     rng: Rng,
     // Rolling.
     way: f32,
@@ -134,6 +191,7 @@ impl Processor for Road {
         ParamDesc::new("doppler", 0.5, 2.0, 1.0),
         ParamDesc::new("air", 0.0, 1.0, 0.0),
         ParamDesc::new("gain", 0.0, 4.0, 1.0),
+        ParamDesc::new("car", 0.0, 7.0, 0.0),
     ];
 
     fn new(sr: f32) -> Self {
@@ -172,31 +230,6 @@ impl Processor for Road {
         {
             sing.set(i, hz, t, g, sr);
         }
-        let mut body = Modes::default();
-        for (i, (hz, t, g)) in [
-            (52.0, 0.28, 0.8),
-            (88.0, 0.24, 0.85),
-            (147.0, 0.18, 0.7),
-            (238.0, 0.12, 0.5),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            body.set(i, hz, t, g, sr);
-        }
-        let mut clank = Modes::default();
-        for (i, (hz, t, g)) in [
-            (347.0, 0.07, 1.0),
-            (612.0, 0.06, 0.8),
-            (1043.0, 0.045, 0.6),
-            (1790.0, 0.035, 0.4),
-            (2870.0, 0.025, 0.25),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            clank.set(i, hz, t, g, sr);
-        }
         let mut panel = Modes::default();
         for (i, (hz, t, g)) in [
             (268.0, 0.016, 0.9),
@@ -220,8 +253,9 @@ impl Processor for Road {
             quick: OnePole::default(),
             shiver: OnePole::default(),
         };
-        Road {
+        let mut road = Road {
             sr,
+            car: 0,
             rng,
             way: 0.0,
             gap: BOARD,
@@ -243,8 +277,8 @@ impl Processor for Road {
             slide: [0.0; 2],
             landed: 0.0,
             hopped: 0.0,
-            body,
-            clank,
+            body: Modes::default(),
+            clank: Modes::default(),
             blows: Default::default(),
             slap: Fade::default(),
             slap_band: Svf::default(),
@@ -260,12 +294,20 @@ impl Processor for Road {
             surface: WOOD,
             out: Out::default(),
             rest: 0.0,
-        }
+        };
+        road.build(0);
+        road
     }
 
     fn process(&mut self, _input: &[&[f32]], output: &mut [&mut [f32]], params: &Params) {
         let p = |i: P| params.get(i as usize);
         let sr = self.sr;
+        // A car without a row yet comes down like the first.
+        let car = p(P::Car).max(0.0) as usize;
+        let car = if car < BODIES.len() { car } else { 0 };
+        if car != self.car {
+            self.build(car);
+        }
         if p(P::Land) != self.landed {
             self.landed = p(P::Land);
             self.land(p(P::LandSpeed));
@@ -275,7 +317,7 @@ impl Processor for Road {
             self.spring = 0.0;
             self.spring_phase = 0.0;
             self.slap = Fade::new(0.5, 0.16, sr);
-            self.rattle = self.rattle.max(0.35);
+            self.rattle = self.rattle.max(0.35 * BODIES[self.car].loose);
         }
         let ground = p(P::Ground);
         let speed = p(P::Speed) * smooth(ground, 0.1, 0.6);
@@ -324,19 +366,53 @@ impl Processor for Road {
 }
 
 impl Road {
+    /// What rings when this car lands.
+    fn build(&mut self, car: usize) {
+        self.car = car;
+        let pitch = BODIES[car].pitch;
+        for (i, (hz, t, g)) in [
+            (52.0, 0.28, 0.8),
+            (88.0, 0.24, 0.85),
+            (147.0, 0.18, 0.7),
+            (238.0, 0.12, 0.5),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            self.body.set(i, hz * pitch, t / pitch, g, self.sr);
+        }
+        for (i, (hz, t, g)) in [
+            (347.0, 0.07, 1.0),
+            (612.0, 0.06, 0.8),
+            (1043.0, 0.045, 0.6),
+            (1790.0, 0.035, 0.4),
+            (2870.0, 0.025, 0.25),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            self.clank.set(i, hz * pitch, t / pitch, g, self.sr);
+        }
+    }
+
     fn land(&mut self, speed: f32) {
         let sr = self.sr;
         let hard = ramp(speed, 1.0, 13.0);
-        self.blows[0] = Blow::new(lerp(0.014, 0.005, hard), 0.95 * hard.powf(1.1) + 0.04, sr);
+        let body = &BODIES[self.car];
+        self.blows[0] = Blow::new(
+            lerp(0.014, 0.005, hard),
+            body.weight * (0.95 * hard.powf(1.1) + 0.04),
+            sr,
+        );
         // The springs reach their end.
         let through = ramp(speed, 5.0, 12.0);
         self.blows[1] = Blow::new(
             lerp(0.004, 0.0012, through),
-            0.34 * through + 0.04 * hard,
+            body.clank * (0.34 * through + 0.04 * hard),
             sr,
         );
         self.slap = Fade::new(0.25 + 0.9 * hard, 0.07 + 0.05 * hard, sr);
-        self.rattle = 0.25 + 0.75 * hard;
+        self.rattle = body.loose * (0.25 + 0.75 * hard);
         if self.surface == WOOD {
             for bank in self.boards.iter_mut() {
                 bank.push(0.30 * hard);
@@ -360,11 +436,12 @@ impl Road {
         let n = left.len();
         let dt = n as f32 / sr;
         let on = self.surface;
+        let body = &BODIES[self.car];
         let fast = ramp(speed, 0.0, 30.0);
 
         // ── What changes slowly ──
         let step = speed / sr;
-        let behind = ((WHEELBASE / speed.max(3.0) * sr) as usize).min(1023);
+        let behind = ((body.wheelbase / speed.max(3.0) * sr) as usize).min(1023);
         let (roar_hz, roar) = match on {
             WOOD => (260.0 + 260.0 * fast, 0.13),
             CONCRETE => (620.0 + 520.0 * fast, 0.13),
@@ -384,8 +461,8 @@ impl Road {
         let (squeals, scrubs, high) = RUBBER[on];
         let slides = self.slide;
         let tone_k = [
-            SvfK::new(1050.0 * high * doppler, 0.75, sr),
-            SvfK::new(820.0 * high * doppler, 0.75, sr),
+            SvfK::new(1050.0 * high * body.tyres * doppler, 0.75, sr),
+            SvfK::new(820.0 * high * body.tyres * doppler, 0.75, sr),
         ];
         let scrub_k = [
             SvfK::new((420.0 + 32.0 * slides[0]) * doppler, 0.8, sr),
@@ -397,7 +474,8 @@ impl Road {
             let s = slides[i / 2];
             let slow = tyre.slow.low(self.rng.bi(), toward(0.05, n, sr)) * 3.6;
             let shiver = tyre.shiver.low(self.rng.bi(), toward(0.016, n, sr)) * 2.2;
-            let pitch = tyre.pitch * high * (1.0 + 0.16 * (s / 9.0).min(1.4) + 0.075 * slow);
+            let pitch =
+                tyre.pitch * body.tyres * high * (1.0 + 0.16 * (s / 9.0).min(1.4) + 0.075 * slow);
             steps[i] = pitch * doppler / sr;
             let amount = smooth(s, 2.0, 6.0) * (1.0 - 0.45 * smooth(s, 10.0, 18.0));
             tones[i] = squeals * amount * (0.72 + 0.55 * shiver).max(0.05);
@@ -444,7 +522,7 @@ impl Road {
             } else if on == CONCRETE && self.way >= self.joint {
                 self.way = 0.0;
                 self.joint = self.rng.vary(6.0, 0.02);
-                self.joint_back = WHEELBASE;
+                self.joint_back = body.wheelbase;
                 self.knock = Blow::new(0.004, 0.045 * fast.sqrt(), sr);
             }
             if self.joint_back > 0.0 {
@@ -562,3 +640,31 @@ impl Road {
 const LOUD: f32 = 0.6;
 
 dsp::worklet!(Road);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dsp::measure::{param, report, run, Report};
+
+    fn of(car: usize, set: &[(&str, f32)]) -> Report {
+        let s = run::<Road>(1.0, |t, v| {
+            v[param::<Road>("car")] = car as f32;
+            v[param::<Road>("surface")] = CONCRETE as f32;
+            for (name, x) in set {
+                // It has to know which car it is before it lands.
+                v[param::<Road>(name)] = if t > 0.05 { *x } else { 0.0 };
+            }
+        });
+        report(&s)
+    }
+
+    /// In the order of `CAR_*`: Marlin, Zest, Repo.
+    #[test]
+    fn the_heavier_the_car_the_longer_it_lands_and_the_lower_it_slides() {
+        let [m, z, r] = [0, 1, 2].map(|car| of(car, &[("land", 1.0), ("land_speed", 8.0)]));
+        assert!(r.loud > m.loud + 1.0 && m.loud > z.loud + 1.0);
+        assert!(r.fall40 > m.fall40 + 0.02 && m.fall40 > z.fall40 + 0.02);
+        let [m, z, r] = [0, 1, 2].map(|car| of(car, &[("speed", 15.0), ("slip_back", 8.0)]));
+        assert!(z.centre > 1.1 * m.centre && m.centre > 1.1 * r.centre);
+    }
+}

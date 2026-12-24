@@ -96,15 +96,18 @@ pub mod sim_event {
     pub const JACKPOT: u32 = 25;
     pub const BALL: u32 = 26;
 }
+pub mod car {
+    pub const KINDS: u32 = 4;
+}
 pub mod game_sound {
     pub const EYE: u32 = 0;
     pub const TARGET: u32 = 3;
     pub const WATCHED: u32 = 6;
     pub const CARS: u32 = 7;
-    pub const SHOT: u32 = 79;
+    pub const SHOT: u32 = 83;
     pub const SHOTS: u32 = 6;
-    pub const FIRE: u32 = 133;
-    pub const COUNT: u32 = 137;
+    pub const FIRE: u32 = 137;
+    pub const COUNT: u32 = 141;
 }
 pub mod game_sound_car {
     pub const AT: u32 = 0;
@@ -121,7 +124,8 @@ pub mod game_sound_car {
     pub const SCRAPE: u32 = 15;
     pub const SCRAPE_ON: u32 = 16;
     pub const SUNK: u32 = 17;
-    pub const SIZE: u32 = 18;
+    pub const HORN: u32 = 18;
+    pub const SIZE: u32 = 19;
 }
 pub mod game_sound_shot {
     pub const KIND: u32 = 0;

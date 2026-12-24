@@ -10,6 +10,13 @@
 //! the wheels touch the ground, and the car's health. Gears and revs don't exist in the
 //! match, so they are worked out here ([`Drive`]): it only has to sound as if.
 //!
+//! **What makes them different:** how often they fire (Comet three times as often as the
+//! Marlin, Repo a third as often), whether they burble, what rings in the pipe, and how
+//! quickly they take up revs. Pulling, all of them are as loud as the Marlin to the ear.
+//! Middle of the energy, pulling: Repo 130 .. 220 Hz, Marlin 290 .. 390, Zest and Comet
+//! 600 .. 1000. Those two differ in how it is spread: Zest rasps in a band around 1000 Hz
+//! that stays where it is, Comet sings a few clean lines that climb with the revs.
+//!
 //! Aims, Marlin, at a gain of 1:
 //! * pulling: -20 dB rms, middle of the energy 250 .. 700 Hz, under -20 dB above 1600 Hz
 //! * coasting at the same speed: 7 .. 12 dB quieter, and darker
@@ -18,8 +25,8 @@
 
 use dsp::*;
 
-/// What makes one engine different from another. A new car is a new entry in
-/// [`SPECS`], in the order of `CAR_*` in app/src/sim/cars.h.
+/// What makes one engine different from another. A new car is a new row in [`SPECS`], in
+/// the order of `CAR_*` in app/src/sim/cars.h: nothing else here knows which car it is.
 struct Spec {
     /// Which pipe each firing goes to (0 or 1), in firing order. Two turns of the crank.
     order: &'static [u8],
@@ -29,21 +36,71 @@ struct Spec {
     top: f32,
     /// How many rpm the converter lets it rev above the wheels, pulling away.
     slip: f32,
-    /// rpm for each m/s of wheel, in each gear.
+    /// rpm for each m/s of wheel, in each gear. The last times the car's `turbo_speed` is
+    /// about `top`.
     gears: &'static [f32],
+    /// How slowly it takes up revs, and how long a gear change lasts: 1 is the Marlin.
+    flywheel: f32,
+    shift: f32,
+    /// Seconds the gas takes to leave a cylinder, standing and at full revs. Small
+    /// cylinders are empty sooner.
+    sigh: [f32; 2],
+    /// How steep its front is: Hz, coasting and pulling.
+    front: [f32; 2],
+    /// How much the headers differ in length, samples at 48 kHz. The more, the rougher.
+    headers: usize,
+    /// How much later than its turn a cylinder may fire, samples: a tone that repeats
+    /// exactly is a buzzer.
+    loose: f32,
     /// Samples at 48 kHz: from the engine to the end of the pipe and back.
     pipe: [usize; 2],
+    /// How much each pipe hears of the other. 1: there is only one.
+    joined: f32,
     /// The muffler: where it stops letting through, coasting, pulling and with turbo.
     muffler: [f32; 3],
+    /// How much the gas tears on its way out.
+    rasp: f32,
     /// What the body and the mufflers hum along with: Hz, how sharply, how loud.
     boom: [(f32, f32, f32); 3],
     intake: (f32, f32), // Hz, how loud
+    clatter: Clatter,
+    /// The pitch of its turbo, times the Marlin's, and how far it turns without the button.
+    whine: f32,
+    whistle: f32,
+    /// How much burns in the pipes when you lift off.
+    crackle: f32,
     /// How uneven it runs, standing.
     lope: f32,
+    horn: Horn,
+    /// So that each of them, pulling, is as loud as the others.
     level: f32,
 }
 
-const SPECS: [Spec; 1] = [
+/// Valves, chains and, in a diesel, the fuel that goes off all at once: a knock on the
+/// block for each firing.
+struct Clatter {
+    hz: f32,
+    loud: f32,
+    /// How much of it is left under full load, and how much others hear.
+    pulling: f32,
+    far: f32,
+}
+
+/// A steel membrane that beats against its seat, at the end of a small trumpet.
+struct Horn {
+    /// Hz. 0: one trumpet less.
+    notes: [f32; 3],
+    /// Seconds each of the first two sounds, one after the other. 0: all at once.
+    swap: f32,
+    /// Seconds until it is at full pressure.
+    swell: f32,
+    /// The trumpet: Hz.
+    bell: f32,
+    loud: f32,
+}
+
+pub const CARS: usize = 4;
+const SPECS: [Spec; CARS] = [
     // Marlin: a big old V8 (1-8-4-3-6-5-7-2, odd numbers on the left), an automatic with
     // three long gears, and mufflers that have seen better days.
     Spec {
@@ -53,15 +110,168 @@ const SPECS: [Spec; 1] = [
         top: 5200.0,
         slip: 1500.0,
         gears: &[430.0, 250.0, 118.0],
+        flywheel: 1.0,
+        shift: 1.0,
+        sigh: [0.024, 0.0085],
+        front: [620.0, 2600.0],
+        headers: 17,
+        loose: 0.0,
         pipe: [588, 540],
+        joined: 0.32,
         muffler: [560.0, 1250.0, 2600.0],
+        rasp: 1.0,
         boom: [(84.0, 2.0, 0.65), (172.0, 1.7, 0.5), (365.0, 1.6, 0.45)],
         intake: (215.0, 0.55),
+        clatter: Clatter {
+            hz: 2900.0,
+            loud: 0.035,
+            pulling: 0.25,
+            far: 0.0,
+        },
+        whine: 1.0,
+        whistle: 0.0,
+        crackle: 1.0,
         lope: 1.0,
+        // Two long trumpets, a third apart.
+        horn: Horn {
+            notes: [349.0, 440.0, 0.0],
+            swap: 0.0,
+            swell: 0.03,
+            bell: 1150.0,
+            loud: 1.0,
+        },
         level: 1.0,
+    },
+    // Zest: two tiny two-stroke cylinders that fire at every turn, one tin pipe as thick as
+    // a thumb that rings at its own pitch whatever the revs, and five short gears to be
+    // angry in.
+    Spec {
+        order: &[0, 1, 0, 1],
+        strength: &[1.0, 0.70, 1.14, 0.78],
+        idle: 1400.0,
+        top: 14_400.0,
+        slip: 4600.0,
+        gears: &[1500.0, 980.0, 680.0, 480.0, 335.0],
+        flywheel: 0.55,
+        shift: 0.5,
+        sigh: [0.0055, 0.0016],
+        front: [1300.0, 4200.0],
+        headers: 9,
+        loose: 7.0,
+        pipe: [120, 120],
+        joined: 1.0,
+        muffler: [420.0, 800.0, 2000.0],
+        rasp: 1.9,
+        boom: [(230.0, 1.6, 0.2), (940.0, 2.6, 4.0), (1780.0, 2.6, 1.4)],
+        intake: (430.0, 0.5),
+        clatter: Clatter {
+            hz: 3600.0,
+            loud: 0.03,
+            pulling: 0.2,
+            far: 0.0,
+        },
+        whine: 1.45,
+        whistle: 0.0,
+        crackle: 0.8,
+        lope: 1.7,
+        // Meep.
+        horn: Horn {
+            notes: [622.0, 0.0, 0.0],
+            swap: 0.0,
+            swell: 0.008,
+            bell: 2300.0,
+            loud: 2.6,
+        },
+        level: 0.57,
+    },
+    // Repo: four big diesel cylinders, one of them tired, a flywheel like a millstone and a
+    // turbo that whistles whenever it has to work. You can count it at the lights.
+    Spec {
+        order: &[0, 1, 0, 1],
+        strength: &[1.12, 0.96, 1.05, 0.62],
+        idle: 520.0,
+        top: 2900.0,
+        slip: 620.0,
+        gears: &[325.0, 190.0, 118.0, 76.0],
+        flywheel: 2.4,
+        shift: 1.9,
+        sigh: [0.030, 0.014],
+        front: [480.0, 1500.0],
+        headers: 23,
+        loose: 26.0,
+        pipe: [636, 636],
+        joined: 1.0,
+        muffler: [420.0, 800.0, 1500.0],
+        rasp: 0.8,
+        boom: [(58.0, 2.2, 0.8), (118.0, 1.8, 0.6), (240.0, 1.5, 0.4)],
+        intake: (140.0, 0.5),
+        clatter: Clatter {
+            hz: 1350.0,
+            loud: 0.32,
+            pulling: 0.7,
+            far: 0.6,
+        },
+        whine: 0.8,
+        whistle: 0.55,
+        crackle: 0.0,
+        lope: 2.2,
+        // Compressed air, and lots of it.
+        horn: Horn {
+            notes: [147.0, 185.0, 220.0],
+            swap: 0.0,
+            swell: 0.11,
+            bell: 720.0,
+            loud: 1.3,
+        },
+        level: 0.84,
+    },
+    // Comet: twelve small cylinders that fire evenly, so that nothing burbles: it screams.
+    // One bank breathes through a longer pipe, which puts a voice an octave lower under it.
+    // It changes gear with a crack.
+    Spec {
+        order: &[0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+        strength: &[
+            1.06, 0.92, 1.02, 0.95, 1.08, 0.90, 1.04, 0.96, 1.01, 0.91, 1.07, 0.94,
+        ],
+        idle: 950.0,
+        top: 10_400.0,
+        slip: 2600.0,
+        gears: &[960.0, 520.0, 310.0, 200.0],
+        flywheel: 0.5,
+        shift: 0.35,
+        sigh: [0.010, 0.0018],
+        front: [1500.0, 5200.0],
+        headers: 4,
+        loose: 2.5,
+        pipe: [244, 236],
+        joined: 0.80,
+        muffler: [900.0, 1750.0, 3200.0],
+        rasp: 0.7,
+        boom: [(130.0, 1.6, 0.2), (310.0, 1.2, 0.25), (840.0, 1.2, 0.5)],
+        intake: (520.0, 0.8),
+        clatter: Clatter {
+            hz: 3300.0,
+            loud: 0.02,
+            pulling: 0.2,
+            far: 0.0,
+        },
+        whine: 1.2,
+        whistle: 0.0,
+        crackle: 1.5,
+        lope: 0.6,
+        // High, low, high, low: make way.
+        horn: Horn {
+            notes: [587.0, 440.0, 0.0],
+            swap: 0.22,
+            swell: 0.012,
+            bell: 1700.0,
+            loud: 2.2,
+        },
+        level: 0.68,
     },
 ];
 
+#[derive(Clone, Copy)]
 #[repr(usize)]
 enum P {
     Car,
@@ -75,6 +285,7 @@ enum P {
     Doppler,
     Air,
     Gain,
+    Horn,
 }
 
 /// Revs, gear and load: what the driver's foot and the road make of the engine.
@@ -90,6 +301,18 @@ struct Drive {
 }
 
 impl Drive {
+    fn standing(s: &Spec) -> Self {
+        Drive {
+            rpm: s.idle,
+            gear: 0,
+            shift: 0.0,
+            since: 1.0,
+            load: 0.2,
+            hunt: 0.0,
+            cut: false,
+        }
+    }
+
     fn step(
         &mut self,
         s: &Spec,
@@ -123,11 +346,11 @@ impl Drive {
             let down = lerp(0.20, 0.34, pull) * s.top;
             if turning > up && self.gear < last && self.since > 0.35 {
                 self.gear += 1;
-                self.shift = lerp(0.24, 0.15, pull);
+                self.shift = s.shift * lerp(0.24, 0.15, pull);
                 self.since = 0.0;
             } else if turning < down && self.gear > 0 && self.since > 0.5 {
                 self.gear -= 1;
-                self.shift = 0.12;
+                self.shift = s.shift * 0.12;
                 self.since = 0.0;
             }
         }
@@ -149,21 +372,23 @@ impl Drive {
         };
         let free = idle + pull * (s.top * 1.02 - idle);
         let mut want = lerp(free, on_road, smooth(ground, 0.2, 0.6));
+        // Off the ground nothing holds it back but the limiter: it bounces off that.
+        let flies = ground < 0.4;
+        self.cut = flies && self.rpm > if self.cut { 0.965 } else { 1.0 } * s.top;
+        if flies {
+            want *= if self.cut { 0.8 } else { 1.0 + 0.08 * pull };
+        }
         if !alive {
             want = 0.0;
         }
-        let time = match (alive, self.shift > 0.0, ground < 0.4) {
+        let time = match (alive, self.shift > 0.0, flies) {
             (false, _, _) => 0.35,
+            _ if self.cut => 0.12,
             (_, true, _) => 0.07,
             (_, _, true) => 0.22,
             _ => 0.06,
         };
-        self.rpm += (want - self.rpm) * (1.0 - (-dt / time).exp());
-        self.cut = if self.cut {
-            self.rpm > 0.965 * s.top
-        } else {
-            self.rpm > s.top
-        };
+        self.rpm += (want - self.rpm) * (1.0 - (-dt / (time * s.flywheel)).exp());
         self.rpm = settle(self.rpm.clamp(0.0, 1.06 * s.top));
 
         // Load: the gas that burns. Standing it needs a little; coasting it gets none.
@@ -171,6 +396,9 @@ impl Drive {
         let mut load = standing.max(0.05).max(pull);
         if self.shift > 0.0 {
             load *= 0.55;
+        }
+        if flies {
+            load *= 0.75; // it only turns itself
         }
         if self.cut || !alive {
             load = 0.03;
@@ -198,6 +426,7 @@ struct Pipe {
 
 pub struct Engine {
     sr: f32,
+    car: usize,
     rng: Rng,
     drive: Drive,
     at: usize,
@@ -225,8 +454,19 @@ pub struct Engine {
     was_alive: bool,
     clunk: Modes<3>,
     pushed: f32,
+    honk: Honk,
     out: Out,
     quiet: bool,
+}
+
+/// The horn while it sounds.
+#[derive(Default)]
+struct Honk {
+    phase: [f32; 3],
+    pressure: f32,
+    time: f32,
+    bell: Svf,
+    floor: OnePole,
 }
 
 impl Processor for Engine {
@@ -245,6 +485,7 @@ impl Processor for Engine {
         ParamDesc::new("doppler", 0.5, 2.0, 1.0),
         ParamDesc::new("air", 0.0, 1.0, 0.0),
         ParamDesc::new("gain", 0.0, 4.0, 1.0),
+        ParamDesc::new("horn", 0.0, 1.0, 0.0),
     ];
 
     fn new(sr: f32) -> Self {
@@ -267,16 +508,9 @@ impl Processor for Engine {
         }
         Engine {
             sr,
+            car: 0,
             rng: Rng::new(0x3a61),
-            drive: Drive {
-                rpm: SPECS[0].idle,
-                gear: 0,
-                shift: 0.0,
-                since: 1.0,
-                load: 0.2,
-                hunt: 0.0,
-                cut: false,
-            },
+            drive: Drive::standing(&SPECS[0]),
             at: 0,
             cycle: 0.0,
             next: 0,
@@ -300,6 +534,7 @@ impl Processor for Engine {
             was_alive: true,
             clunk,
             pushed: 0.0,
+            honk: Honk::default(),
             out: Out::default(),
             quiet: false,
         }
@@ -307,7 +542,16 @@ impl Processor for Engine {
 
     fn process(&mut self, _input: &[&[f32]], output: &mut [&mut [f32]], params: &Params) {
         let p = |i: P| params.get(i as usize);
-        let spec = &SPECS[(p(P::Car).max(0.0) as usize).min(SPECS.len() - 1)];
+        // A car without a row yet sounds like the first.
+        let car = p(P::Car).max(0.0) as usize;
+        let car = if car < SPECS.len() { car } else { 0 };
+        let spec = &SPECS[car];
+        if car != self.car {
+            self.car = car;
+            self.drive = Drive::standing(spec);
+            self.next = 0;
+            self.cycle = 0.0;
+        }
         let gain = p(P::Gain);
         let alive = p(P::Alive) > 0.5;
         // Nobody hears it: only the revs go on.
@@ -347,7 +591,7 @@ impl Processor for Engine {
             if self.drive.shift > 0.0 && !shifting {
                 self.pushed += 0.9 * (0.3 + 0.7 * self.was_load);
             }
-            self.turbo(turbo, dt);
+            self.turbo(spec, turbo, dt);
             if quiet {
                 left.fill(0.0);
                 right.fill(0.0);
@@ -368,13 +612,14 @@ impl Processor for Engine {
                 turbo,
                 health,
                 p(P::Doppler).clamp(0.5, 2.0),
+                p(P::Horn) > 0.5 && alive,
             );
         }
     }
 }
 
 impl Engine {
-    fn turbo(&mut self, on: bool, dt: f32) {
+    fn turbo(&mut self, s: &Spec, on: bool, dt: f32) {
         let sr = self.sr;
         if on && !self.was_turbo {
             self.kick = 0.0;
@@ -384,11 +629,13 @@ impl Engine {
             // The pressure has nowhere to go: it chatters out of the valve.
             self.vent = Fade::new(0.5 + 0.5 * self.spool, 0.75, sr);
             self.vent_time = 0.0;
-            self.crackle = self.crackle.max(0.5 + 0.5 * self.spool);
+            self.crackle = self.crackle.max(s.crackle * (0.5 + 0.5 * self.spool));
         }
         self.was_turbo = on;
         let time = if on { 0.42 } else { 0.55 };
-        self.spool = settle(self.spool + (f32::from(on) - self.spool) * (1.0 - (-dt / time).exp()));
+        let works = s.whistle * self.drive.load * ramp(self.drive.rpm, s.idle, 0.7 * s.top);
+        let want = f32::from(on).max(works);
+        self.spool = settle(self.spool + (want - self.spool) * (1.0 - (-dt / time).exp()));
         self.kick += dt;
         self.vent_time += dt;
     }
@@ -402,6 +649,7 @@ impl Engine {
         turbo: bool,
         health: f32,
         doppler: f32,
+        horn: bool,
     ) {
         let sr = self.sr;
         let n = left.len();
@@ -413,7 +661,7 @@ impl Engine {
 
         // Lifting off with hot pipes: some of the gas burns there.
         if self.was_load > 0.55 && load < 0.5 && revs > 0.35 && self.drive.shift == 0.0 {
-            self.crackle = self.crackle.max(0.45 * revs);
+            self.crackle = self.crackle.max(0.45 * s.crackle * revs);
         }
         self.was_load = load;
         self.crackle = settle(self.crackle * (1.0 - dt / 0.45));
@@ -423,12 +671,12 @@ impl Engine {
 
         // How the gas leaves, now.
         let step = rpm / 120.0 / sr * doppler;
-        let sigh = decay(lerp(0.024, 0.0085, revs.sqrt()), sr);
+        let sigh = decay(lerp(s.sigh[0], s.sigh[1], revs.sqrt()), sr);
         let front = OnePole::k(
-            (lerp(620.0, 2600.0, load * load) + 1800.0 * boost) * doppler,
+            (lerp(s.front[0], s.front[1], load * load) + 1800.0 * boost) * doppler,
             sr,
         );
-        let hiss = 0.05 + 0.34 * load * (0.4 + 0.6 * revs) + 0.2 * boost;
+        let hiss = s.rasp * (0.05 + 0.34 * load * (0.4 + 0.6 * revs) + 0.2 * boost);
         let push = lerp(0.5, 1.15, load) * lerp(1.0, 0.78, revs) + 0.6 * boost;
         let bite = 0.6 + 1.5 * load + 1.4 * boost;
         let uneven = lerp(0.2 * s.lope, 0.05, ramp(load + revs, 0.2, 0.9));
@@ -447,11 +695,14 @@ impl Engine {
         ];
         let open = load * load * s.intake.1 * near;
         let gulp = decay(0.012, sr);
-        let tappet = SvfK::new(2900.0, 1.6, sr);
+        let tappet = SvfK::new(s.clatter.hz, 1.6, sr);
         let tick = decay(0.004, sr);
-        let tapping = 0.035 * near * (1.0 - 0.75 * load) * (1.0 - 0.5 * revs);
+        let tapping = s.clatter.loud
+            * lerp(s.clatter.far, 1.0, near)
+            * lerp(1.0, s.clatter.pulling, load)
+            * (1.0 - 0.5 * revs);
 
-        let whine = 700.0 + 2300.0 * self.spool * (0.85 + 0.15 * revs);
+        let whine = s.whine * (700.0 + 2300.0 * self.spool * (0.85 + 0.15 * revs));
         let rush = [
             SvfK::new(whine * 0.9, 1.1, sr),
             SvfK::new(lerp(240.0, 520.0, boost), 0.8, sr),
@@ -463,6 +714,9 @@ impl Engine {
             sr,
         );
         let chatter = lerp(31.0, 17.0, (self.vent_time / 0.4).min(1.0));
+
+        self.honk.blow(horn, &s.horn, dt);
+        let bell = SvfK::new(s.horn.bell, 0.8, sr);
 
         for i in 0..n {
             // ── The cylinders ──
@@ -487,7 +741,10 @@ impl Engine {
                     gas += (1.4 + 1.8 * self.rng.uni()) * self.crackle.sqrt();
                 }
                 // Each header has its own length.
-                let far = 2 + (k * 5) % 17;
+                let mut far = 2 + (k * 5) % s.headers;
+                if s.loose > 0.0 {
+                    far += (s.loose * self.rng.uni()) as usize;
+                }
                 let pipe = &mut self.pipes[s.order[k] as usize];
                 let slot = (self.at + far) % AHEAD;
                 pipe.coming[slot] += gas * (1.0 - late.clamp(0.0, 1.0));
@@ -512,7 +769,10 @@ impl Engine {
                 heard[b] = pipe.delay.read(round / 2);
             }
             // The two pipes are joined halfway: each hears some of the other.
-            let mixed = [heard[0] + 0.32 * heard[1], heard[1] + 0.32 * heard[0]];
+            let mixed = [
+                heard[0] + s.joined * heard[1],
+                heard[1] + s.joined * heard[0],
+            ];
             let mut sides = [0.0f32; 2];
             for (b, pipe) in self.pipes.iter_mut().enumerate() {
                 let x = pipe.floor[0].high(mixed[b], floor);
@@ -567,6 +827,10 @@ impl Engine {
                     * self.vent_band.run(noise, &vent_band).band;
             }
 
+            if self.honk.pressure > 0.0 {
+                middle += 2.3 * self.honk.step(&s.horn, &bell, doppler, sr);
+            }
+
             let wide = 0.45 * near;
             let both = 0.5 * (sides[0] + sides[1]);
             let l = lerp(both, sides[0], wide) + middle * 0.55;
@@ -582,7 +846,176 @@ impl Engine {
     }
 }
 
+impl Honk {
+    /// The air comes and goes, once a slice.
+    fn blow(&mut self, on: bool, horn: &Horn, dt: f32) {
+        if on && self.pressure < 0.01 {
+            self.time = 0.0;
+        }
+        self.time += dt;
+        let time = if on { horn.swell } else { 0.03 };
+        self.pressure += (f32::from(on) - self.pressure) * (1.0 - (-dt / time).exp());
+        if !on && self.pressure < 0.001 {
+            self.pressure = 0.0;
+        }
+    }
+
+    fn step(&mut self, horn: &Horn, bell: &SvfK, doppler: f32, sr: f32) -> f32 {
+        let second = horn.swap > 0.0 && (self.time / horn.swap) as u32 % 2 == 1;
+        let mut air = 0.0;
+        for (i, (phase, hz)) in self.phase.iter_mut().zip(horn.notes).enumerate() {
+            if hz <= 0.0 || (horn.swap > 0.0 && (i == 1) != second) {
+                continue;
+            }
+            // With little air it sags; with enough the membrane slams shut each time.
+            turn(phase, hz * (0.94 + 0.06 * self.pressure) * doppler / sr);
+            let x = sin1(*phase);
+            air += soft((0.6 + 2.2 * self.pressure) * x + 0.9 * x * x - 0.45);
+        }
+        let x = 0.35 * air + 1.1 * self.bell.run(air, bell).band;
+        self.floor.high(x, OnePole::k(120.0, sr)) * self.pressure * 0.3 * horn.loud
+    }
+}
+
 /// So that the Marlin, pulling, is at -20 dB.
 const LOUD: f32 = 0.5;
 
 dsp::worklet!(Engine);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dsp::measure::{db, report, Report, SR};
+
+    /// `turbo_speed` in app/src/sim/cars.c, m/s.
+    const TURBO_SPEED: [f32; CARS] = [44.0, 43.0, 38.0, 52.0];
+
+    /// Two seconds of a car at one speed, and how often it fires.
+    fn at(car: usize, set: &[(P, f32)]) -> (Report, f32) {
+        let mut engine = Engine::new(SR);
+        let mut values: Vec<f32> = Engine::PARAMS.iter().map(|p| p.default).collect();
+        values[P::Car as usize] = car as f32;
+        for (p, x) in set {
+            values[*p as usize] = *x;
+        }
+        let mut out = Vec::new();
+        for _ in 0..3 * SR as usize / 128 {
+            let [mut l, mut r] = [[0.0f32; 128]; 2];
+            engine.process(&[], &mut [&mut l, &mut r], &Params { values: &values });
+            out.extend(l.iter().zip(&r).map(|(l, r)| [*l, *r]));
+        }
+        let fires = engine.drive.rpm / 120.0 * SPECS[car].order.len() as f32;
+        (report(&out[SR as usize..]), fires)
+    }
+
+    fn pulling(car: usize, wheel: f32) -> (Report, f32) {
+        at(car, &[(P::Wheel, wheel), (P::Throttle, 1.0)])
+    }
+
+    /// How differently two sounds spread their energy, in dB from 100 to 6000 Hz.
+    fn apart(a: &Report, b: &Report) -> f32 {
+        let far = |i: usize| (a.bands[i] - b.bands[i]).abs();
+        (far(1) + far(2) + far(3)) / 3.0
+    }
+
+    #[test]
+    fn any_two_cars_can_be_told_apart_at_the_same_speed() {
+        for wheel in [6.0, 14.0, 22.0] {
+            let cars: Vec<_> = (0..CARS).map(|c| pulling(c, wheel)).collect();
+            for (a, b) in (0..CARS).flat_map(|a| (0..a).map(move |b| (a, b))) {
+                let beat = (cars[a].1 / cars[b].1).max(cars[b].1 / cars[a].1);
+                let colour = apart(&cars[a].0, &cars[b].0);
+                println!("{wheel} m/s, {a} and {b}: beat x{beat:.2}, colour {colour:.1} dB");
+                assert!(beat > 1.12, "{wheel} m/s, {a} and {b}: beat x{beat:.2}");
+                assert!(
+                    beat > 1.8 || colour > 5.0,
+                    "{wheel} m/s, {a} and {b}: beat x{beat:.2}, colour {colour:.1} dB"
+                );
+            }
+        }
+    }
+
+    /// How often each car fires, pulling away through all of its gears.
+    #[test]
+    fn no_car_fires_as_often_as_another_at_any_speed() {
+        let mut rates = [[0.0f32; 24]; CARS];
+        for (s, rates) in SPECS.iter().zip(&mut rates) {
+            let mut engine = Engine::new(SR);
+            engine.drive = Drive::standing(s);
+            for i in 0..4000 {
+                let wheel = 3.0 + i as f32 * 0.006; // 3 .. 27 m/s in four seconds
+                let rng = &mut engine.rng;
+                let drive = &mut engine.drive;
+                drive.step(s, 0.001, wheel, 1.0, false, 1.0, true, rng);
+                rates[i / 167] += drive.rpm / 120.0 * s.order.len() as f32 / 167.0;
+            }
+        }
+        for (a, b) in (0..CARS).flat_map(|a| (0..a).map(move |b| (a, b))) {
+            let beats = rates[a].iter().zip(&rates[b]).map(|(x, y)| (x / y).ln());
+            let mean = (beats.sum::<f32>() / 24.0).abs().exp();
+            println!("{a} and {b}, all speeds: beat x{mean:.2}");
+            assert!(mean > 1.4, "{a} and {b}: x{mean:.2}");
+        }
+    }
+
+    #[test]
+    fn every_car_pulls_coasts_and_idles() {
+        for car in 0..CARS {
+            let pull = pulling(car, 14.0).0;
+            let coast = at(car, &[(P::Wheel, 14.0)]).0;
+            let idle = at(car, &[]).0;
+            assert!((-23.0..-14.0).contains(&pull.rms), "{car}: {}", pull.rms);
+            assert!(pull.rms - coast.rms > 6.0, "{car}: coasting {}", coast.rms);
+            assert!(pull.rms - idle.rms > 6.0, "{car}: standing {}", idle.rms);
+            assert!(pull.peak < 0.0, "{car}: {}", pull.peak);
+        }
+    }
+
+    #[test]
+    fn the_gears_reach_as_far_as_the_car_does() {
+        for (car, (s, fast)) in SPECS.iter().zip(TURBO_SPEED).enumerate() {
+            let turning = fast * s.gears.last().unwrap();
+            let part = turning / s.top;
+            assert!((0.9..1.06).contains(&part), "{car}: {part}");
+            assert!(s.gears.is_sorted_by(|a, b| a > b), "{car}");
+            assert_eq!(s.order.len(), s.strength.len(), "{car}");
+            assert!(s.pipe.iter().all(|p| *p <= PIPE), "{car}");
+            assert!(2 + s.headers + (s.loose as usize) < AHEAD, "{car}");
+        }
+    }
+
+    #[test]
+    fn a_car_in_the_air_bounces_off_its_limiter_and_stays_loud() {
+        for (car, s) in SPECS.iter().enumerate() {
+            let mut engine = Engine::new(SR);
+            engine.car = car;
+            let (mut cuts, mut cut, mut open) = (0, false, 0);
+            for i in 0..3000 {
+                engine
+                    .drive
+                    .step(s, 0.001, 20.0, 1.0, false, 0.0, true, &mut engine.rng);
+                if i >= 1000 {
+                    cuts += i32::from(engine.drive.cut && !cut);
+                    open += i32::from(!engine.drive.cut);
+                }
+                cut = engine.drive.cut;
+            }
+            assert!(cuts >= 4 && open > 600, "{car}: {cuts} times, {open} ms");
+        }
+    }
+
+    #[test]
+    fn a_horn_is_over_the_engine_and_ends() {
+        for (car, s) in SPECS.iter().enumerate() {
+            let idle = at(car, &[]).0.rms;
+            let honk = at(car, &[(P::Horn, 1.0)]).0.rms;
+            assert!(honk > idle + 9.0, "{car}: {idle} {honk}");
+            let mut horn = Honk::default();
+            horn.blow(true, &s.horn, 1.0);
+            for _ in 0..600 {
+                horn.blow(false, &s.horn, 0.001);
+            }
+            assert_eq!(horn.pressure, 0.0, "{}", db(horn.pressure));
+        }
+    }
+}

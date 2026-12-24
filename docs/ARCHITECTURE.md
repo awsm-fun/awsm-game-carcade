@@ -323,8 +323,10 @@ say in `voices.rs` how many can sound at once, and in `director.rs` what sets it
 weapon is a line in `launch_of` there, and one in `flight_of` if it is heard in the air. It is
 silent until then. If it makes no sound in the air, leave it out in `is_heard` in
 `app/src/game/sound.c`, so that it doesn't take the place of something that does.
-Another car's engine is another set of numbers in `audio/sounds/engine/`. Music goes into
-the worklet's input, which has its own volume.
+**A new car** is a row of numbers in `SPECS` (`audio/sounds/engine/`: how it fires, its gears,
+its pipes, its horn) and one in `BODIES` (`audio/sounds/road/`: its tyres and how it lands). A
+test counts the rows, and others say if two cars sound too much alike. Music goes into the
+worklet's input, which has its own volume.
 
 ## The lobby
 

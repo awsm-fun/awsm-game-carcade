@@ -70,6 +70,26 @@ fn main() {
     });
     save(&folder, "road-hop", &s);
 
+    for (car, name) in ["marlin", "zest", "repo", "comet"].iter().enumerate() {
+        let s = run::<Road>(1.6, |t, v| {
+            v[param::<Road>("car")] = car as f32;
+            v[param::<Road>("surface")] = 1.0;
+            v[param::<Road>("land_speed")] = 8.0;
+            v[param::<Road>("land")] = if t > 0.1 { 1.0 } else { 0.0 };
+        });
+        save(&folder, &format!("road-land-{name}"), &s);
+        steady(
+            &format!("road-slide-{name}"),
+            &[
+                ("car", car as f32),
+                ("speed", 15.0),
+                ("surface", 1.0),
+                ("slip_back", 8.0),
+                ("slip_front", 3.0),
+            ],
+        );
+    }
+
     // A corner taken sideways on concrete, onto the boards, a jump, and along a wall.
     let s = run::<Road>(12.0, |t, v| {
         let slip = 11.0 * dsp::smooth(t, 1.5, 2.1) * (1.0 - dsp::smooth(t, 3.4, 4.2));
