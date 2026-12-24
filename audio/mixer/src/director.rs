@@ -29,7 +29,7 @@ const FIRE: usize = SHOTS;
 const SOUND: f32 = 343.0;
 /// How far behind the car you listen, m.
 const BEHIND: f32 = 2.5;
-/// How long it takes until the world is back after `leave`, seconds.
+/// How long it takes until the world is back after a pause or `leave`, seconds.
 const RETURN: f32 = 0.25;
 
 // What a blow meets and what is under the wheels goes to the sounds as the game counts it.
@@ -100,6 +100,9 @@ mod level {
 struct Reach(f32);
 const REACH_ENGINE: Reach = Reach(9.0);
 const REACH_ROAD: Reach = Reach(6.0);
+/// Metres: from here on the tyres and the scraping of another car fade, and there they are
+/// gone. Its landings and hops are heard as far as they carry.
+const TYRES_END: (f32, f32) = (45.0, 60.0);
 const REACH_GUN: Reach = Reach(16.0);
 const REACH_IMPACT: Reach = Reach(13.0);
 const REACH_WEAPON: Reach = Reach(18.0);
@@ -173,10 +176,17 @@ pub struct Director {
     ear: V3,
     ahead: V3,
     ear_velocity: V3,
-    /// Of everything in the world: 0 in a pause.
+    /// Of everything that only lasts in the world, like engines: 0 in a pause, and then it
+    /// comes back softly.
     world: f32,
+    /// Of what happens in it. A shot is one sound: begun softly, it would stay too quiet. A
+    /// voice that plays both gets this one, and `softly` for what lasts.
+    events: f32,
+    softly: f32,
     /// When it came back after `leave`, if it did.
     back: Option<f32>,
+    /// And after a pause.
+    resumed: Option<f32>,
     /// How far a blast has pushed the engines down.
     pressed: f32,
     /// How far the music steps back for something that matters more.
@@ -236,7 +246,10 @@ impl Default for Director {
             ahead: [0.0, 0.0, 1.0],
             ear_velocity: [0.0; 3],
             world: 0.0,
+            events: 0.0,
+            softly: 0.0,
             back: Some(-RETURN),
+            resumed: Some(-RETURN),
             pressed: 0.0,
             bows: 0.0,
             tune: 0.0,
@@ -308,13 +321,23 @@ impl Director {
         self.screen = get(game_hud::SCREEN) as u32;
         self.me = (get(game_hud::ME).max(0.0) as usize).min(CARS - 1);
         let sound = &hud[game_hud::SOUND as usize..];
-        let back = now - *self.back.get_or_insert(now);
-        self.world = (back / RETURN).min(1.0)
+        let since = |start: &mut Option<f32>| {
+            let since = now - *start.get_or_insert(now);
+            (since / RETURN).min(1.0)
+        };
+        let back = since(&mut self.back);
+        let resumed = since(&mut self.resumed);
+        if paused {
+            self.resumed = None;
+        }
+        self.events = back
             * match self.screen {
                 game_screen::PAUSED => 0.0,
                 game_screen::PLAY => 1.0,
                 _ => level::BACKGROUND,
             };
+        self.softly = resumed;
+        self.world = self.events * resumed;
         self.pressed = settle(self.pressed * (-dt / 0.22).exp());
         self.bows = settle(self.bows * (-dt / 0.4).exp());
         self.listen(stage, sound);
@@ -359,6 +382,7 @@ impl Director {
         }
         stage.set(MUSIC, "gain", 0.0);
         self.world = 0.0;
+        self.events = 0.0;
         self.back = None;
     }
 
@@ -519,6 +543,13 @@ impl Director {
         } else {
             level::ROAD * self.hear(at, velocity, &REACH_ROAD).0
         };
+        // Far away its engine mostly covers the tyres. What comes down there is still heard.
+        let far = length(sub(at, self.ear));
+        let tyres = if mine {
+            1.0
+        } else {
+            1.0 - dsp::smooth(far, TYRES_END.0, TYRES_END.1)
+        };
         let speed = (velocity[0] * velocity[0] + velocity[2] * velocity[2]).sqrt();
         let on = get(game_sound_car::SCRAPE_ON) as u32;
         // A car is of metal; what lies around, mostly of wood.
@@ -542,13 +573,15 @@ impl Director {
         stage.set(road, "near", near);
         stage.set(road, "doppler", doppler);
         stage.set(road, "air", air);
-        stage.set(road, "gain", gain * self.world);
+        // It also plays the landings.
+        stage.set(road, "tyres", tyres * self.softly);
+        stage.set(road, "gain", gain * self.events);
 
         // The splash hangs on this and not on SIM_EVENT_WRECK, which comes late when others
         // play too: it waits until all agree. If they take the fall back and it happens
         // again, it was the same one.
         let sunk = get(game_sound_car::SUNK) > 0.5;
-        if sunk && self.drove[index] && self.world > 0.0 && self.now - self.splash[index] > 2.0 {
+        if sunk && self.drove[index] && self.events > 0.0 && self.now - self.splash[index] > 2.0 {
             self.splash[index] = self.now;
             self.fire(stage, Fire::Splash, 1.0, at, mine, &REACH_BLAST);
         }
@@ -735,7 +768,7 @@ impl Director {
     // ── Events ──────────────────────────────────────────────────────────────
 
     pub fn cue(&mut self, stage: &mut impl Stage, cue: &Cue) {
-        if self.world == 0.0 {
+        if self.events == 0.0 {
             return;
         }
         let car = cue.car();
@@ -942,7 +975,7 @@ impl Director {
         stage.set(voice, "kind", Fire::Shot as u32 as f32);
         stage.set(voice, "near", if mine { 1.0 } else { 0.0 });
         stage.set(voice, "air", if mine { 0.0 } else { air });
-        stage.set(voice, "gain", gain * self.world);
+        stage.set(voice, "gain", gain * self.events);
         stage.set(voice, "trigger", count);
 
         // Where it goes in. Ten a second are plenty for one gun.
@@ -974,7 +1007,7 @@ impl Director {
 
     fn blow(&mut self, stage: &mut impl Stage, kind: u32, speed: f32, at: V3, level: f32) {
         let (gain, air, _) = self.hear(at, [0.0; 3], &REACH_IMPACT);
-        let gain = gain * level * self.world;
+        let gain = gain * level * self.events;
         let bullet = kind >= Blow::Bullet as u32;
         // What a blow of that speed comes to (impact's own aims).
         let hard = if bullet {
@@ -1013,7 +1046,7 @@ impl Director {
         } else {
             (gain, air, at)
         };
-        let gain = gain * level::WEAPON * self.world;
+        let gain = gain * level::WEAPON * self.events;
         let (loud, long) = match kind {
             Fire::Explosion | Fire::Stars => (1.0, 0.5 + 0.2 * power),
             Fire::Splash => (0.8, 1.6),
@@ -1116,6 +1149,7 @@ mod tests {
     /// Remembers what it was told, and knows which parameters there are.
     #[derive(Default)]
     struct Heard {
+        told: Vec<(usize, usize)>, // which voices, in order
         values: HashMap<(usize, usize, &'static str), f32>,
         places: HashMap<(usize, usize), V3>,
     }
@@ -1129,6 +1163,7 @@ mod tests {
                 spec.name
             );
             assert!(value.is_finite(), "{voice:?} {param}");
+            self.told.push((voice.family as usize, voice.index));
             self.values
                 .insert((voice.family as usize, voice.index, param), value);
         }
@@ -1150,6 +1185,44 @@ mod tests {
             (0..FAMILIES[family as usize].voices)
                 .map(|i| self.get(family, i, "trigger"))
                 .sum()
+        }
+    }
+
+    #[test]
+    fn what_happens_right_after_a_pause_is_as_loud_as_ever() {
+        // Whatever voice hears of it: also one that plays something lasting as well.
+        let gains = |pause: bool, cue: &Cue| {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+            d.frame(&mut s, &hud(game_screen::PLAY), 2.0);
+            if pause {
+                d.frame(&mut s, &hud(game_screen::PAUSED), 2.1);
+            }
+            d.frame(&mut s, &hud(game_screen::PLAY), 3.0);
+            s.told.clear();
+            d.cue(&mut s, cue);
+            let told = std::mem::take(&mut s.told);
+            told.into_iter()
+                .map(|(family, i)| ((family, i), s.values[&(family, i, "gain")]))
+                .collect::<HashMap<_, _>>()
+        };
+        let mut families = std::collections::BTreeSet::new();
+        for kind in 0..64 {
+            for other in -1..12 {
+                let mut cue = cue(kind, 0, 9.0, [3.0, 0.0, 4.0]);
+                cue.more[game_cue::OTHER as usize] = other as f32;
+                let [on, paused] = [false, true].map(|pause| gains(pause, &cue));
+                assert_eq!(on, paused, "{kind} {other}");
+                families.extend(on.keys().map(|(family, _)| *family));
+            }
+        }
+        for family in [
+            Family::Road,
+            Family::Impact,
+            Family::Weapon,
+            Family::Interface,
+        ] {
+            assert!(families.contains(&(family as usize)), "{family:?}");
         }
     }
 
@@ -1280,6 +1353,23 @@ mod tests {
         let touch = quiet(&|d, s, _| d.cue(s, &cue(sim_event::HIT, 0, 2.0, [1.0, 0.0, 0.0])));
         println!("{blast} {crash} {warning} {touch}");
         assert!(blast > 0.4 && crash > 0.5 && warning > 0.5 && touch == 0.0);
+    }
+
+    #[test]
+    fn far_away_the_tyres_are_gone_but_not_the_landings() {
+        let at = |metres: f32| {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            let mut h = hud(game_screen::PLAY);
+            h[car_at(1, game_sound_car::AT)] = metres;
+            d.frame(&mut s, &h, 1.0);
+            let gain = |family| s.get(family, 1, "gain");
+            let tyres = s.get(Family::Road, 1, "tyres");
+            (tyres, gain(Family::Road), gain(Family::Engine))
+        };
+        let [near, far, gone] = [40.0, 52.0, 65.0].map(at);
+        assert!(near.0 == 1.0 && (0.2..0.8).contains(&far.0), "{far:?}");
+        assert_eq!(gone.0, 0.0);
+        assert!(gone.1 > 0.03 && gone.2 > 0.03, "{gone:?}");
     }
 
     #[test]

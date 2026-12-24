@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { summary } from '../../tools/sound-cost.mjs';
 import { BUTTON, GameSound, MESSAGE } from '../audio.js';
 
 function parts(over = {}) {
@@ -155,4 +156,33 @@ test('without sound the game goes on: no code, no context, or a fault while play
   sound.frame([1]);
   assert.equal(sound.playing, false);
   assert.equal(p.ctx.state, 'closed');
+});
+
+test('a browser that cannot read the code plays on without sound, and says so once', async (t) => {
+  const said = t.mock.method(console, 'warn', () => {});
+  // A module with one function that uses an instruction nobody knows.
+  const unknown = [0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 5, 1, 3, 0, 0xff, 11];
+  t.mock.method(globalThis, 'fetch', async () => new Response(Uint8Array.from(unknown)));
+  const p = parts();
+  const sound = new GameSound({ ...p.of, load: undefined });
+  sound.wake();
+  await sound.load();
+  sound.wake();
+  sound.frame([1]);
+  sound.away(true);
+  assert.equal(sound.playing, false);
+  assert.deepEqual(p.said, []);
+  assert.equal(said.mock.callCount(), 1);
+  const [text, error] = said.mock.calls[0].arguments;
+  assert.equal(text, 'No sound:');
+  assert.ok(error instanceof WebAssembly.CompileError);
+});
+
+test('the cost of the sound: its average, and its busiest second', () => {
+  const block = (128 / 48_000) * 1e6; // microseconds
+  // Ten seconds at a hundredth of a core, one of them at a tenth.
+  const best = Array.from({ length: 3750 }, (_, i) => block * (i >= 1500 && i < 1875 ? 0.1 : 0.01));
+  const { average, busiest } = summary(best);
+  assert.ok(Math.abs(average - 1.9) < 1e-6, `${average}`);
+  assert.ok(Math.abs(busiest - 10) < 1e-6, `${busiest}`);
 });

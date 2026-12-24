@@ -21,6 +21,10 @@ vars:
     --enable-nontrapping-float-to-int
     --enable-reference-types
     --enable-sign-ext
+    --enable-simd
+  # Several numbers at once. Every browser that can show the game can do it. It has to be here:
+  # cargo ignores the rustflags of audio/.cargo/config.toml as soon as RUSTFLAGS is set.
+  AUDIO_SIMD: "-C target-feature=+simd128"
   # audio/.cargo/config.toml makes wasm the target: what runs on your own computer names
   # another one.
   AUDIO_HOST:
@@ -34,13 +38,18 @@ tasks:
         msg: "wasm-opt not found. It is part of Binaryen: `brew install binaryen` (macOS) or `apt install binaryen` (Linux)."
     cmds:
       - task: cargo
-        vars: { ARGS: "build --release" }
+        vars: { ARGS: "build --release", FLAGS: "{{.AUDIO_SIMD}}" }
       - rm -f "{{.AUDIO_STAMP}}"
       - mkdir -p "{{.AUDIO_OUT}}"
       - >-
         wasm-opt -O3 {{.AUDIO_WASM_FEATURES}}
         "{{.AUDIO_SRC}}/target/wasm32-unknown-unknown/release/mixer.wasm"
         -o "{{.AUDIO_OUT}}/mixer.wasm"
+      - |
+        wasm-opt {{.AUDIO_WASM_FEATURES}} --print "{{.AUDIO_OUT}}/mixer.wasm" 2>/dev/null | grep -c "v128\|f32x4" >/dev/null || {
+          echo "The sound was built without SIMD: look at AUDIO_SIMD in taskfile/audio.yml" >&2
+          exit 1
+        }
       - cp "{{.AUDIO_SRC}}/web/worklet.js" "{{.AUDIO_OUT}}/"
       - date -u +%Y-%m-%dT%H:%M:%SZ > "{{.AUDIO_STAMP}}"
 
@@ -48,7 +57,7 @@ tasks:
     desc: "Audio: the tests, clippy with warnings as errors, and a formatting check"
     cmds:
       - task: cargo
-        vars: { ARGS: "clippy -- -D warnings" }
+        vars: { ARGS: "clippy -- -D warnings", FLAGS: "{{.AUDIO_SIMD}}" }
       - task: cargo
         vars: { ARGS: "clippy --target {{.AUDIO_HOST}} --workspace --all-targets -- -D warnings" }
       - task: cargo
@@ -66,17 +75,35 @@ tasks:
         task: cargo
         vars: { ARGS: 'run -q --release --target {{.AUDIO_HOST}} -p {{.ITEM}} --example {{.ITEM}}-render -- "{{.OUT}}"' }
 
-  mix:
-    desc: "Audio: record a match of four bots and write all of its sound to a file, with levels and costs (SEED=<n> OUT=<folder>)"
-    vars:
-      SEED: '{{.SEED | default "7"}}'
-      OUT: '{{.OUT | default (joinPath .ROOT_DIR "media/original/audio/renders" (now | date "2006-01-02") (printf "mix-%s" (.SEED | default "7")))}}'
+  # A match of four bots, as the page would tell the sound about it.
+  record:
+    internal: true
     cmds:
       - task: :app:configure
         vars: { PRESET: release }
       - cd "{{.ROOT_DIR}}/app" && cmake --build --preset release --target record_match
       - mkdir -p "{{.OUT}}"
       - '"{{.ROOT_DIR}}/app/build/release/record_match" "{{.OUT}}/match.bin" 90 {{.SEED}}'
+
+  cost:
+    desc: "Audio: what the sound costs in the browser, on average over a match and in its busiest second (SEED=<n> OUT=<folder>)"
+    vars:
+      SEED: '{{.SEED | default "7"}}'
+      OUT: '{{.OUT | default (joinPath .AUDIO_SRC "target/cost")}}'
+    cmds:
+      - task: build
+      - task: record
+        vars: { SEED: "{{.SEED}}", OUT: "{{.OUT}}" }
+      - node "{{.ROOT_DIR}}/tools/sound-cost.mjs" "{{.AUDIO_OUT}}/mixer.wasm" "{{.OUT}}/match.bin"
+
+  mix:
+    desc: "Audio: record a match of four bots and write all of its sound to a file, with levels and costs (SEED=<n> OUT=<folder>)"
+    vars:
+      SEED: '{{.SEED | default "7"}}'
+      OUT: '{{.OUT | default (joinPath .ROOT_DIR "media/original/audio/renders" (now | date "2006-01-02") (printf "mix-%s" (.SEED | default "7")))}}'
+    cmds:
+      - task: cost
+        vars: { SEED: "{{.SEED}}", OUT: "{{.OUT}}" }
       - task: cargo
         vars: { ARGS: 'run -q --release --target {{.AUDIO_HOST}} -p mixer --example mix -- "{{.OUT}}/match.bin" "{{.OUT}}" 3 80' }
 
@@ -99,6 +126,6 @@ tasks:
       vars: [ARGS]
     cmds:
       - >-
-        RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=home"
+        RUSTFLAGS="${RUSTFLAGS:-} {{.FLAGS}} --remap-path-prefix=$HOME=home"
         CARGO_TARGET_DIR="{{.AUDIO_SRC}}/target"
         cargo {{.ARGS}}

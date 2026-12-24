@@ -318,13 +318,18 @@ flowchart LR
     end
 ```
 
-- **Voices are never made or thrown away.** There are 38 from the start: an engine, tyres and
-  a gun for each car, and a few for blows, explosions, rockets, the sea and the menus. A
-  silent one costs next to nothing. When too much happens at once, what is quiet or
-  nearly over gives way.
+- **Voices are never made or thrown away.** There are 39 from the start: an engine, tyres and
+  a gun for each car, and a few for blows, explosions, rockets, the sea, the menus and the
+  music. A silent one costs next to nothing. When too much happens at once, what is quiet
+  or nearly over gives way.
 - **All of them share one node.** A node of its own for each voice costs the browser more
   than making the sound does: about a quarter of a core, even in silence. Together
   they take about a twentieth.
+- **We aim for 7% of a core at most, on average over a match**, on a fast computer: a phone
+  has several times less. The busiest moment may take more, but never over a quarter.
+  `task audio:cost` measures the average, and prints the busiest second beside it. What nobody
+  can hear should cost nothing: a voice that is silent isn't mixed, and the tyres and the
+  scraping of a car over 60 m away aren't made. Its landings are.
 - **You hear from close to your car**, turned as the camera is. What is far away or behind
   is quieter and duller, and what comes nearer sounds higher.
 - **An event sounds once.** The match may compute the same steps again; only the events that

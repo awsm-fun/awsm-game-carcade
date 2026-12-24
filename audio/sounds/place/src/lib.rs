@@ -83,6 +83,8 @@ impl Processor for Place {
         let sr = self.sr;
         let frames = output.first().map_or(0, |c| c.len());
         if p(P::Gain) <= 0.0 {
+            // It comes back as loud as it then is, and not as it was.
+            self.out.jump();
             silence(output);
             return;
         }
@@ -260,3 +262,23 @@ impl Gull {
 const LOUD: f32 = 1.0;
 
 dsp::worklet!(Place);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dsp::measure::{param, report, run};
+
+    #[test]
+    fn it_comes_back_from_silence_without_a_thump() {
+        let s = run::<Place>(1.5, |t, v| {
+            v[param::<Place>("gulls")] = 0.0;
+            v[param::<Place>("gain")] = match t {
+                t if t < 0.5 => 1.0,
+                t if t < 1.0 => 0.0,
+                _ => 0.01,
+            };
+        });
+        let (before, after) = (report(&s[..20_000]).peak, report(&s[47_000..49_000]).peak);
+        assert!(after < before - 25.0, "{after} {before}");
+    }
+}

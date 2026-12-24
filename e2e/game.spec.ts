@@ -419,6 +419,21 @@ test('Neon Mile is chosen on the title, loaded when a match starts, and remember
   expect(errors).toEqual([]);
 });
 
+// An old browser may not know all instructions in the sound's code.
+test('sound that does not load is only missing', async ({ page }) => {
+  const said: string[] = [];
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && said.push(m.text()));
+  page.on('pageerror', (e) => said.push(e.message));
+  await page.route('**/mixer.wasm', (route) => route.fulfill({ body: 'no code', contentType: 'application/wasm' }));
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  await page.goto(GAME);
+  await screen('title');
+  await page.keyboard.press('Enter');
+  await screen('play');
+  await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
+  expect(said).toEqual([expect.stringContaining('No sound: CompileError')]);
+});
+
 // Choosing a car with the keys and with the mouse, driving it, and finding it again later.
 test('the garage: another car, and it is remembered', async ({ page }) => {
   const problems: string[] = [];

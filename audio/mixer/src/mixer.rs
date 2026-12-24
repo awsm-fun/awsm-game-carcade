@@ -268,6 +268,12 @@ impl Mixer {
             for (index, v) in family.iter_mut().enumerate() {
                 let mut out: Sides = [[0.0; BLOCK]; 2];
                 v.runs.run(&mut out, &v.values);
+                // Most voices are silent most of the time.
+                if silent(&out) {
+                    v.jump = true;
+                    watch(spec.family, index, &out);
+                    continue;
+                }
                 if spec.placed {
                     let to = pan(self.voices.ear, self.voices.ahead, v.at);
                     let from = if v.jump { to } else { v.pan };
@@ -301,12 +307,19 @@ impl Mixer {
     }
 }
 
+/// Exactly nothing on both sides.
+fn silent(sides: &Sides) -> bool {
+    let bits = |side: &[f32; BLOCK]| side.iter().fold(0, |all, x| all | x.to_bits());
+    // Without the sign: there are two zeros.
+    (bits(&sides[0]) | bits(&sides[1])) << 1 == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::{game_cue, game_screen, game_sound_shot};
+    use crate::layout::{game_cue, game_screen, game_sound_car, game_sound_shot};
     use crate::layout::{sim_event, sim_shot, sim_weapon};
-    use crate::scene::{busy, cue, cue_message, frame_message, hud, shot_at};
+    use crate::scene::{busy, car_at, cue, cue_message, frame_message, hud, shot_at};
 
     fn hears(at: V3) -> (f32, f32) {
         let g = pan([0.0; 3], [0.0, 0.0, 1.0], at);
@@ -396,6 +409,15 @@ mod tests {
         for (family, peak) in FAMILIES.iter().zip(each) {
             assert!(peak > HEARD, "{}: {peak}", family.name);
         }
+    }
+
+    #[test]
+    fn nothing_is_nothing_and_everything_else_is_not() {
+        let mut out: Sides = [[0.0; BLOCK]; 2];
+        out[1][3] = -0.0;
+        assert!(silent(&out));
+        out[1][BLOCK - 1] = 1.0e-30;
+        assert!(!silent(&out));
     }
 
     #[test]
@@ -562,6 +584,79 @@ mod tests {
         }
         parts(&mut mixer, 1000);
         assert_eq!(parts(&mut mixer, 10), (0.0, [0.0; FAMILIES.len()]));
+    }
+
+    #[test]
+    fn after_a_pause_the_world_comes_back_softly_but_a_blow_at_once() {
+        let mut mixer = Mixer::new(48_000.0);
+        // How loud road, place and a shot are in the first 16 ms after it.
+        let mut resume = |pause: bool| {
+            play(&mut mixer);
+            if pause {
+                // Nobody has to tell it anything while it lasts.
+                mixer.tell(&frame_message(&busy(game_screen::PAUSED)));
+                parts(&mut mixer, 400);
+            } else {
+                parts(&mut mixer, 1000);
+            }
+            mixer.tell(&frame_message(&busy(game_screen::PLAY)));
+            let shot = cue(sim_event::SHOT, 0, 20.0, [0.0; 3]);
+            mixer.tell(&cue_message(&shot));
+            let (_, each) = parts(&mut mixer, 6);
+            for _ in 0..20 {
+                mixer.tell(&frame_message(&busy(game_screen::PLAY)));
+                parts(&mut mixer, 6);
+            }
+            let (_, later) = parts(&mut mixer, 40);
+            let of = |family: Family| (each[family as usize], later[family as usize]);
+            (of(Family::Road), of(Family::Place), of(Family::Weapon))
+        };
+        let [on, paused] = [false, true].map(&mut resume);
+        for ((on, _), (first, later)) in [(on.0, paused.0), (on.1, paused.1)] {
+            assert!(first < 0.1 * on, "{first} {on}");
+            assert!(later > 0.4 * on, "{later} {on}");
+        }
+        assert!(paused.2 .0 > 0.7 * on.2 .0, "{paused:?} {on:?}");
+
+        // At 40 m/s most of it is wind.
+        let mut fast = busy(game_screen::PLAY);
+        for number in [
+            game_sound_car::VELOCITY + 2,
+            game_sound_car::SPEED,
+            game_sound_car::TREAD,
+        ] {
+            fast[car_at(0, number)] = 40.0;
+        }
+        // The loudest of so many frames.
+        let drive = |mixer: &mut Mixer, frames: usize| {
+            (0..frames).fold(0.0f32, |most, _| {
+                mixer.tell(&frame_message(&fast));
+                most.max(parts(mixer, 6).1[Family::Road as usize])
+            })
+        };
+        drive(&mut mixer, 60);
+        let on = drive(&mut mixer, 30);
+        mixer.tell(&frame_message(&busy(game_screen::PAUSED)));
+        parts(&mut mixer, 400);
+        let first = drive(&mut mixer, 2);
+        let later = drive(&mut mixer, 50);
+        assert!(
+            first < 0.15 * on && later > 0.6 * on,
+            "{first} {later} {on}"
+        );
+
+        // The tyres' voice also plays the landings.
+        let mut lands = |pause: bool| {
+            if pause {
+                mixer.tell(&frame_message(&busy(game_screen::PAUSED)));
+            }
+            parts(&mut mixer, 1000);
+            mixer.tell(&frame_message(&hud(game_screen::PLAY)));
+            mixer.tell(&cue_message(&cue(sim_event::LAND, 0, 9.0, [0.0; 3])));
+            parts(&mut mixer, 12).1[Family::Road as usize]
+        };
+        let [on, paused] = [false, true].map(&mut lands);
+        assert!(on > 0.05 && paused > 0.8 * on, "{paused} {on}");
     }
 
     #[test]
