@@ -6,7 +6,7 @@ export const LAYOUT = {
   // GAME_MENU_*
   game_menu: { PLAY: 1, PAUSE: 2, RESUME: 3, RESTART: 4, TITLE: 5, GARAGE: 6, SHAKE: 16, CAMERA: 17, WIDE: 18, ARENA: 19, CAR: 20 },
   // ARENA_*
-  arena: { BOARDWALK: 0, PROVING: 1 },
+  arena: { BOARDWALK: 0, PROVING: 1, NEON_MILE: 2 },
   // GAME_HUD_*: where each number is
   game_hud: {
     SCREEN: 0,
@@ -101,6 +101,7 @@ export const LAYOUT = {
     REELS: 24,
     JACKPOT: 25,
     BALL: 26,
+    TRAM: 27,
   },
   // SIM_PICKUP_*: the weapons, then the rest
   sim_pickup: { ROCKET: 0, SEEKER: 1, PINBALL: 2, GUM: 3, ZAPPER: 4, REMOTE: 5, SKYROCKET: 6, REPAIR: 7, TURBO: 8, SHIELD: 9, JACKPOT: 10 },

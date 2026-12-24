@@ -22,7 +22,7 @@ const WEAPON_ICONS = [
   'M12 21v-7 M9 14V7l3-4l3 4v7z M4 6l2 2 M20 6l-2 2 M3 12h2 M21 12h-2',
 ];
 // How a rival was wrecked (sim_how).
-const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the sea', 'pipped', 'hooked', 'flattened', 'fried'];
+const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the water', 'pipped', 'hooked', 'flattened', 'fried', 'met the tram'];
 // The special moves, in the order of CAR_SPECIAL_*.
 const SPECIALS = ['Harpoon', 'Pips', 'Wrecking ball', 'Afterburn'];
 

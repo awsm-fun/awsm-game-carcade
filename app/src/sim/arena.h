@@ -13,6 +13,7 @@
 enum {
     ARENA_BOARDWALK,
     ARENA_PROVING, // flat, empty and endless: for the tests
+    ARENA_NEON_MILE,
     ARENA_COUNT,
 };
 
@@ -70,6 +71,16 @@ typedef struct arena_prop {
     arena_place place;
 } arena_prop;
 
+// A tram on rails along X, in the middle (z = 0). See tram.h.
+typedef struct arena_tram {
+    float from, to; // where it comes in and goes out, or the other way round
+    float half[3];
+    float above;    // its floor over the ground
+    float speed;    // m/s
+    uint16_t every; // ticks from one to the next, 0: there is none
+    uint16_t warn;  // ticks it is announced before its front comes in
+} arena_tram;
+
 typedef struct arena_spec {
     const char *name;
     float fall;  // below this height a car is lost
@@ -79,6 +90,7 @@ typedef struct arena_spec {
     const arena_prop *props;
     const arena_place *starts;
     const arena_pickup *pickups;
+    arena_tram tram;
 } arena_spec;
 
 const arena_spec *arena_get_spec(int arena);

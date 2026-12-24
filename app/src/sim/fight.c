@@ -650,7 +650,8 @@ static void move_shot(sim_match *m, sim_shot *shot, sim_events *events) {
 
     b3QueryFilter filter = b3DefaultQueryFilter();
     bool through = size > 0.0f || shot->kind == SIM_WEAPON_GUM; // loose things don't stop it
-    filter.maskBits = SIM_CATEGORY_WORLD | (through ? 0 : SIM_CATEGORY_PROP);
+    filter.maskBits = SIM_CATEGORY_WORLD | (through ? 0 : SIM_CATEGORY_PROP) |
+                      (shot->kind == SIM_WEAPON_GUM ? 0 : SIM_CATEGORY_TRAM);
     b3RayResult ray = b3World_CastRayClosest(m->world, b3ToPos(shot->position), reach, filter);
     float part = ray.hit ? ray.fraction : 1.0f;
     int car = shot->kind == SIM_WEAPON_GUM ? -1 : car_in_the_way(m, shot, step, &part);
@@ -677,7 +678,9 @@ static void move_shot(sim_match *m, sim_shot *shot, sim_events *events) {
         shot->position = b3MulAdd(b3ToVec3(ray.point), 0.1f, ray.normal);
         return;
     }
-    if (ray.hit && (shot->kind == SIM_WEAPON_GUM || shot->kind == SIM_WEAPON_REMOTE)) {
+    // A remote would stay behind in the air when the tram goes on, so there it goes off.
+    bool moves = ray.hit && (b3Shape_GetFilter(ray.shapeId).categoryBits & SIM_CATEGORY_TRAM) != 0;
+    if (ray.hit && !moves && (shot->kind == SIM_WEAPON_GUM || shot->kind == SIM_WEAPON_REMOTE)) {
         stick(m, shot, b3ToVec3(ray.point), ray.normal, -1, events);
         return;
     }

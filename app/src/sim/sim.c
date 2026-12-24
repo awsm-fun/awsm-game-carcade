@@ -10,6 +10,7 @@
 #include "sim/fight.h"
 #include "sim/nav.h"
 #include "sim/special.h"
+#include "sim/tram.h"
 #include "sim/tuning.h"
 
 // Lives in the block, so it is saved and restored with the physics. The block
@@ -80,6 +81,7 @@ void sim_start(const sim_setup *setup) {
         car_create(match, i, setup->cars[i], &arena->starts[i % arena->start_count]);
         match->cars[i].bot.skill = setup->bots[i];
     }
+    tram_start(match);
     match->length = setup->length;
     match->phase = setup->length > 0 ? SIM_PHASE_COUNTDOWN : SIM_PHASE_FREE;
     match->clock = setup->length > 0 ? COUNTDOWN : 0;
@@ -269,6 +271,7 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
         fight_act(match, i, &does[i], events);
         car_drive(match, i, &does[i], events);
     }
+    tram_move(match, events);
     b3World_Step(match->world, SIM_DT, SIM_SUB_STEPS);
     sim_events hits = {0};
     read_hits(&hits);
@@ -280,6 +283,7 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
         car_read(&match->cars[i]);
     }
     fight_rams(match, before, &hits, events);
+    tram_hit(match, events);
     fight_move(match, events);
     for (int i = 0; i < SIM_CARS; ++i) {
         sim_car *car = &match->cars[i];
@@ -395,6 +399,9 @@ uint64_t sim_hash(void) {
     mix(&hash, clock, sizeof clock);
     for (int i = 0; i < match->prop_count; ++i) {
         mix_body(&hash, match->props[i].body);
+    }
+    if (B3_IS_NON_NULL(match->tram)) {
+        mix_body(&hash, match->tram);
     }
     return hash;
 }

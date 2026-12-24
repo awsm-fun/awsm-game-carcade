@@ -26,8 +26,8 @@ typedef struct tally {
     } cars[CAR_KINDS];
 } tally;
 
-static void play(tally *t, uint32_t seed, int skill) {
-    sim_setup setup = {.arena = ARENA_BOARDWALK, .seed = seed, .length = 5 * 60 * SIM_HZ};
+static void play(tally *t, uint8_t arena, uint32_t seed, int skill) {
+    sim_setup setup = {.arena = arena, .seed = seed, .length = 5 * 60 * SIM_HZ};
     memset(setup.bots, skill, sizeof setup.bots);
     for (int c = 0; c < SIM_CARS; ++c) {
         // Every car takes every seat in turn. The seed deals out the tempers.
@@ -92,9 +92,9 @@ static void print_cars(const tally *t) {
 }
 
 static void print(const tally *t, int skill) {
-    static const char *const HOW[] = {"gun",    "rocket",    "seeker", "pinball", "gum",  "zapper",
-                                      "remote", "skyrocket", "blast",  "ram",     "wall", "fall",
-                                      "pip",    "hook",      "ball",   "fire"};
+    static const char *const HOW[SIM_HOWS] = {
+        "gun",  "rocket", "seeker", "pinball", "gum",  "zapper", "remote", "skyrocket", "blast",
+        "ram",  "wall",   "fall",   "pip",     "hook", "ball",   "fire",   "tram"};
     double n = t->matches;
     printf("skill %d, %d matches: %.1f wrecks a match (%.1f without a rival's help):", skill,
            t->matches, t->wrecks / n, t->alone / n);
@@ -110,13 +110,11 @@ static void print(const tally *t, int skill) {
     print_cars(t);
 }
 
-int main(int argc, char **argv) {
-    int matches = argc > 1 ? atoi(argv[1]) : 12; // fewer say little: matches differ a lot
-
-    // One can get everywhere from every start.
-    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 1});
-    const arena_spec *arena = arena_get_spec(ARENA_BOARDWALK);
-    printf("the map has %d points\n", nav_count());
+// One can get everywhere from every start.
+static void test_the_map(uint8_t which) {
+    sim_start(&(sim_setup){.arena = which, .seed = 1});
+    const arena_spec *arena = arena_get_spec(which);
+    printf("%s: the map has %d points\n", arena->name, nav_count());
     for (int s = 0; s < arena->start_count; ++s) {
         const float *p = arena->starts[s].position;
         int start = nav_find((b3Vec3){p[0], p[1], p[2]});
@@ -134,13 +132,15 @@ int main(int argc, char **argv) {
         }
         CHECK(reach > nav_count() / 2);
     }
+}
 
+static void test_matches(uint8_t arena, int matches) {
     double alone = 0.0;
     tally all = {0};
     for (int skill = 1; skill <= 3; ++skill) {
         tally t = {0};
         for (int i = 0; i < matches; ++i) {
-            play(&t, (uint32_t)(1000 * skill + i + 1), skill);
+            play(&t, arena, (uint32_t)(1000 * skill + i + 1), skill);
         }
         print(&t, skill);
         double n = t.matches;
@@ -172,6 +172,15 @@ int main(int argc, char **argv) {
     for (int k = 0; k < CAR_KINDS; ++k) {
         CHECK(all.cars[k].won < 0.55 * all.matches);
         CHECK(all.cars[k].won > 0.0);
+    }
+}
+
+int main(int argc, char **argv) {
+    static const uint8_t PLAYED[] = {ARENA_BOARDWALK, ARENA_NEON_MILE};
+    int matches = argc > 1 ? atoi(argv[1]) : 12; // fewer say little: matches differ a lot
+    for (size_t i = 0; i < sizeof PLAYED; ++i) {
+        test_the_map(PLAYED[i]);
+        test_matches(PLAYED[i], matches);
     }
     return check_report();
 }

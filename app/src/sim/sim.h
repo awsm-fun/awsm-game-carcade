@@ -45,12 +45,14 @@ enum {
 static constexpr uint64_t SIM_CATEGORY_WORLD = 1u << 0;
 static constexpr uint64_t SIM_CATEGORY_PROP = 1u << 1;
 static constexpr uint64_t SIM_CATEGORY_GHOST = 1u << 2; // nothing stands on it
-static constexpr uint64_t SIM_CATEGORY_CAR = 1u << 4;   // << the car's index
+static constexpr uint64_t SIM_CATEGORY_TRAM = 1u << 3;
+static constexpr uint64_t SIM_CATEGORY_CAR = 1u << 4; // << the car's index
 
 // What a body is: its user data. 0 is the arena.
 enum {
     SIM_TAG_CAR = 1,
     SIM_TAG_BALL = 10, // a wrecking ball: + its car's index
+    SIM_TAG_TRAM = 50,
     SIM_TAG_PROP = 100,
 };
 
@@ -138,6 +140,7 @@ typedef enum sim_how {
     SIM_BY_HOOK,
     SIM_BY_BALL,
     SIM_BY_FIRE,
+    SIM_BY_TRAM,
     SIM_HOWS,
 } sim_how;
 
@@ -175,6 +178,7 @@ typedef enum sim_event_type {
     SIM_EVENT_REELS,   // someone pulled the lever: other = sim_jackpot, value = s until it counts
     SIM_EVENT_JACKPOT, // and now it does: value = s it lasts
     SIM_EVENT_BALL,    // a wrecking ball hit something: other = car or -1, value = speed
+    SIM_EVENT_TRAM,    // it is announced: value = seconds until it comes in at `where`
 } sim_event_type;
 
 typedef struct sim_event {
@@ -353,6 +357,7 @@ typedef struct sim_match {
     uint8_t phase;  // sim_phase
     uint32_t clock; // ticks left of it
     uint32_t length;
+    b3BodyId tram; // null: there is none in this arena
 } sim_match;
 
 typedef struct sim_setup {

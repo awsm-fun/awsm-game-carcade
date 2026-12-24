@@ -1,0 +1,171 @@
+// test_tram.c — the tram of Neon Mile: on time, unstoppable, and fair about who
+// gets the points.
+
+#include <stdio.h>
+#include <string.h>
+
+#include "runtime/check.h"
+#include "sim/drive.h"
+#include "sim/sim.h"
+#include "sim/tram.h"
+
+static sim_input in[SIM_CARS];
+static sim_events events;
+static int seen[SIM_EVENT_TRAM + 1];
+static sim_event last[SIM_EVENT_TRAM + 1];
+
+static sim_match *match(void) {
+    return (sim_match *)(uintptr_t)sim_get();
+}
+
+static void run(int ticks) {
+    for (int t = 0; t < ticks; ++t) {
+        sim_step(in, &events);
+        for (int i = 0; i < events.count; ++i) {
+            seen[events.list[i].type] += 1;
+            last[events.list[i].type] = events.list[i];
+        }
+    }
+}
+
+static void begin(uint8_t arena, uint8_t skill) {
+    sim_setup setup = {.arena = arena, .seed = 3};
+    memset(setup.bots, skill, sizeof setup.bots);
+    sim_start(&setup);
+    memset(in, 0, sizeof in);
+    memset(seen, 0, sizeof seen);
+}
+
+static void put(int car, float x, float z, float yaw) {
+    car_place(&match()->cars[car], (b3Vec3){x, 0.05f, z}, arena_yaw(yaw));
+}
+
+// Runs until this many seconds before the next one comes in.
+static void run_until(float before) {
+    tram_now now;
+    do {
+        run(1);
+        CHECK(tram_look(sim_get(), &now));
+    } while (now.until > before || now.until < 0.0f);
+}
+
+static void test_the_timetable(void) {
+    const arena_tram *tram = &arena_get_spec(ARENA_NEON_MILE)->tram;
+    begin(ARENA_NEON_MILE, 0);
+    float way = 0.0f;
+    for (int i = 0; i < 4; ++i) {
+        // It says so first, from where, and for how long.
+        while (seen[SIM_EVENT_TRAM] == i) {
+            run(1);
+        }
+        CHECK(sim_get()->tick == (uint32_t)(tram->every / 2 + i * tram->every));
+        const sim_event *said = &last[SIM_EVENT_TRAM];
+        CHECK_NEAR(said->value, (float)tram->warn / (float)SIM_HZ, 0.02);
+        CHECK(said->normal.x == -way || i == 0); // the other way every time
+        way = said->normal.x;
+        CHECK(said->where.x == (way > 0.0f ? tram->from : tram->to));
+        // Then it is where the timetable says, whatever stands there.
+        for (int t = 0; t < tram->every - 1; ++t) {
+            run(1);
+            tram_now now;
+            CHECK(tram_look(sim_get(), &now));
+            CHECK(now.there == b3Body_IsEnabled(sim_get()->tram));
+            if (now.there) {
+                CHECK_NEAR((float)b3Body_GetPosition(sim_get()->tram).x, now.middle, 0.01);
+                CHECK(now.way == way);
+            }
+        }
+    }
+    begin(ARENA_BOARDWALK, 0);
+    run(2000);
+    tram_now now;
+    CHECK(!tram_look(sim_get(), &now) && seen[SIM_EVENT_TRAM] == 0);
+}
+
+static void test_the_rails_are_free(void) {
+    const arena_tram *tram = &arena_get_spec(ARENA_NEON_MILE)->tram;
+    begin(ARENA_NEON_MILE, 0);
+    for (int side = -1; side <= 1; ++side) {
+        for (float y = 0.3f; y < 3.7f; y += 0.4f) {
+            float fraction;
+            b3Vec3 normal;
+            b3Vec3 from = {tram->from + 0.1f, y, (float)side * (tram->half[2] + 0.2f)};
+            CHECK(!sim_look(from, (b3Vec3){tram->to - tram->from - 0.2f, 0.0f, 0.0f}, &fraction,
+                            &normal));
+        }
+    }
+}
+
+static void test_it_wrecks(void) {
+    // Whoever pushed the car there gets the points; without anyone it's an own goal.
+    for (int by = -1; by <= 1; by += 2) {
+        begin(ARENA_NEON_MILE, 0);
+        run_until(1.0f);
+        put(0, 0.0f, 0.4f, 0.5f);
+        put(2, 5.0f, 4.2f, 0.0f); // right beside it nothing happens
+        run_until(0.1f);
+        match()->cars[0].last_by = (int8_t)by;
+        match()->cars[0].last_tick = sim_get()->tick;
+        for (int t = 0; t < 360 && seen[SIM_EVENT_WRECK] == 0; ++t) {
+            match()->cars[0].last_tick = sim_get()->tick;
+            run(1);
+        }
+        CHECK(seen[SIM_EVENT_WRECK] == 1);
+        CHECK((int)last[SIM_EVENT_WRECK].value == SIM_BY_TRAM);
+        CHECK(last[SIM_EVENT_WRECK].car == 0 && last[SIM_EVENT_WRECK].other == by);
+        run(60);
+        CHECK(sim_get()->cars[2].wrecked == 0);
+        CHECK(sim_get()->cars[2].health > 0.0f);
+    }
+}
+
+static void test_a_shield_only_flies(void) {
+    begin(ARENA_NEON_MILE, 0);
+    run_until(0.5f);
+    put(0, 10.0f, 0.0f, 0.0f);
+    float high = 0.0f, far = 0.0f;
+    for (int t = 0; t < 420; ++t) {
+        match()->cars[0].shield = 60;
+        run(1);
+        high = b3MaxFloat(high, sim_get()->cars[0].position.y);
+        far = b3MaxFloat(far, b3AbsFloat(sim_get()->cars[0].position.z));
+    }
+    CHECK(seen[SIM_EVENT_WRECK] == 0 && seen[SIM_EVENT_SAVED] > 0);
+    CHECK(high > 1.0f && far > 4.0f);
+}
+
+// Most of the time.
+static void test_bots_get_out_of_the_way(void) {
+    for (int skill = 1; skill <= 3; ++skill) {
+        int caught = 0, crossings = 0;
+        for (int turn = 0; turn < 10; ++turn) {
+            begin(ARENA_NEON_MILE, (uint8_t)skill);
+            match()->random += (uint32_t)(turn * 977);
+            run_until(1.5f);
+            for (int c = 0; c < SIM_CARS; ++c) {
+                put(c, -45.0f + 25.0f * (float)c, 0.0f, 0.7f * (float)(turn + c));
+                match()->cars[c].shield = 0;
+            }
+            for (int t = 0; t < 600; ++t) {
+                run(1);
+                for (int i = 0; i < events.count; ++i) {
+                    caught += events.list[i].type == SIM_EVENT_WRECK &&
+                              (int)events.list[i].value == SIM_BY_TRAM;
+                }
+            }
+            crossings += SIM_CARS;
+        }
+        printf("skill %d: the tram caught %d of %d bots that stood on its rails\n", skill, caught,
+               crossings);
+        CHECK(caught * 3 < crossings);
+    }
+}
+
+int main(void) {
+    test_the_timetable();
+    test_the_rails_are_free();
+    test_it_wrecks();
+    test_a_shield_only_flies();
+    test_bots_get_out_of_the_way();
+    return check_report();
+}

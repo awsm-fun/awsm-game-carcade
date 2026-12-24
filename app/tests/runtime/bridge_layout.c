@@ -291,6 +291,7 @@ int main(void) {
     group("arena");
     entry("boardwalk", ARENA_BOARDWALK);
     entry("proving", ARENA_PROVING);
+    entry("neon_mile", ARENA_NEON_MILE);
 
     group("game_hud");
     entry("screen", GAME_HUD_SCREEN);
@@ -471,6 +472,7 @@ int main(void) {
     entry("reels", SIM_EVENT_REELS);
     entry("jackpot", SIM_EVENT_JACKPOT);
     entry("ball", SIM_EVENT_BALL);
+    entry("tram", SIM_EVENT_TRAM);
 
     group("sim_pickup");
     entry("rocket", SIM_WEAPON_ROCKET);
