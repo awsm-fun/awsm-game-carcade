@@ -130,7 +130,8 @@ pub mod game_sound {
     pub const WHEEL: u32 = 145;
     pub const ARENA: u32 = 150;
     pub const TRAM: u32 = 151;
-    pub const COUNT: u32 = 156;
+    pub const WAITS: u32 = 156;
+    pub const COUNT: u32 = 157;
 }
 pub mod game_sound_tram {
     pub const GATE: u32 = 0;

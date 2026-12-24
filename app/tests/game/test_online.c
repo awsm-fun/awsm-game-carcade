@@ -199,6 +199,15 @@ static bridge_snapshot_header *newest(void) {
                                                   t.bridge->snapshot_stride);
 }
 
+// What the sound is told: whether the match stands.
+static float waits_for_the_sound(void) {
+    bridge_hud *hud = (bridge_hud *)(void *)((unsigned char *)t.bridge + t.bridge->hud_offset);
+    uint32_t bits = atomic_load(&hud->words[GAME_HUD_SOUND + GAME_SOUND_WAITS]);
+    float value;
+    memcpy(&value, &bits, sizeof value);
+    return value;
+}
+
 // Time passes for everyone. `quiet`: the rivals let go of everything.
 static void run(uint32_t ticks, how is, bool quiet) {
     for (uint32_t i = 0; i < ticks; ++i) {
@@ -325,6 +334,7 @@ static void test_a_match_with_others(void) {
     headless_key(t.bridge, BRIDGE_KEY_FORWARD, true);
     headless_key(t.bridge, BRIDGE_KEY_FIRE, true);
     run(900, SEEN, false);
+    CHECK(waits_for_the_sound() == 0.0f);
     CHECK(t.rewinds > 100); // there was something to put right
     CHECK(t.runtime.game.me == ME && t.runtime.game.watched >= 0);
     CHECK(online_status().settled_tick + 60 > sim_get()->tick);
@@ -411,6 +421,7 @@ static void test_nobody_there(void) {
     begin(1000);
     run(260, SEEN, false);
     CHECK(online_status().held);
+    CHECK(waits_for_the_sound() == 1.0f);
     uint32_t tick = sim_get()->tick;
     run(60, SEEN, false);
     CHECK(sim_get()->tick == tick);

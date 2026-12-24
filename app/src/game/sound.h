@@ -61,7 +61,8 @@ enum {
     GAME_SOUND_WHEEL = GAME_SOUND_FIRE + 4,  // GAME_SOUND_WHEEL_* of the Ferris wheel
     GAME_SOUND_ARENA = GAME_SOUND_WHEEL + 5, // ARENA_*
     GAME_SOUND_TRAM,                         // GAME_SOUND_TRAM_*
-    GAME_SOUND_COUNT = GAME_SOUND_TRAM + 5,
+    GAME_SOUND_WAITS = GAME_SOUND_TRAM + 5, // 1: a match with others stands, and waits for them
+    GAME_SOUND_COUNT,
 };
 
 enum {
