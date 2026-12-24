@@ -770,6 +770,31 @@ static view_camera tasted(follow_taste taste, float look_x) {
     return camera;
 }
 
+// Round and round, a few circles to each side: the camera turns along, and never takes the
+// long way around the car.
+static void test_circles(void) {
+    sim_start(&(sim_setup){.arena = ARENA_PROVING, .seed = 1});
+    for (int side = -1; side <= 1; side += 2) {
+        sim_car car = sim_get()->cars[0];
+        car.grounded = SIM_WHEELS;
+        follow_camera follow = {0};
+        view_camera camera = {0};
+        float most = 0.0f, last = 0.0f;
+        for (int t = 0; t < 20 * SIM_HZ; ++t) {
+            float yaw = (float)side * 2.0f * (float)t * SIM_DT; // 2 rad/s
+            car.rotation = b3MakeQuatFromAxisAngle(b3Vec3_axisY, yaw);
+            car.velocity = b3RotateVector(car.rotation, (b3Vec3){0.0f, 0.0f, 12.0f});
+            car.speed = 12.0f;
+            follow_step(&follow, &camera, &car, 0.0f, false, SIM_DT);
+            vec3 way = vec3_sub(camera.target, camera.eye);
+            float now = atan2f(way.x, way.z);
+            most = fmaxf(most, t > 0 ? fabsf(remainderf(now - last, 2.0f * MATH3D_PI)) : 0.0f);
+            last = now;
+        }
+        CHECK(most < 1.2f * 2.0f * SIM_DT);
+    }
+}
+
 static void test_the_cameras_taste(void) {
     float eye = 0.1f; // the height counts from the car
     view_camera made = tasted((follow_taste){0}, 0.0f);
@@ -1324,6 +1349,7 @@ int main(void) {
     test_tempo_in_a_match();
     test_over_the_tram();
     test_the_cameras_taste();
+    test_circles();
     test_settings();
     test_the_garage();
     test_the_camera_looks_at_who_did_it();

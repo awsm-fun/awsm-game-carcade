@@ -12,9 +12,9 @@ static float ease(float rate, float dt) {
     return 1.0f - expf(-rate * dt);
 }
 
+// The short way round, however many circles lie between the two.
 static float turn_between(float from, float to) {
-    float d = fmodf(to - from + 3.0f * MATH3D_PI, 2.0f * MATH3D_PI) - MATH3D_PI;
-    return d;
+    return remainderf(to - from, 2.0f * MATH3D_PI);
 }
 
 static vec3 from_b3(b3Vec3 v) {
