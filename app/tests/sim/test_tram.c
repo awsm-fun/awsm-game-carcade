@@ -127,7 +127,7 @@ static void test_it_wrecks(void) {
 static void test_nothing_is_squeezed(void) {
     enum { SHIELD, PLAIN, WRECK, PROP, SORTS };
     const arena_tram *tram = &arena_get_spec(ARENA_NEON_MILE)->tram;
-    float fastest[SORTS] = {0};
+    float fastest[SORTS] = {0}, nearest = 100.0f;
     for (int sort = 0; sort < SORTS; ++sort) {
         for (int kind = 0; kind < CAR_KINDS; ++kind) {
             for (int far = 1; far <= 13; far += 2) {
@@ -166,14 +166,20 @@ static void test_nothing_is_squeezed(void) {
                         CHECK(now_at.x > tram->from - 1.0f && now_at.x < tram->to + 1.0f);
                         CHECK(now_at.y > -1.0f);
                     }
+                    // It lies beside the rails then, and not in front of the wall.
+                    if (sort == PROP) {
+                        float z = b3AbsFloat(b3ToVec3(b3Body_GetPosition(body)).z);
+                        nearest = b3MinFloat(nearest, z);
+                    }
                 }
             }
         }
     }
     printf("before the exit: at most %.0f m/s with a shield, %.0f without, %.0f as a wreck, "
-           "%.0f for a crate\n",
+           "%.0f for a crate, which ends %.1f m beside\n",
            (double)fastest[SHIELD], (double)fastest[PLAIN], (double)fastest[WRECK],
-           (double)fastest[PROP]);
+           (double)fastest[PROP], (double)nearest);
+    CHECK(nearest > tram->half[2]);
     for (int sort = 0; sort < SORTS; ++sort) {
         CHECK(fastest[sort] < 40.0f);
     }
