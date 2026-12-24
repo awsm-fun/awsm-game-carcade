@@ -26,6 +26,7 @@ typedef struct follow_camera {
     float fov;
     float lean;  // to the side, into the turn
     float shake; // 0 .. 1, dies away
+    float lift;  // over a tram that it would be in
     float time;
     vec3 last_eye;
 } follow_camera;

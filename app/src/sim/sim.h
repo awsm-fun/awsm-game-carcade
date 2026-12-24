@@ -376,12 +376,13 @@ typedef struct sim_big_wheel {
 } sim_big_wheel;
 
 // Who waits at the end of an arena in Arcade, in a match of its own. Never online.
-enum { SIM_BOSS_NONE, SIM_BOSS_CLAW }; // claw.h
+enum { SIM_BOSS_NONE, SIM_BOSS_CLAW, SIM_BOSS_RUNAWAY }; // boss.h, claw.h, runaway.h
 
 typedef enum sim_boss_state {
     SIM_BOSS_LOOKS, // for whom it is after
     SIM_BOSS_AIMS,  // it stands still, and strikes next
-    SIM_BOSS_LIES,  // it missed
+    SIM_BOSS_CHARGES,
+    SIM_BOSS_LIES, // it missed, or hit a wall
     SIM_BOSS_RISES,
     SIM_BOSS_LIFTS, // it has a car
     SIM_BOSS_CARRIES,
@@ -398,11 +399,13 @@ typedef enum sim_boss_news {
 
 typedef struct sim_boss {
     uint8_t kind, state;
-    uint8_t hit;    // a bit for each of its weak places that is done
-    int8_t holds;   // a car, or -1
-    uint16_t ticks; // in this state, or left of it
-    uint16_t near;  // ticks it has been over its prey
-    b3Vec3 at, to;  // where it is, and where it carries a car
+    uint8_t hit;     // a bit for each of its weak places that is done
+    int8_t holds;    // a car, or -1
+    uint8_t rammed;  // the runaway: a bit for each car this charge has hit
+    uint16_t ticks;  // in this state, or left of it
+    uint16_t near;   // ticks it has been near its prey. A charging runaway: 1 if a wall is ahead
+    b3Vec3 at, to;   // where it is, and where it carries a car, or goes
+    float way, fast; // the runaway: where it looks (rad), and its speed
 } sim_boss;
 
 typedef enum sim_phase {

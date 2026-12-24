@@ -32,7 +32,8 @@ static const char *const SCENES[ARENA_COUNT] = {
 static const uint8_t STAGES[] = {ARENA_BOARDWALK, ARENA_NEON_MILE};
 
 // Who waits there at the end.
-static const uint8_t BOSSES[ARENA_COUNT] = {[ARENA_BOARDWALK] = SIM_BOSS_CLAW};
+static const uint8_t BOSSES[ARENA_COUNT] = {[ARENA_BOARDWALK] = SIM_BOSS_CLAW,
+                                            [ARENA_NEON_MILE] = SIM_BOSS_RUNAWAY};
 
 int game_leader(const game_state *game) {
     int best = -1, most = 0;

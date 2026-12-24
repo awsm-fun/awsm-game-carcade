@@ -23,6 +23,7 @@ import marlin  # noqa: E402
 import pier  # noqa: E402
 import repo  # noqa: E402
 import riptide  # noqa: E402
+import runaway  # noqa: E402
 import shaders  # noqa: E402
 import strip  # noqa: E402
 import things  # noqa: E402
@@ -212,13 +213,16 @@ def neon_mile():
     canal, sea = strip.CANAL, strip.WATER
     scene.mesh("canal", kit.grid((canal[0], sea, strip.EDGE_Z), (canal[1] - canal[0], 0, 0), (0, 0, -2 * strip.EDGE_Z), 2, 16), shader=shader["sea"], shadow=False)
 
-    for name, art, strength in (("tram", strip.tram(), 2.2), ("tram_gate", strip.gate(), 0.0), ("tram_signals", strip.signals(made.masts), 6.0)):
+    for name, art, strength in (("tram", strip.tram(), 2.2), ("tram_gate", strip.gate(), 0.0), ("tram_signals", strip.signals(made.masts), 6.0),
+                                ("runaway", runaway.body(), 2.2), ("runaway_target", runaway.target(), 1.6)):
         scene.group(name, template=True)
         for part, mesh in art.surfaces.items():
             look = {"gloss": {"roughness": 0.16, "extensions": {"clearcoat": {"factor": 1.0, "roughness_factor": 0.06}}},
                     "metal": {"metallic": 1.0, "roughness": 0.35}, "paint": {"roughness": 0.5}, "plain": {"roughness": 0.9},
-                    "glow": glowing(shader, strength)}[part]
-            scene.mesh(part, vivid(mesh) if part == "glow" else mesh, group=name, **look)
+                    "glow": glowing(shader, strength), "hot": glowing(shader, 5.0)}[part]
+            scene.mesh(part, vivid(mesh) if part in ("glow", "hot") else mesh, group=name, **look)
+    for name, red in (("runaway_looks", False), ("runaway_lane", True)):
+        scene.mesh(name, runaway.lane(red), template=True, **glowing(shader, 3.0 if red else 2.6))
 
     match(scene, shader, blue_hour.SMOKE)
     scene.camera((-60, 6, -8), 90, -8)

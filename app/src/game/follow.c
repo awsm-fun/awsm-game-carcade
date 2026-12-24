@@ -4,6 +4,8 @@
 
 #include <math.h>
 
+#include "sim/tram.h"
+
 // How far towards a target in one step, for a rate a second: the same whatever
 // the step's length.
 static float ease(float rate, float dt) {
@@ -108,6 +110,7 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
         follow->distance = distance;
         follow->fov = fov;
         follow->lean = 0.0f;
+        follow->lift = 0.0f;
     }
     follow->yaw += turn_between(follow->yaw, wanted) * ease(rate, dt);
     // Quick to go down with the car, slow to go up: a jump looks high.
@@ -131,6 +134,11 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
     vec3 eye = vec3_add(head, vec3_scale(ahead, -follow->distance));
     eye.y = follow->height + height;
     eye = keep_clear(head, eye);
+    // Inside the tram there is nothing to see: over its roof, then.
+    float roof = tram_roof(sim_get(), (b3Vec3){eye.x, eye.y, eye.z}, 0.5f);
+    float lift = roof > 0.0f ? fmaxf(roof + 0.7f - eye.y, 0.0f) : 0.0f;
+    follow->lift += (lift - follow->lift) * ease(lift > follow->lift ? 25.0f : 4.0f, dt);
+    eye.y += follow->lift;
     vec3 target = vec3_add(head, vec3_scale(ahead, 5.0f));
     target.y += far ? -0.6f : -0.1f;
     target = vec3_add(target, vec3_scale(left, back ? 0.0f : follow->lean));

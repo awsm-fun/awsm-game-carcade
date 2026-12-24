@@ -132,7 +132,7 @@ The code is in [`app/src/sim/`](../app/src/sim/sim.h). `drive.c` moves the cars,
 has weapons, damage and points, and `bots.c` drives whoever has no player, by a map of
 the arena that `nav.c` works out from its shapes. `special.c` has each car's special
 move, `jackpot.c` the slot machine, `wheel.c` the Ferris wheel once it is loose, and
-`claw.c` the Boardwalk's boss.
+`boss.c` what the bosses share, `claw.c` the Boardwalk's and `runaway.c` Neon Mile's.
 
 Everything that decides a match happens in one function: the old state and the players'
 inputs go in, the new state and a list of events come out.
@@ -279,6 +279,13 @@ claw as big as a truck. It follows whoever plays, its ring turns red, it comes d
 the car in it is dropped into the sea. But three buttons lie in the deck that only the claw
 can press, so stand on one and be gone in time. Nobody has to win: when the clock runs out,
 the run goes on. After 25 seconds without a hit a line says what to do.
+
+Neon Mile's is the front car of its own tram, off its rails. It hunts whoever plays through
+the streets, stops when it sees them, and charges in a straight line. Three big targets
+hang on the walls of the strip: stand in front of one, be gone when it charges, and it hurts itself.
+From half a second before it charges it aims no more, and its way is drawn on the street.
+Cars don't collide with it as with other things: `runaway.c` pushes them out of it, so
+nobody gets stuck, and it backs off after each charge.
 
 ## Controls
 

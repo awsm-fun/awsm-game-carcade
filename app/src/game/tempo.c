@@ -30,6 +30,8 @@ float tempo_step(game_state *game, const sim_events *events) {
                 tempo->slow = SLOW_STEPS;
             }
             tempo->hold = mine ? WRECK : tempo->hold;
+        } else if (event->type == SIM_EVENT_BOSS && event->other == SIM_BOSS_FALLS) {
+            tempo->slow = SLOW_STEPS;
         } else if (event->type == SIM_EVENT_HURT && mine && event->value >= HARD &&
                    tempo->since >= AGAIN) {
             tempo->hold = tempo->hold > HIT ? tempo->hold : HIT;

@@ -5,8 +5,8 @@
 #include <string.h>
 
 #include "sim/block.h"
+#include "sim/boss.h"
 #include "sim/bots.h"
-#include "sim/claw.h"
 #include "sim/drive.h"
 #include "sim/fight.h"
 #include "sim/nav.h"
@@ -83,16 +83,13 @@ void sim_start(const sim_setup *setup) {
         car_create(match, i, setup->cars[i], &arena->starts[i % arena->start_count]);
         match->cars[i].bot.skill = setup->bots[i];
     }
+    boss_start(match, setup->boss);
     tram_start(match);
     match->length = setup->length;
     match->phase = setup->length > 0 ? SIM_PHASE_COUNTDOWN : SIM_PHASE_FREE;
     match->clock = setup->length > 0 ? COUNTDOWN : 0;
     nav_build(match);
     fight_start(match);
-    match->boss = (sim_boss){.kind = setup->boss, .holds = -1};
-    if (match->boss.kind == SIM_BOSS_CLAW) {
-        claw_start(match);
-    }
     wheel_start(match);
     bots_start(match);
 }
@@ -178,7 +175,7 @@ static void bring_back(int index, bool wreck, sim_events *events) {
         if (wheel_comes_by(match, (b3Vec3){p[0], p[1], p[2]}, 3.0f, &away)) {
             room = 0.0f; // not in front of the Ferris wheel
         }
-        if (claw_comes_by(match, (b3Vec3){p[0], p[1], p[2]}, &away)) {
+        if (boss_comes_by(match, (b3Vec3){p[0], p[1], p[2]}, &away)) {
             room = 0.0f;
         }
         if (room > best_room) {
@@ -286,9 +283,7 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
         car_drive(match, i, &does[i], events);
     }
     tram_move(match, events);
-    if (match->boss.kind == SIM_BOSS_CLAW) {
-        claw_move(match, events);
-    }
+    boss_move(match, events);
     b3World_Step(match->world, SIM_DT, SIM_SUB_STEPS);
     sim_events hits = {0};
     read_hits(&hits);
@@ -301,6 +296,7 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
     }
     fight_rams(match, before, &hits, events);
     tram_hit(match, events);
+    boss_hit(match, events);
     fight_move(match, events);
     wheel_move(match, events);
     for (int i = 0; i < SIM_CARS; ++i) {
@@ -431,9 +427,11 @@ uint64_t sim_hash(void) {
     }
     const sim_boss *boss = &match->boss;
     if (boss->kind != SIM_BOSS_NONE) {
-        float after[] = {boss->at.x,         boss->at.y,       boss->at.z,
-                         (float)boss->state, (float)boss->hit, (float)boss->holds,
-                         (float)boss->ticks, (float)boss->near};
+        float after[] = {boss->at.x,         boss->at.y,         boss->at.z,
+                         boss->to.x,         boss->to.z,         boss->way,
+                         boss->fast,         (float)boss->state, (float)boss->hit,
+                         (float)boss->holds, (float)boss->ticks, (float)boss->near,
+                         (float)boss->rammed};
         mix(&hash, after, sizeof after);
     }
     return hash;
