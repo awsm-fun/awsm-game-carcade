@@ -586,6 +586,7 @@ def pool(art, stage):
     pale, blue = (0.62, 0.86, 0.86), (0.16, 0.50, 0.58)
     for z, turn in ((z0, 0), (z1, 180)):
         part, w = Art(8), (x1 - x0) / 2
+        part.put("concrete", beam((w, -low / 2, 0.2), 0.0, (0.52, 0.80, 0.80), step=2, faces="Z"), (0, low / 2, -0.2))
         for i in range(22):
             part.put("paint", beam((w / 22 - 0.02, 0.24, 0.02), 0.01, (blue, pale)[i % 2]), (-w + 2 * w * (i + 0.5) / 22, -0.26, 0.0))
         for i in range(4):
