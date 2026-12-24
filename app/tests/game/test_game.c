@@ -615,6 +615,17 @@ static void test_warned_of_a_rocket(void) {
         match->cars[0].inside = inside == 1 ? 1 : -1;
         run(f, 0.1f);
         CHECK(match->shots[0].live && hud(f, GAME_HUD_THREAT) == (inside == 1 ? 0.0f : 1.0f));
+        // The same for the claw above it.
+        match->shots[0].live = false;
+        match->boss = (sim_boss){.kind = SIM_BOSS_CLAW,
+                                 .state = SIM_BOSS_AIMS,
+                                 .ticks = 30,
+                                 .holds = -1,
+                                 .at = match->cars[0].position};
+        match->boss.at.y = 20.0f;
+        run(f, 0.1f);
+        CHECK(hud(f, GAME_HUD_THREAT) == (inside == 1 ? 0.0f : 1.0f));
+        match->boss = (sim_boss){.holds = -1};
     }
     fixture_free(f);
 }

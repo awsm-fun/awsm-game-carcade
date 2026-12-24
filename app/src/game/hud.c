@@ -124,7 +124,7 @@ void hud_step(runtime_state *runtime, const game_state *game) {
         hud[GAME_HUD_THREAT] = 1.0f; // worse than anything that flies
         hud[GAME_HUD_THREAT_AT] = angle_to(camera, from_b3(wheel_look(match).hub));
     }
-    if (me->wrecked == 0 && boss_comes_by(match, me->position, &away)) {
+    if (!sim_is_out(me) && boss_comes_by(match, me->position, &away)) {
         hud[GAME_HUD_THREAT] = 1.0f;
         hud[GAME_HUD_THREAT_AT] = angle_to(camera, from_b3(match->boss.at));
     }

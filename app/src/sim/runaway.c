@@ -142,7 +142,7 @@ static void hunt(sim_match *m) {
         return;
     }
     int prey = boss_prey(m);
-    if (prey < 0 || m->cars[prey].wrecked > 0) {
+    if (prey < 0 || sim_is_out(&m->cars[prey])) {
         return;
     }
     // Somebody close by whom it can't get at, behind a corner, say: it loses patience.
@@ -182,7 +182,7 @@ static void hunt(sim_match *m) {
 static void aim(sim_match *m, sim_events *events) {
     sim_boss *boss = &m->boss;
     int prey = boss_prey(m);
-    if (boss->ticks > RUNAWAY_LOCKED && prey >= 0) {
+    if (boss->ticks > RUNAWAY_LOCKED && prey >= 0 && m->cars[prey].inside < 0) {
         turn_towards(boss, m->cars[prey].position);
     }
     boss->ticks -= 1;
@@ -293,7 +293,7 @@ void runaway_hit(sim_match *m, sim_events *events) {
         const sim_car *car = &m->cars[i];
         const car_spec *spec = car_get_spec(car->kind);
         b3Vec3 off = b3Sub(car->position, boss->at);
-        if (off.y > CAR_ROOF + 1.0f || off.y < -1.5f) {
+        if (car->inside >= 0 || off.y > CAR_ROOF + 1.0f || off.y < -1.5f) {
             continue;
         }
         // How far the car reaches along it and across, the way it stands.
