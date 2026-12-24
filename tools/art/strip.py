@@ -17,6 +17,7 @@ from pier import (CORAL, CREAM, CYAN_GLOW, DARK, GOLD_GLOW, HOT, MUSTARD, NAVY, 
 
 VIOLET_GLOW, GREEN_GLOW, ICE = (0.55, 0.22, 1.0), (0.20, 1.0, 0.45), (0.72, 0.88, 1.0)
 CORAL_GLOW = (1.0, 0.34, 0.14)
+INSIDE = (0.42, 0.225, 0.095)  # a lit room, seen from outside
 PLUM, ROSE, NIGHT = (0.24, 0.10, 0.24), (0.55, 0.22, 0.28), (0.045, 0.055, 0.10)
 PAVING, KERB = (0.80, 0.78, 0.80), (0.86, 0.80, 0.66)
 WALLS = (PLUM, ROSE, (0.16, 0.26, 0.34), (0.46, 0.34, 0.30), NAVY, (0.12, 0.30, 0.30), (0.50, 0.44, 0.40), (0.34, 0.16, 0.20))
@@ -57,7 +58,7 @@ def circle(x, y, z, r, start=0, end=360, n=24):
 
 def dots(art, points, colors, size=0.06):
     for i, p in enumerate(points):
-        art.put("glow", ball(size, colors[i % len(colors)], sides=5), p)
+        art.put("glow", lathe([(0.0, -size), (size, 0.0), (0.0, size)], colors[i % len(colors)], 4), p)
 
 
 def along(a, b, count):
@@ -67,10 +68,10 @@ def along(a, b, count):
 def sign(art, words, size, glow, position, board=NAVY, rim=None, spacing=1.08, yaw=0.0):
     """Letters of light on a dark board, with a tube around it. The board is thin."""
     part = Art(3)
-    letters = text(words, size, 0.05, glow, spacing)
+    letters = text(words, size, 0.0, glow, spacing)
     w, h = width(letters) / 2 + size * 0.5, size * 0.72
     if board is not None:
-        part.put("paint", beam((w, h, 0.07), 0.03, board))
+        part.put("plain", beam((w, h, 0.07), 0.03, board))
     part.put("glow", letters, (0, 0, 0.14))
     if rim is not None:
         corners = [(-w + 0.1, -h + 0.1), (w - 0.1, -h + 0.1), (w - 0.1, h - 0.1), (-w + 0.1, h - 0.1), (-w + 0.1, -h + 0.1)]
@@ -84,11 +85,11 @@ def upright(art, words, size, glow, position, board=NAVY, rim=None, yaw=0.0):
     """The same, one letter over the other."""
     part, step = Art(4), size * 1.04
     high = step * len(words) / 2
-    part.put("paint", beam((size * 0.62, high + size * 0.2, 0.10), 0.04, board))
+    part.put("plain", beam((size * 0.62, high + size * 0.2, 0.10), 0.04, board))
     for i, letter in enumerate(words):
         if letter != " ":
             for turn in (0, 180):
-                part.put("glow", text(letter, size, 0.04, glow), (0, high - step * (i + 0.5), 0.15 * (1 if turn == 0 else -1)), quat(turn))
+                part.put("glow", text(letter, size, 0.0, glow), (0, high - step * (i + 0.5), 0.15 * (1 if turn == 0 else -1)), quat(turn))
     if rim is not None:
         for s in (-1, 1):
             neon(part, [(s * size * 0.62, -high - size * 0.2, 0), (s * size * 0.62, high + size * 0.2, 0)], rim, 0.05)
@@ -262,12 +263,12 @@ def park(art):
 def park_floor(art, piece):
     x, y, z = piece.half
     top(art, piece, "asphalt", (1.25, 1.2, 1.2), 2.5)
-    art.put("concrete", beam((x, y, z), 0.04, (0.78, 0.76, 0.76), step=4, faces="xXyzZ"), frame=piece)
+    art.put("plaster", beam((x, y, z), 0.04, (0.78, 0.76, 0.76), step=4, faces="xXyzZ"), frame=piece)
 
 
 def park_column(art, piece):
     x, y, z = piece.half
-    art.put("concrete", beam((x, y, z), 0.05, (0.85, 0.83, 0.82), step=2), frame=piece)
+    art.put("plaster", beam((x, y, z), 0.05, (0.85, 0.83, 0.82), step=2), frame=piece)
     base = piece.position[1] - y
     art.put("paint", beam((x + 0.006, 0.55, z + 0.006), 0.05, BANDS.get(round(base), CORAL)), (0, -y + 0.95, 0), frame=piece)
 
@@ -350,7 +351,7 @@ def diner(art, piece):
         n = round(2 * w / 1.55)
         for i in range(n):
             at = -w + 2 * w * (i + 0.5) / n
-            part.put("glow", lit(w / n - 0.12, 0.62, shade(WARM, 0.62)), (at, 1.95, far - 0.02))
+            part.put("glow", lit(w / n - 0.12, 0.62, shade(INSIDE, 1.15)), (at, 1.95, far - 0.02))
             part.put("plain", beam((0.34, 0.03, 0.01), 0.005, NIGHT), (at, 1.46, far - 0.01))
             part.put("glow", lathe([(0.0, -0.10), (0.16, -0.02), (0.02, 0.10)], CORAL_GLOW, 10), (at, 2.40, far - 0.01))
             for side in (-0.36, 0.36):
@@ -361,7 +362,7 @@ def diner(art, piece):
         place(art, part, (piece.position[0], 0, piece.position[2]), turn)
     for turn in (0, 180):
         side = 1 if turn == 0 else -1
-        sign(art, "OPEN 25 HOURS", 1.25, RED_GLOW, (piece.position[0], 2 * y + 1.15, piece.position[2] + side * (z - 0.8)), NIGHT, GOLD_GLOW, yaw=turn)
+        sign(art, "OPEN 25 HOURS", 1.6, RED_GLOW, (piece.position[0], 2 * y + 1.35, piece.position[2] + side * (z - 0.8)), NIGHT, GOLD_GLOW, yaw=turn)
 
 
 def canopy(art, piece):
@@ -405,8 +406,8 @@ def casino(art, stage):
     sx = x0 + 6.2
     for s in (-4, 0, 4):
         art.put("paint", tube([(sx + s, top_, z0 + 0.35), (sx + s, top_ + 5.6, z0 + 0.35)], 0.08, STEEL, 6))
-    sign(art, "THE LUCKY", 1.15, GOLD_GLOW, (sx, top_ + 1.0, z0 + 0.2), NIGHT, None, yaw=180)
-    sign(art, "LOBSTER", 1.75, RED_GLOW, (sx, top_ + 2.75, z0 + 0.2), NIGHT, GOLD_GLOW, yaw=180)
+    sign(art, "THE LUCKY", 1.15, GOLD_GLOW, (sx, top_ + 3.55, z0 + 0.2), NIGHT, None, yaw=180)
+    sign(art, "LOBSTER", 1.75, RED_GLOW, (sx, top_ + 1.75, z0 + 0.2), NIGHT, GOLD_GLOW, yaw=180)
     lobster(art, (sx, top_ + 5.6, z0 + 0.15), 1.5, 180)
     # Inside: machines along the back wall, a carpet, lamps.
     for i in range(13):
@@ -468,7 +469,7 @@ def tower(art, stage):
     cx, cz, w, d = (x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2
     r = random.Random(31)
     # The lower floors fill the block one can hit.
-    art.put("paint", beam((w - 0.04, 5.96, d - 0.04), 0.10, (0.62, 0.52, 0.50), step=3), (cx, 6.0, cz))
+    art.put("plaster", beam((w - 0.04, 5.96, d - 0.04), 0.10, (1.0, 0.80, 0.76), step=3), (cx, 6.0, cz))
     for turn, half, far in ((180, w, d), (0, w, d), (90, d, w), (-90, d, w)):
         part = Art(8)
         part.put("concrete", beam((half, 0.35, 0.05), 0.02, (0.6, 0.58, 0.6)), (0, 0.35, far - 0.01))
@@ -477,7 +478,7 @@ def tower(art, stage):
             x = -half + 2 * half * (i + 0.5) / n
             arch = Mesh()
             arch.face([(x - 0.82, 0.7, 0), (x + 0.82, 0.7, 0)] + [(x + 0.82 * math.cos(math.radians(a)), 3.7 + 0.82 * math.sin(math.radians(a)), 0) for a in range(0, 181, 20)],
-                      shade(WARM, r.uniform(0.42, 0.6)))
+                      shade(INSIDE, r.uniform(0.75, 1.1)))
             arch.colors = [shade(c, 0.45 + 0.22 * y) for c, (_, y, _) in zip(arch.colors, arch.positions)]
             part.put("glow", arch, (0, 0, far + 0.012))
             part.put("paint", beam((0.03, 1.5, 0.03), 0.01, WHITE), (x, 2.2, far + 0.03))
@@ -489,14 +490,14 @@ def tower(art, stage):
         for y in (6.9, 10.1):
             for i in range(round(2 * half / 2.0)):
                 x = -half + 1.0 + i * 2.0
-                part.put("glow" if r.random() < 0.55 else "glass", quad(0.55, 0.85, shade(WARM, r.uniform(0.3, 0.55)) if r.random() < 0.8 else shade(ICE, 0.4)), (x, y, far + 0.0))
+                part.put("glow" if r.random() < 0.55 else "glass", quad(0.55, 0.85, shade(INSIDE, r.uniform(0.6, 1.2)) if r.random() < 0.85 else shade(ICE, 0.3)), (x, y, far + 0.0))
         place(art, part, (cx, 0, cz), turn)
     # The tower: rounded ends, a balcony round every floor.
     a, b, floors, base = 9.0, 5.2, 9, 12.0
     outline = [(a - b + b * math.cos(math.radians(t)), b * math.sin(math.radians(t))) for t in range(-90, 91, 18)]
     outline += [(-x, -z) for x, z in outline]
     high = base + floors * 3.2
-    for y0, y1, grow, color, surface in [(base, high, 0.0, (0.40, 0.33, 0.36), "paint")] + [
+    for y0, y1, grow, color, surface in [(base, high, 0.0, (1.0, 0.80, 0.86), "plaster")] + [
             (base + i * 3.2 - 0.12, base + i * 3.2 + 0.12, 0.7, WHITE, "paint") for i in range(floors + 1)]:
         ring = [(cx + x * (1 + grow / a), cz + z * (1 + grow / b)) for x, z in outline]
         mesh = Mesh()
@@ -511,7 +512,7 @@ def tower(art, stage):
         y = base + i * 3.2 + 1.5
         for x, z in [(k * 1.9 - 3.8, s * b) for k in range(5) for s in (-1, 1)] + [(s * (a - 0.02), 0) for s in (-1, 1)]:
             on = r.random() < 0.6
-            glow = shade(r.choice((WARM, WARM, HOT, PINK_GLOW, CYAN_GLOW)), r.uniform(0.25, 0.5))
+            glow = shade(r.choice((INSIDE, INSIDE, INSIDE, shade(PINK_GLOW, 0.45), shade(CYAN_GLOW, 0.4))), r.uniform(0.7, 1.4))
             turn = 90 * (1 if x > 0 else -1) if z == 0 else (0 if z > 0 else 180)
             art.put("glow" if on else "glass", lit(0.75, 0.95, glow) if on else quad(0.75, 0.95, (0.06, 0.08, 0.14)), (cx + x + (0.03 if turn == 90 else -0.03 if turn == -90 else 0), y, cz + z + (0.03 if turn == 0 else -0.03 if turn == 180 else 0)), quat(turn))
     for i in range(0, floors + 1):  # a thread of light under every balcony
@@ -534,7 +535,7 @@ def tower(art, stage):
     for x in (-6.5, 0, 6.5):
         art.put("paint", tube([(cx + x, high, cz + 0.3), (cx + x * 0.3, y + 2.0, cz + 0.12)], 0.08, STEEL, 5))
     # Over the door.
-    sign(art, "HOTEL SPLENDIDO", 0.95, GOLD_GLOW, (cx, 6.55, z0 - 0.10), NIGHT, PINK_GLOW, yaw=180)
+    sign(art, "HOTEL SPLENDIDO", 1.25, GOLD_GLOW, (cx, 6.55, z0 - 0.10), NIGHT, PINK_GLOW, yaw=180)
     sign(art, "BACK DOOR", 0.8, CYAN_GLOW, (cx, 6.55, z1 + 0.10), NIGHT, None)
     stage += [((cx, 3.5, z0 - 3), (1.0, 0.50, 0.34), 60, 18), ((cx, 4.5, z1 + 3), (0.55, 0.35, 1.0), 40, 16),
               ((x0 - 3, 4.5, cz), (1.0, 0.25, 0.50), 35, 15), ((x1 + 3, 4.5, cz), (0.40, 0.30, 1.0), 30, 15)]
@@ -553,7 +554,7 @@ def fountain(art, piece, stage):
 def motel(art, stage):
     x0, x1, z0, z1 = MOTEL
     cx, cz, w, d = (x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2
-    art.put("paint", beam((w - 0.04, 3.25, d - 0.04), 0.08, (0.16, 0.34, 0.36), step=3), (cx, 3.27, cz))
+    art.put("plaster", beam((w - 0.04, 3.25, d - 0.04), 0.08, (0.36, 0.84, 0.86), step=3), (cx, 3.27, cz))
     r = random.Random(12)
     for turn, half, far in ((180, w, d), (0, w, d), (90, d, w), (-90, d, w)):
         part = Art(8)
@@ -563,7 +564,7 @@ def motel(art, stage):
                 x = -half + 2 * half * (i + 0.5) / n
                 part.put("paint", beam((0.46, 1.05, 0.04), 0.02, (CORAL, MUSTARD, PINK)[(i + (y > 0)) % 3]), (x - 0.75, y + 1.07, far))
                 on = r.random() < 0.6
-                part.put("glow" if on else "glass", lit(0.55, 0.55, shade(WARM, r.uniform(0.4, 0.7))) if on else quad(0.55, 0.55, (0.06, 0.08, 0.12)), (x + 0.55, y + 1.5, far + 0.01))
+                part.put("glow" if on else "glass", lit(0.55, 0.55, shade(INSIDE, r.uniform(0.7, 1.3))) if on else quad(0.55, 0.55, (0.06, 0.08, 0.12)), (x + 0.55, y + 1.5, far + 0.01))
                 part.put("glow", ball(0.07, HOT, sides=6), (x - 0.75, y + 2.35, far + 0.07))
         part.put("paint", beam((half + 0.06, 0.12, 0.10), 0.04, CREAM), (0, 3.25, far + 0.02))
         part.put("paint", beam((half + 0.06, 0.20, 0.10), 0.05, CREAM), (0, 6.42, far + 0.02))
@@ -618,7 +619,7 @@ def chapel(art, stage):
         sign(part, "I DO... NEXT!", 0.72, HOT, (0, top_ + 2.45, d - 0.4), NIGHT, None)
         place(art, part, (cx, 0, cz), turn)
     # A white steeple on the roof, and an aisle to drive along.
-    art.put("paint", beam((1.3, 1.6, 1.3), 0.05, WHITE), (cx, top_ + 1.6, cz))
+    art.put("plaster", beam((1.3, 1.6, 1.3), 0.05, WHITE), (cx, top_ + 1.6, cz))
     art.put("paint", lathe([(1.7, 0), (0.0, 5.2)], (0.55, 0.62, 0.72), 4), (cx, top_ + 3.2, cz), quat(45))
     neon(art, [(cx, top_ + 8.4, cz), (cx, top_ + 10.0, cz)], HOT, 0.08)
     neon(art, [(cx - 0.55, top_ + 9.4, cz), (cx + 0.55, top_ + 9.4, cz)], HOT, 0.08)
@@ -636,7 +637,7 @@ def chapel(art, stage):
 def die(art, piece):
     """As big as a car, off the roof of some casino."""
     h = piece.half[0]
-    art.put("gloss", beam((h, h, h), 0.22, (0.66, 0.06, 0.06)), frame=piece)
+    art.put("plain", beam((h, h, h), 0.14, (0.72, 0.05, 0.06)), frame=piece)
     spots = {1: [(0, 0)], 2: [(-1, -1), (1, 1)], 3: [(-1, -1), (0, 0), (1, 1)], 4: [(-1, -1), (-1, 1), (1, -1), (1, 1)],
              5: [(-1, -1), (-1, 1), (0, 0), (1, -1), (1, 1)]}
     for count, turn in ((1, quat(0)), (4, quat(90)), (3, quat(180)), (5, quat(-90)), (2, quat(0, 90))):
@@ -686,11 +687,11 @@ WEST_SIDE = (("BAD DECISIONS", RED_GLOW), ("TIKI TAXI", GREEN_GLOW))
 
 def house(art, w, high, color, name, glow, r, seen=True):
     """A front `w` to each side, looking along +Z, with its face at z = 0."""
-    art.put("paint", beam((w - 0.03, high / 2, 3), 0.05, color, step=3, faces="xXYZ"), (0, high / 2, -3.02))
+    art.put("plaster", beam((w - 0.03, high / 2, 3), 0.05, tuple(min(1.0, c * 2.6 + 0.10) for c in color), step=3, faces="xXYZ"), (0, high / 2, -3.02))
     art.put("paint", beam((w, 0.20, 0.25), 0.05, shade(color, 1.5)), (0, high, -0.12))
     if seen:
         art.put("concrete", beam((w - 0.03, 0.3, 0.04), 0.02, (0.55, 0.54, 0.56)), (0, 0.3, -0.01))
-        art.put("glow", lit(w - 1.7, 0.95, shade(r.choice((WARM, WARM, HOT, glow)), 0.62)), (-0.8, 1.65, 0.02))
+        art.put("glow", lit(w - 1.7, 0.95, r.choice((INSIDE, INSIDE, shade(INSIDE, 0.75), shade(glow, 0.40)))), (-0.8, 1.65, 0.02))
         for k in range(6):
             x = -w + 1.4 + k * (2 * w - 3.6) / 5.5
             if r.random() < 0.35:
@@ -701,24 +702,25 @@ def house(art, w, high, color, name, glow, r, seen=True):
         for k in range(4):
             art.put("paint", beam((0.05, 1.0, 0.05), 0.02, shade(color, 0.6)), (-0.8 + (w - 1.7) * (k / 1.5 - 1), 1.65, 0.03))
         art.put("paint", beam((0.58, 1.2, 0.05), 0.02, shade(color, 0.4)), (w - 0.95, 1.2, 0.02))
-        art.put("glow", beam((0.32, 0.5, 0.02), 0.01, shade(WARM, 0.5)), (w - 0.95, 1.65, 0.07))
+        art.put("glow", beam((0.32, 0.5, 0.02), 0.01, INSIDE), (w - 0.95, 1.65, 0.07))
         awning(art, w - 0.4, 1.0, 0.45, (0, 3.45, 0), quat(), r.choice((CORAL, TEAL, MUSTARD, PLUM)), stripe=0.9)
     if name:
-        letters = text(name, 1.0, 0.05, glow, 1.06)
-        size = min(1.0, (w - 0.7) * 2 / width(letters))
+        letters = text(name, 1.0, 0.0, glow, 1.06)
+        size = min(1.55, (w - 0.8) * 2 / width(letters))
         letters.positions = [(x * size, y * size, z) for x, y, z in letters.positions]
         half = width(letters) / 2 + 0.45
-        art.put("paint", beam((half, 0.68, 0.07), 0.03, NIGHT), (0, 4.6, 0.06))
-        art.put("glow", letters, (0, 4.6, 0.18))
+        tall = size * 0.5 + 0.28
+        art.put("plain", beam((half, tall, 0.07), 0.03, NIGHT), (0, 5.0, 0.06))
+        art.put("glow", letters, (0, 5.0, 0.18))
         for s in (-1, 1):
-            neon(art, [(-half, 4.6 + s * 0.60, 0.15), (half, 4.6 + s * 0.60, 0.15)], glow, 0.035)
-    y = 6.7
+            neon(art, [(-half, 5.0 + s * (tall - 0.08), 0.15), (half, 5.0 + s * (tall - 0.08), 0.15)], glow, 0.045)
+    y = 7.2
     while y + 1.0 < high - 0.4:
         n = max(2, round(2 * w / 2.4))
         for k in range(n):
             x = -w + 2 * w * (k + 0.5) / n
             on = r.random() < 0.42
-            c = shade(r.choice((WARM, WARM, HOT, CYAN_GLOW, PINK_GLOW)), r.uniform(0.25, 0.6)) if on else (0.06, 0.08, 0.14)
+            c = shade(r.choice((INSIDE, INSIDE, INSIDE, shade(CYAN_GLOW, 0.4), shade(PINK_GLOW, 0.4))), r.uniform(0.6, 1.3)) if on else (0.06, 0.08, 0.14)
             art.put("glow" if on else "glass", lit(0.55, 0.8, c) if on else quad(0.55, 0.8, c), (x, y, 0.012))
             art.put("paint", beam((0.68, 0.06, 0.07), 0.02, shade(color, 1.5)), (x, y - 0.87, 0.05))
         y += 2.9
@@ -774,7 +776,7 @@ def town(art, lamps):
     # Where the canal goes on under the houses.
     for z, turn in ((EDGE_Z - 0.05, 180), (-EDGE_Z + 0.05, 0)):
         part, w = Art(80), (east - west) / 2 + 0.6
-        part.put("concrete", beam((w, 8.0, 2), 0.05, (0.42, 0.40, 0.44), step=3, faces="xXYZ"), (0, 1.0, -2.02))
+        part.put("plaster", beam((w, 8.0, 2), 0.05, (0.42, 0.40, 0.44), step=3, faces="xXYZ"), (0, 1.0, -2.02))
         arch = Mesh()
         arch.face([(-4.2, -7, 0), (4.2, -7, 0)] + [(4.2 * math.cos(math.radians(t)), -3.6 + 3.0 * math.sin(math.radians(t)), 0) for t in range(0, 181, 15)], (0.01, 0.012, 0.02))
         part.put("plain", arch, (0, 0, 0.02))
@@ -788,21 +790,21 @@ def portal(art, x, turn, lamps):
     """Where the tram comes out. The gate itself moves: see gate()."""
     part = Art(90)
     for s in (-1, 1):
-        part.put("concrete", beam((2.0, 3.6, 0.5), 0.06, (0.50, 0.47, 0.52), step=3), (s * 4.45, 3.6, -0.46))
+        part.put("plaster", beam((2.0, 3.6, 0.5), 0.06, (0.50, 0.47, 0.52), step=3), (s * 4.45, 3.6, -0.46))
         for i in range(7):
             part.put("paint", beam((0.20, 0.25, 0.03), 0.01, (MUSTARD, DARK)[i % 2]), (s * 2.25, 0.25 + i * 0.5, 0.05))
         # Two dead lamps that wake up when it is announced: see signals().
         part.put("paint", beam((0.42, 0.42, 0.10), 0.06, DARK), (s * 3.4, 4.9, 0.08))
         part.put("gloss", lathe([(0.28, 0.0), (0.0, 0.08)], (0.20, 0.02, 0.02), 14), (s * 3.4, 4.9, 0.16), quat(0, -90))
     # High enough to hide the open gate.
-    part.put("concrete", beam((6.45, 2.25, 0.2), 0.06, (0.50, 0.47, 0.52), step=3), (0, 6.45, -0.16))
+    part.put("plaster", beam((6.45, 2.25, 0.2), 0.06, (0.50, 0.47, 0.52), step=3), (0, 6.45, -0.16))
     part.put("plain", quad(2.45, 2.1, (0.006, 0.007, 0.012)), (0, 2.1, -0.9))
     sign(part, "TRAM DOES NOT STOP", 0.62, GOLD_GLOW, (0, 6.35, 0.10), NIGHT, RED_GLOW)
     place(art, part, (x, 0, 0), turn)
     lamps.append(((x + 4 * math.sin(math.radians(turn)), 4.5, 0), (1.0, 0.55, 0.25), 24, 13))
 
 
-SKY_SIGNS = {4: ("BINGO", GOLD_GLOW), 17: ("SPA-ISH", CYAN_GLOW), 27: ("GRAND-ISH", PINK_GLOW), 38: ("SLEEP", VIOLET_GLOW), 50: ("BUFFET", RED_GLOW)}
+SKY_SIGNS = {8: ("BINGO", GOLD_GLOW), 17: ("SPA-ISH", CYAN_GLOW), 27: ("GRAND-ISH", PINK_GLOW), 38: ("SLEEP", VIOLET_GLOW), 50: ("BUFFET", RED_GLOW)}
 
 
 def skyline(far):
@@ -831,7 +833,7 @@ def skyline(far):
                 while at < wide - 1.4:
                     long = r.choice((0.45, 0.45, 1.0, 2.2))
                     if r.random() < 0.40 and at + 2 * long < wide - 0.4:
-                        c = shade(r.choice((WARM, WARM, HOT, ICE)), r.uniform(0.10, 0.40) * (1 - 0.6 * air))
+                        c = shade(r.choice((INSIDE, INSIDE, shade(HOT, 0.4), shade(ICE, 0.35))), r.uniform(0.5, 1.3) * (1 - 0.6 * air))
                         part.put("glow", quad(long, 0.55, c), (at + long, y, face))
                     at += 2 * long + 0.7
                 y += 2.7
@@ -841,7 +843,7 @@ def skyline(far):
         if i in SKY_SIGNS:
             words, glow = SKY_SIGNS[i]
             size = min(7.0, 2 * w / (0.72 * len(words)))
-            part.put("glow", text(words, size, 0.1, shade(glow, 0.9), 1.1), (0, 2 * h + size * 0.6, d))
+            part.put("glow", text(words, size, 0.0, shade(glow, 0.9), 1.1), (0, 2 * h + size * 0.6, d))
         elif kind < 0.25:
             for s in (-1, 1):
                 part.put("glow", beam((0.14, h * levels[0] * 0.8, 0.1), 0.0, glow), (s * (w - 0.2), h * levels[0] * 1.15, d + 0.1))
@@ -886,11 +888,11 @@ def tram():
             art.put("gloss", beam((x - inset, (y1 - y0) / 2, 0.03), 0.01, color, step=2), (0, (y0 + y1) / 2, s * (z - 0.03)))
         for i in range(11):
             at = -10.0 + i * 2.0
-            art.put("glow", beam((0.84, 0.50, 0.012), 0.004, shade(WARM, 0.62)), (at, 2.10, s * (z - 0.002)))
+            art.put("glow", beam((0.84, 0.50, 0.012), 0.004, shade(INSIDE, 1.2)), (at, 2.10, s * (z - 0.002)))
             if i % 3 != 1:
                 guest(art, (at + 0.3, 1.98, s * (z + 0.014)), 0 if s > 0 else 180, 0.95)
         art.put("glow", tube([(-x + 0.8, 2.92, s * z), (x - 0.8, 2.92, s * z)], 0.035, GOLD_GLOW, 5, caps=False))
-        art.put("glow", text("COSTA CARCADE LINE 1", 0.36, 0.01, HOT), (0, 3.14, s * (z + 0.0)), quat(0 if s > 0 else 180))
+        art.put("glow", text("COSTA CARCADE LINE 1", 0.36, 0.0, HOT), (0, 3.14, s * (z + 0.0)), quat(0 if s > 0 else 180))
     art.put("gloss", beam((x - 0.75, 0.05, z - 0.02), 0.04, shade(cream, 0.8), step=2), (0, low + 2 * y - 0.05, 0))
     art.put("metal", beam((3.0, 0.14, 0.7), 0.05, STEEL), (0, low + 2 * y + 0.12, 0))
     art.put("metal", tube([(-1.5, low + 2 * y + 0.2, 0), (0.6, 4.6, 0), (-0.4, 5.9, 0)], 0.05, STEEL, 6))
@@ -910,7 +912,7 @@ def tram():
         roof = Mesh()
         roof.face([(-z, 2.85, x - 0.33), (z, 2.85, x - 0.33), (z, low + 2 * y, x - 0.75), (-z, low + 2 * y, x - 0.75)], cream)
         face.put("gloss", roof)
-        face.put("glow", text("NOT STOPPING", 0.30, 0.01, GOLD_GLOW), (0, 3.08, x - 0.44), quat(0, 42))
+        face.put("glow", text("NOT STOPPING", 0.30, 0.0, GOLD_GLOW), (0, 3.08, x - 0.44), quat(0, 42))
         for s in (-1, 1):
             face.put("glow", lathe([(0.20, 0.0), (0.0, 0.07)], ICE, 16), (s * 0.82, 0.95, x + 0.005), quat(0, -90))
             face.put("metal", lathe([(0.25, 0.0), (0.20, 0.03)], (0.8, 0.8, 0.82), 16), (s * 0.82, 0.95, x + 0.0), quat(0, -90))
@@ -1002,9 +1004,9 @@ class Strip:
             elif tag in ("casino_roof", "chapel_roof"):
                 concrete_box(art, piece, (0.70, 0.62, 0.66) if tag == "casino_roof" else (0.85, 0.78, 0.82))
             elif tag == "casino_wall":
-                art.put("paint", beam(piece.half, 0.04, (0.42, 0.07, 0.09), step=2.5), frame=piece)
+                art.put("plaster", beam(piece.half, 0.04, (1.0, 0.16, 0.18), step=2.5), frame=piece)
             elif tag == "chapel_wall":
-                art.put("paint", beam(piece.half, 0.04, (0.80, 0.62, 0.66), step=2.5), frame=piece)
+                art.put("plaster", beam(piece.half, 0.04, (1.0, 0.74, 0.82), step=2.5), frame=piece)
             elif tag == "casino_column":
                 art.put("paint", lathe([(x, -y), (x, -y + 0.5), (x * 0.8, -y + 0.6), (x * 0.8, y - 0.3), (x, y - 0.2), (x, y)],
                                        sides=14, colors=(MUSTARD, MUSTARD, WHITE, MUSTARD, MUSTARD)), frame=piece)
@@ -1012,6 +1014,11 @@ class Strip:
                 fountain(art, piece, lamps)
             elif tag == "planter":
                 planter(art, piece, plants % 2)
+                px, _, pz = piece.position
+                if plants % 2:  # a palm, lit from its pot
+                    lamps.append(((px + 0.9, 1.4, pz + 0.9), (1.0, 0.45, 0.55), 5, 9))
+                else:  # a street lamp
+                    lamps.append(((px, 6.4, pz), (1.0, 0.60, 0.28), 170, 20))
                 plants += 1
             elif tag == "die":
                 die(art, piece)
@@ -1032,8 +1039,7 @@ class Strip:
         skyline(far)
         # The wire over the rails.
         art.put("paint", tube([(WEST, 6.0, 0), (EAST, 6.0, 0)], 0.018, DARK, 4, caps=False))
-        for x, z in ((-56, -9), (-28, -9), (20, -9)):
-            lamps.append(((x, 6.6, z), (1.0, 0.66, 0.36), 60, 17))
         lamps += [((24, 3.9, -27), (0.80, 0.90, 1.0), 70, 16), ((-4, 3.0, -23), (1.0, 0.30, 0.40), 40, 14), ((-4, 3.0, -37), (1.0, 0.40, 0.40), 26, 12),
-                  ((-46, 2.9, -36), (0.75, 0.88, 1.0), 38, 20), ((-46, 6.9, -36), (0.75, 0.88, 1.0), 38, 20), ((-46, ROOF + 3.5, -26), (1.0, 0.30, 0.55), 30, 14),
+                  ((-54, 2.6, -36), (0.70, 0.88, 1.0), 40, 17), ((-38, 2.6, -36), (0.70, 0.88, 1.0), 40, 17),
+                  ((-54, 6.6, -36), (0.70, 0.88, 1.0), 40, 17), ((-38, 6.6, -36), (0.70, 0.88, 1.0), 40, 17), ((-46, ROOF + 3.5, -26), (1.0, 0.30, 0.55), 30, 14),
                   ((-32, ROOF + 3, -23), (0.2, 0.8, 1.0), 30, 14), ((14, SKYWAY_Y + 2.5, SKYWAY_Z), (0.3, 0.85, 1.0), 20, 13)]

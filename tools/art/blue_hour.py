@@ -38,4 +38,4 @@ def light(scene, lamps):
     # The west still throws soft shadows, long enough to keep the cars on the ground.
     scene.sun(-78, 34, (0.78, 0.60, 1.0), 0.85, resolution=2048, max_distance=80.0, cascade_count=2, cascade_split_lambda=0.75)
     for i, (position, color, strength, reach) in enumerate(lamps):
-        scene.lamp(f"lamp_{i}", position, color, strength, reach)
+        scene.lamp(f"lamp_{i}", position, color, strength * 1.5, reach)

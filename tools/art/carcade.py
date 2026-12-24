@@ -132,6 +132,12 @@ def shaded(*arts):
     kit.occlude(meshes)
 
 
+def vivid(mesh, power=1.8):
+    """Deeper colours for lamps one sees by night: bright pale ones come out white."""
+    mesh.colors = [tuple(max(c) * (v / max(max(c), 1e-6)) ** power for v in c) for c in mesh.colors]
+    return mesh
+
+
 def glowing(shader, strength=4.0):
     return {"shader": shader["glow"], "uniforms": {"strength": ("f32", strength)}, "shadow": False}
 
@@ -173,14 +179,15 @@ def neon_mile():
     # Wet: everything flat mirrors a little, and the puddles a lot.
     scene.mesh("mile_asphalt", near["asphalt"], **{**surface(scene, "asphalt", 6.0, 0.55), "roughness": 0.80})
     scene.mesh("mile_concrete", near["concrete"], **{**surface(scene, "concrete", 5.0, 0.6), "roughness": 0.72})
+    scene.mesh("mile_plaster", near["plaster"], **surface(scene, "concrete", 5.0, 0.5, worn=False))
     scene.mesh("mile_planks", near["planks"], **{**surface(scene, "planks", 4.0, 0.8), "roughness": 0.70})
     scene.mesh("mile_paint", near["paint"], **surface(scene, "paint", 3.0, 0.5, worn=False))
     scene.mesh("mile_metal", near["metal"], metallic=1.0, roughness=0.26)
     scene.mesh("mile_gloss", near["gloss"].add(near["glass"]), roughness=0.10)
     scene.mesh("mile_matte", together(near, MATTE), roughness=0.85)
-    scene.mesh("mile_glow", made.art["glow"], **glowing(shader, 1.7))
+    scene.mesh("mile_glow", vivid(made.art["glow"]), **glowing(shader, 1.7))
     scene.mesh("mile_town", together(distant, distant), roughness=0.92, shadow=False)
-    scene.mesh("mile_town_glow", made.far["glow"], **glowing(shader, 1.7))
+    scene.mesh("mile_town_glow", vivid(made.far["glow"]), **glowing(shader, 1.7))
     canal, sea = strip.CANAL, strip.WATER
     scene.mesh("canal", kit.grid((canal[0], sea, strip.EDGE_Z), (canal[1] - canal[0], 0, 0), (0, 0, -2 * strip.EDGE_Z), 2, 16), shader=shader["sea"], shadow=False)
 
@@ -190,7 +197,7 @@ def neon_mile():
             look = {"gloss": {"roughness": 0.16, "extensions": {"clearcoat": {"factor": 1.0, "roughness_factor": 0.06}}},
                     "metal": {"metallic": 1.0, "roughness": 0.35}, "paint": {"roughness": 0.5}, "plain": {"roughness": 0.9},
                     "glow": glowing(shader, strength)}[part]
-            scene.mesh(part, mesh, group=name, **look)
+            scene.mesh(part, vivid(mesh) if part == "glow" else mesh, group=name, **look)
 
     match(scene, shader, blue_hour.SMOKE)
     scene.camera((-60, 6, -8), 90, -8)
