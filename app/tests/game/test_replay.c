@@ -38,9 +38,9 @@ static worse real;
 
 static game_body body_of(int car) {
     const sim_car *is = &sim_get()->cars[car];
-    return is->wrecked > 0                                           ? GAME_BODY_WRECK
+    return is->wrecked > 0                                      ? GAME_BODY_WRECK
            : is->health < 0.5f * car_get_spec(is->kind)->health ? GAME_BODY_BEATEN
-                                                                     : GAME_BODY_WHOLE;
+                                                                : GAME_BODY_WHOLE;
 }
 
 static void begin(void) {
