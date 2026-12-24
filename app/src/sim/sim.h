@@ -77,7 +77,7 @@ enum {
     SIM_BUTTON_NEXT = 1u << 7, // choose another weapon
     SIM_BUTTON_PREVIOUS = 1u << 8,
     SIM_BUTTON_FIRST = 1u << 9, // choose one directly: << 0, 1, 2 of those it carries
-    SIM_BUTTON_HORN = 1u << 12, // does nothing
+    SIM_BUTTON_HORN = 1u << 12, // does nothing but make a noise
 };
 
 // ── Weapons and pickups ────────────────────────────────────────────────────

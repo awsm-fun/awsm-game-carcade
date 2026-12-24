@@ -35,6 +35,7 @@ enum {
     GAME_SOUND_CAR_SCRAPE,    // how fast its body slides along something, m/s
     GAME_SOUND_CAR_SCRAPE_ON, // GAME_SOUND_OF_*
     GAME_SOUND_CAR_SUNK,      // 1: a wreck, in the sea
+    GAME_SOUND_CAR_HORN,      // 1: as long as it is pressed
     GAME_SOUND_CAR_SIZE,
 };
 

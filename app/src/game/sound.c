@@ -84,6 +84,7 @@ static void put_car(float *out, const sim_car *car) {
     int on = 0;
     out[GAME_SOUND_CAR_SCRAPE] = find_scrape(car, &on);
     out[GAME_SOUND_CAR_SCRAPE_ON] = (float)on;
+    out[GAME_SOUND_CAR_HORN] = (car->buttons & SIM_BUTTON_HORN) != 0 ? 1.0f : 0.0f;
 }
 
 static void put_shot(float *out, const sim_match *match, int slot) {

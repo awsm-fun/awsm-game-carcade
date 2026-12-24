@@ -464,7 +464,7 @@ changes the step size, not the speed of the game.
 `KEY_CODES` (which keys reach the game), `HUD_CONTROLS`, `PLAYING_STATUS`,
 `onGameCue(record, page)` (called for every `runtime_send_cue`, with the id
 in `record.u(0)`, the value in `record.f(1)` and the position in
-`record.f(2..4)`), `onSoundLoaded(audio)`, `onSceneGone(page)` and
+`record.f(2..4)`), `onSoundLoaded(audio)`, `onSceneGone(page)`, `onSceneReady(page)` and
 `gameStatsRows(activePoses)`. Its `CUE` table must match `GAME_CUE_*` in
 `game.h`.
 

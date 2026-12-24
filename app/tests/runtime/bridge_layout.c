@@ -341,6 +341,9 @@ int main(void) {
     entry("normal", GAME_CUE_NORMAL);
     entry("made_of", GAME_CUE_MADE_OF);
 
+    group("car");
+    entry("kinds", CAR_KINDS);
+
     group("game_sound");
     entry("eye", GAME_SOUND_EYE);
     entry("target", GAME_SOUND_TARGET);
@@ -366,6 +369,7 @@ int main(void) {
     entry("scrape", GAME_SOUND_CAR_SCRAPE);
     entry("scrape_on", GAME_SOUND_CAR_SCRAPE_ON);
     entry("sunk", GAME_SOUND_CAR_SUNK);
+    entry("horn", GAME_SOUND_CAR_HORN);
     entry("size", GAME_SOUND_CAR_SIZE);
 
     group("game_sound_shot");

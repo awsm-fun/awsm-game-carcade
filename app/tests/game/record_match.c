@@ -1,6 +1,6 @@
-// record_match.c — a match of four bots as the page's sound is told of it, written to a
-// file: `record_match <file> <seconds> <seed>`. `task audio:mix` makes the whole mix of it,
-// without a browser. No test: nothing here checks anything.
+// record_match.c — a match of four bots, each in another car, as the page's sound is
+// told of it, written to a file: `record_match <file> <seconds> <seed>`. `task audio:mix` makes the
+// whole mix of it, without a browser. No test: nothing here checks anything.
 //
 // The file: how many numbers a frame has; then for every step those numbers, how many
 // events it had, and eleven numbers for each (what, value, where, GAME_CUE_*).
@@ -48,6 +48,7 @@ int main(int argc, char **argv) {
     headless_menu(bridge, GAME_MENU_PLAY, 2);
     step(&runtime, bridge);
     sim_start(&(sim_setup){.arena = ARENA_BOARDWALK,
+                           .cars = {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
                            .seed = (uint32_t)strtoul(argv[3], nullptr, 10),
                            .bots = {3, 2, 3, 2},
                            .length = 5 * 60 * SIM_HZ});

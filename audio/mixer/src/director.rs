@@ -485,6 +485,7 @@ impl Director {
         stage.set(engine, "doppler", doppler);
         stage.set(engine, "air", air);
         stage.set(engine, "gain", gain * engines);
+        stage.set(engine, "horn", get(game_sound_car::HORN));
         stage.set(engine, "alive", if alive { 1.0 } else { 0.0 });
 
         let gain = if mine {
@@ -504,6 +505,7 @@ impl Director {
         let spinning =
             (get(game_sound_car::TREAD).abs() - get(game_sound_car::SPEED).abs() - 1.0).max(0.0);
         stage.set(road, "speed", if alive { speed } else { 0.0 });
+        stage.set(road, "car", get(game_sound_car::KIND));
         stage.set(road, "spinning", spinning);
         stage.set(road, "slip_front", get(game_sound_car::SLIP_FRONT));
         stage.set(road, "slip_back", get(game_sound_car::SLIP_BACK));
@@ -1095,6 +1097,33 @@ mod tests {
         assert!(gain(0) > gain(1) && gain(1) > gain(3) && gain(3) > 0.0);
         assert_eq!(s.places[&(0, 1)], [20.0, 0.0, 0.0]);
         assert!(s.places[&(0, 0)][0].abs() < 0.01);
+    }
+
+    #[test]
+    fn every_car_has_an_engine_a_body_and_a_horn_of_its_own() {
+        assert_eq!(
+            engine::CARS,
+            crate::layout::car::KINDS as usize,
+            "a row in SPECS"
+        );
+        assert_eq!(
+            road::CARS,
+            crate::layout::car::KINDS as usize,
+            "a row in BODIES"
+        );
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut h = hud(game_screen::PLAY);
+        for i in 0..CARS {
+            h[car_at(i, game_sound_car::KIND)] = (3 - i) as f32;
+        }
+        h[car_at(2, game_sound_car::HORN)] = 1.0;
+        d.frame(&mut s, &h, 1.0);
+        for i in 0..CARS {
+            assert_eq!(s.get(Family::Engine, i, "car"), (3 - i) as f32);
+            assert_eq!(s.get(Family::Road, i, "car"), (3 - i) as f32);
+            let horn = if i == 2 { 1.0 } else { 0.0 };
+            assert_eq!(s.get(Family::Engine, i, "horn"), horn);
+        }
     }
 
     #[test]

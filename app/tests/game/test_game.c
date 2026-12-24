@@ -728,6 +728,20 @@ static void test_sound_hears_a_car_fall_into_the_sea(void) {
     fixture_free(f);
 }
 
+static void test_sound_hears_a_horn_as_long_as_it_is_pressed(void) {
+    fixture *f = fixture_driving();
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_HORN), 0.0, 0.0);
+    headless_key(f->bridge, BRIDGE_KEY_HORN, true);
+    run(f, 0.1f);
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_HORN), 1.0, 0.0);
+    run(f, 0.5f);
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_HORN), 1.0, 0.0);
+    headless_key(f->bridge, BRIDGE_KEY_HORN, false);
+    run(f, 0.1f);
+    CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_HORN), 0.0, 0.0);
+    fixture_free(f);
+}
+
 static float sound_of_shot(const fixture *f, int nth, int index) {
     return hud(f, GAME_HUD_SOUND + GAME_SOUND_SHOT + nth * GAME_SOUND_SHOT_SIZE + index);
 }
@@ -927,6 +941,7 @@ int main(void) {
     test_marks_over_rivals();
     test_sound_hears_the_car();
     test_sound_hears_a_car_fall_into_the_sea();
+    test_sound_hears_a_horn_as_long_as_it_is_pressed();
     test_sound_hears_the_rocket_behind_a_volley();
     test_sound_hears_a_remote_run_out();
     test_sound_hears_a_remote_move_with_its_car();

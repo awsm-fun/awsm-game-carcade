@@ -38,6 +38,7 @@ export class GameSound {
   #building = false;
   #off = false;
   #hidden = false;
+  #away = false;
   #volumes = [1, 1, 1, 1];
 
   // All of it can be replaced, for the tests.
@@ -50,6 +51,11 @@ export class GameSound {
 
   get playing() {
     return this.#port !== null && !this.#hidden && this.#ctx.state === 'running';
+  }
+
+  // It plays, and what happens in the game is heard.
+  get follows() {
+    return this.playing && !this.#away;
   }
 
   // Downloads it, once. Never fails: without it there is no sound.
@@ -114,16 +120,23 @@ export class GameSound {
 
   // Once a frame, the game's numbers (layout.js, HUD).
   frame(hud) {
-    this.#tell(MESSAGE.FRAME, ...hud);
+    if (!this.#away) this.#tell(MESSAGE.FRAME, ...hud);
   }
 
   // An event of the game (layout.js, EVENT and CUE).
   cue(type, value, x, y, z, more) {
-    this.#tell(MESSAGE.CUE, type, value, x, y, z, ...more);
+    if (!this.#away) this.#tell(MESSAGE.CUE, type, value, x, y, z, ...more);
   }
 
   button(which) {
     this.#tell(MESSAGE.BUTTON, which);
+  }
+
+  // The game's scene is gone, and later there is another. In between the numbers are still
+  // those of the old one, where nothing moves any more: it is quiet until the new one is there.
+  away(is) {
+    this.#away = is;
+    if (is) this.forget();
   }
 
   // The game is gone; another one may come. Also while it doesn't play: it must not go on

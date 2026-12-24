@@ -128,13 +128,19 @@ export function onGameCue(record, page) {
 export function onSceneGone(page, scene) {
   gone = true;
   touch?.reset();
-  sound?.forget();
+  sound?.away(true);
   if (scene === undefined) return;
   document.querySelector('#loading .subtitle').textContent = ARENAS.find((a) => a.scene === scene)?.name ?? '';
 }
 
+// The scene is on screen: the first one, and every one after onSceneGone().
+export function onSceneReady() {
+  sound?.away(false);
+}
+
 // For the browser tests.
 export const soundPlays = () => sound?.playing ?? false;
+export const soundFollows = () => sound?.follows ?? false;
 
 // Rows of your own for the stats panel's app group.
 export function gameStatsRows(activePoses) {
