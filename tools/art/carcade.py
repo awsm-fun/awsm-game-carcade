@@ -191,7 +191,7 @@ def neon_mile():
     canal, sea = strip.CANAL, strip.WATER
     scene.mesh("canal", kit.grid((canal[0], sea, strip.EDGE_Z), (canal[1] - canal[0], 0, 0), (0, 0, -2 * strip.EDGE_Z), 2, 16), shader=shader["sea"], shadow=False)
 
-    for name, art, strength in (("tram", strip.tram(), 2.2), ("tram_gate", strip.gate(), 0.0), ("tram_signals", strip.signals(), 6.0)):
+    for name, art, strength in (("tram", strip.tram(), 2.2), ("tram_gate", strip.gate(), 0.0), ("tram_signals", strip.signals(made.masts), 6.0)):
         scene.group(name, template=True)
         for part, mesh in art.surfaces.items():
             look = {"gloss": {"roughness": 0.16, "extensions": {"clearcoat": {"factor": 1.0, "roughness_factor": 0.06}}},

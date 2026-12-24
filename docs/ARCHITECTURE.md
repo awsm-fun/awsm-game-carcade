@@ -234,8 +234,8 @@ The arena is written down once, in `tools/art/`. From that come the shapes the m
 collides with, as C data in the build, and the meshes that are drawn.
 
 Each arena has a scene file of its own, next to the others in `media/live/bundle/`. They
-share one `assets/` folder, so the cars and effects are downloaded once. The page starts
-with `scene.toml`, the Boardwalk. Another arena is only downloaded when someone plays in
+share one `assets/` folder, so a browser that keeps what it downloaded gets the cars and
+effects once. The page starts with `scene.toml`, the Boardwalk. Another arena is only downloaded when someone plays in
 it: the game asks the renderer for that scene, waits, and then starts the match. If it
 doesn't arrive, the page says why and the game goes back to the Boardwalk.
 

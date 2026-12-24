@@ -17,7 +17,7 @@ from pier import (CORAL, CREAM, CYAN_GLOW, DARK, GOLD_GLOW, HOT, MUSTARD, NAVY, 
 
 VIOLET_GLOW, GREEN_GLOW, ICE = (0.55, 0.22, 1.0), (0.20, 1.0, 0.45), (0.72, 0.88, 1.0)
 CORAL_GLOW = (1.0, 0.34, 0.14)
-INSIDE = (0.42, 0.225, 0.095)  # a lit room, seen from outside
+INSIDE = (0.29, 0.150, 0.060)  # a lit room, seen from outside
 PLUM, ROSE, NIGHT = (0.24, 0.10, 0.24), (0.55, 0.22, 0.28), (0.045, 0.055, 0.10)
 PAVING, KERB = (0.80, 0.78, 0.80), (0.86, 0.80, 0.66)
 WALLS = (PLUM, ROSE, (0.16, 0.26, 0.34), (0.46, 0.34, 0.30), NAVY, (0.12, 0.30, 0.30), (0.50, 0.44, 0.40), (0.34, 0.16, 0.20))
@@ -32,7 +32,7 @@ def place(art, part, position, yaw=0.0):
 def lit(w, h, color, r=None):
     """A window someone left the light on behind: brighter under the ceiling."""
     mesh = quad(w, h, color)
-    mesh.colors = [shade(color, 1.25 if y > 0 else 0.45) for _, y, _ in mesh.positions]
+    mesh.colors = [shade(color, 1.05 if y > 0 else 0.22) for _, y, _ in mesh.positions]
     return mesh
 
 
@@ -148,6 +148,8 @@ def quays(art, piece):
         art.put("concrete", beam((x, (y1 - y0) / 2, z), 0.0, color, step=4, faces="xX"), (0, (y1 + y0) / 2, 0), frame=piece)
     for s in (-1, 1):
         art.put("concrete", beam((0.14, 0.18, z), 0.03, KERB, step=4), (s * (x - 0.14), y - 0.18, 0), frame=piece)
+        # As in the pool: a line of light under an edge means that it goes down there.
+        neon(art, [(s * (x + 0.04), y - 0.46, -z), (s * (x + 0.04), y - 0.46, z)], CYAN_GLOW, 0.05, piece)
 
 
 def rails(art):
@@ -159,7 +161,10 @@ def rails(art):
     for s in (-1, 1):
         strip_of(art, WEST, EAST, s * 0.72 - 0.05, s * 0.72 + 0.05, (0.75, 0.76, 0.80), 0.014, "metal")
         strip_of(art, WEST, EAST, s * 0.72 - 0.13 * s - 0.03, s * 0.72 - 0.13 * s + 0.03, DARK, 0.013)
-        strip_of(art, WEST, EAST, s * (RAILS + 0.16) - 0.10, s * (RAILS + 0.16) + 0.10, shade(MUSTARD, 0.9), 0.012)
+        n = round((EAST - WEST) / 1.5)
+        for i in range(n):  # striped, so that nobody takes it for a lane
+            x = WEST + i * 1.5
+            strip_of(art, x, x + 1.5, s * (RAILS + 0.16) - 0.15, s * (RAILS + 0.16) + 0.15, (shade(MUSTARD, 0.9), DARK)[i % 2], 0.012)
 
 
 def markings(art):
@@ -628,8 +633,16 @@ def chapel(art, stage):
     for s in (-1, 1):
         for i in range(5):
             z = z0 + 1.8 + i * 3.6
-            art.put("glow", quad(0.75, 1.15, shade((PINK_GLOW, CYAN_GLOW, GOLD_GLOW)[i % 3], 0.55)), (cx + s * (w - 0.83), 2.3, z), quat(-90 * s))
-            art.put("glow", quad(0.75, 1.15, shade((PINK_GLOW, CYAN_GLOW, GOLD_GLOW)[i % 3], 0.45)), (cx + s * (w + 0.02), 2.3, z), quat(90 * s))
+            glow = (PINK_GLOW, CYAN_GLOW, GOLD_GLOW)
+            for at, turn in ((w - 0.83, -90 * s), (w + 0.02, 90 * s)):  # leaded glass, inside and out
+                part = Art(9)
+                for k in range(4):
+                    part.put("glow", lit(0.36, 0.56, shade(glow[(i + (k in (1, 2))) % 3], 0.42)), ((k % 2 - 0.5) * 0.76, (k // 2 - 0.5) * 1.16, 0))
+                for half, x, y in ((0.84, 0, 1.2), (0.84, 0, -1.2), (0.84, 0, 0)):
+                    part.put("paint", beam((half, 0.05, 0.05), 0.0, WHITE, faces="yYZ"), (x, y, 0.01))
+                for x in (-0.80, 0, 0.80):
+                    part.put("paint", beam((0.05, 1.2, 0.05), 0.0, WHITE, faces="xXZ"), (x, 0, 0.01))
+                place(art, part, (cx + s * at, 2.3, z), turn)
     for z in (cz - 5, cz, cz + 5):
         art.put("glow", lathe([(0.0, -0.22), (0.5, -0.16), (0.6, 0.0)], HOT, 12), (cx, top_ - 0.62, z))
     stage += [((cx, 3.4, cz), (1.0, 0.55, 0.50), 40, 15), ((cx, 4.0, z0 - 4), (1.0, 0.20, 0.45), 45, 16), ((cx, 4.0, z1 + 4), (1.0, 0.20, 0.45), 40, 15)]
@@ -669,6 +682,8 @@ def mast(art, x, z):
     art.put("paint", tube([(x, 0.7, z), (x, 7.2, z)], [0.13, 0.08], iron, 8))
     art.put("paint", tube([(x, 6.0, z), (x, 6.35, 0)], 0.05, iron, 6))
     art.put("paint", tube([(x, 7.1, z), (x, 6.35, 0)], 0.02, iron, 4))
+    art.put("paint", beam((0.09, 0.40, 0.40), 0.0, DARK), (x, 5.55, z * 0.35))  # for signals()
+    art.put("paint", tube([(x, 5.9, z * 0.35), (x, 6.2, z * 0.35)], 0.04, iron, 5))
     for s in (-1, 1):
         art.put("paint", tube([(x, 6.9, z), (x + s * 0.9, 7.35, z), (x + s * 1.5, 7.2, z)], 0.045, iron, 6))
         art.put("paint", lathe([(0.30, 0), (0.08, 0.22), (0, 0.24)], iron, 10), (x + s * 1.5, 7.02, z))
@@ -705,6 +720,9 @@ def house(art, w, high, color, name, glow, r, seen=True):
         art.put("paint", beam((0.58, 1.2, 0.05), 0.02, shade(color, 0.4)), (w - 0.95, 1.2, 0.02))
         art.put("glow", beam((0.32, 0.5, 0.02), 0.01, INSIDE), (w - 0.95, 1.65, 0.07))
         awning(art, w - 0.4, 1.0, 0.45, (0, 3.45, 0), quat(), r.choice((CORAL, TEAL, MUSTARD, PLUM)), stripe=0.9)
+    else:
+        art.put("concrete", beam((w - 0.03, 0.55, 0.06), 0.03, (0.34, 0.32, 0.36)), (0, 0.55, 0.0))
+        posters(art, w, r)
     if name:
         letters = text(name, 1.0, 0.0, glow, 1.06)
         size = min(1.55, (w - 0.8) * 2 / width(letters))
@@ -730,6 +748,24 @@ def house(art, w, high, color, name, glow, r, seen=True):
         neon(art, [(-w + 0.1, high - 0.32, 0.05), (w - 0.1, high - 0.32, 0.05)], glow or VIOLET_GLOW, 0.05)
     if top_ > 0.6:
         art.put("paint", lathe([(0.9, 0), (0.95, 2.0), (0, 2.8)], (0.24, 0.17, 0.14), 10), (r.uniform(-w / 2, w / 2), high + 0.7, -3))
+
+
+POSTERS = (("LOST: ONE GONDOLA", CORAL), ("MAGIC-ISH, TONIGHT", TEAL), ("FREE PARKING, ONCE", MUSTARD), ("BUFFET OF THE BRAVE", ROSE), ("MIND THE TRAM", CORAL), ("WET PAINT SINCE MAY", TEAL))
+
+
+def posters(art, w, r):
+    """Pasted on at eye height, a little crooked, one over the other."""
+    x = r.uniform(-w + 1.2, 0)
+    while x < w - 1.2:
+        words, color = r.choice(POSTERS)
+        part, tall = Art(7), r.uniform(0.8, 1.05)
+        part.put("plain", beam((0.72, tall, 0.012), 0.0, shade(color, 0.55)))
+        lines = words.replace(",", "").replace(":", "").split()
+        for k, word in enumerate(lines):
+            part.put("plain", text(word, min(0.42, 1.9 / len(word)), 0.0, CREAM), (0, tall * (0.62 - 1.24 * (k + 0.5) / len(lines)), 0.02))
+        for name, mesh in part.surfaces.items():
+            art[name].add(mesh, (x, r.uniform(2.1, 2.4), 0.03 + 0.004 * r.random()), quat(0, 0, r.uniform(-4, 4)))
+        x += r.choice((1.6, 9.0, 12.0))
 
 
 def row(art, names, a, b, turn, at, r, lamps, seen=True, tall=1.0):
@@ -781,7 +817,7 @@ def town(art, lamps):
         arch = Mesh()
         arch.face([(-4.2, -7, 0), (4.2, -7, 0)] + [(4.2 * math.cos(math.radians(t)), -3.6 + 3.0 * math.sin(math.radians(t)), 0) for t in range(0, 181, 15)], (0.01, 0.012, 0.02))
         part.put("plain", arch, (0, 0, 0.02))
-        neon(part, [(4.4 * math.cos(math.radians(t)), -3.6 + 3.2 * math.sin(math.radians(t)), 0.06) for t in range(0, 181, 15)], CYAN_GLOW, 0.07)
+        part.put("concrete", tube([(4.4 * math.cos(math.radians(t)), -3.6 + 3.2 * math.sin(math.radians(t)), 0.06) for t in range(0, 181, 15)], 0.22, KERB, 5))
         sign(part, "GONDOLAS: NO", 0.95, CYAN_GLOW, (0, 2.4, 0.08), NIGHT, None)
         place(art, part, ((east + west) / 2, 0, z), turn)
         lamps.append((((east + west) / 2, -2.5, z - 6 if z > 0 else z + 6), (0.15, 0.7, 1.0), 40, 16))
@@ -844,7 +880,13 @@ def skyline(far):
         if i in SKY_SIGNS:
             words, glow = SKY_SIGNS[i]
             size = min(7.0, 2 * w / (0.72 * len(words)))
-            part.put("glow", text(words, size, 0.0, shade(glow, 0.9), 1.1), (0, 2 * h + size * 0.6, d))
+            letters = text(words, size, 0.0, shade(glow, 0.9), 1.1)
+            half = width(letters) / 2
+            part.put("glow", letters, (0, 2 * h + size * 0.6 + 0.4, d))
+            for at in (0.1, 1.15):
+                part.put("plain", beam((half + 0.4, 0.14, 0.14), 0.0, shade(color, 0.6)), (0, 2 * h + size * at + 0.2, d - 0.3))
+            for k in range(5):
+                part.put("plain", beam((0.14, size * 0.6 + 0.2, 0.14), 0.0, shade(color, 0.6)), (half * (k / 2 - 1), 2 * h + size * 0.6, d - 0.3))
         elif kind < 0.25:
             for s in (-1, 1):
                 part.put("glow", beam((0.14, h * levels[0] * 0.8, 0.1), 0.0, glow), (s * (w - 0.2), h * levels[0] * 1.15, d + 0.1))
@@ -931,11 +973,14 @@ def gate():
     return art
 
 
-def signals():
+def signals(masts):
     """Everything red that goes on when it comes."""
     art = Art(35)
+    for x, z in masts:  # a lamp for each way, over the rails
+        for turn in (90, -90):
+            art.put("glow", lathe([(0.30, 0.0), (0.0, 0.12)], RED_GLOW, 14), (x + (0.10 if turn > 0 else -0.10), 5.55, z * 0.35), pointing(turn))
     for s in (-1, 1):
-        art.put("glow", beam(((EAST - WEST) / 2, 0.012, 0.10), 0.0, RED_GLOW), ((EAST + WEST) / 2, 0.016, s * (RAILS + 0.16)))
+        art.put("glow", beam(((EAST - WEST) / 2, 0.012, 0.15), 0.0, RED_GLOW), ((EAST + WEST) / 2, 0.016, s * (RAILS + 0.16)))
         for x, turn in ((WEST, 90), (EAST, -90)):
             way = 1 if turn > 0 else -1
             art.put("glow", lathe([(0.28, 0.0), (0.0, 0.12)], RED_GLOW, 14), (x + way * 0.30, 4.9, s * 3.4), pointing(turn))
@@ -948,8 +993,8 @@ def signals():
 class Strip:
     def __init__(self):
         layout = neon_mile.build()
-        art, far, lamps = Art(5), Art(), []
-        self.art, self.far, self.lamps = art, far, lamps
+        art, far, lamps, masts = Art(5), Art(), [], []
+        self.art, self.far, self.lamps, self.masts = art, far, lamps, masts
         plants = 0
         for piece in layout.pieces:
             tag, (x, y, z) = piece.tag, piece.half
@@ -1019,6 +1064,7 @@ class Strip:
                 if plants % 2:  # a palm, lit from its pot
                     lamps.append(((px + 0.9, 1.4, pz + 0.9), (1.0, 0.45, 0.55), 5, 9))
                 else:  # a street lamp
+                    masts.append((px, pz))
                     lamps.append(((px, 6.4, pz), (1.0, 0.60, 0.28), 170, 20))
                 plants += 1
             elif tag == "die":
@@ -1040,7 +1086,7 @@ class Strip:
         skyline(far)
         # The wire over the rails.
         art.put("paint", tube([(WEST, 6.0, 0), (EAST, 6.0, 0)], 0.018, DARK, 4, caps=False))
-        lamps += [((24, 3.9, -27), (0.80, 0.90, 1.0), 70, 16), ((-4, 3.0, -23), (1.0, 0.30, 0.40), 40, 14), ((-4, 3.0, -37), (1.0, 0.40, 0.40), 26, 12),
-                  ((-54, 2.6, -36), (0.70, 0.88, 1.0), 40, 17), ((-38, 2.6, -36), (0.70, 0.88, 1.0), 40, 17),
+        lamps += [((24, 3.9, -27), (0.80, 0.90, 1.0), 70, 16), ((-4, 3.6, -21), (1.0, 0.30, 0.40), 20, 14), ((-4, 3.0, -37), (1.0, 0.40, 0.40), 26, 12),
+                  ((-54, 2.6, -36), (0.70, 0.88, 1.0), 65, 19), ((-38, 2.6, -36), (0.70, 0.88, 1.0), 65, 19),
                   ((-54, 6.6, -36), (0.70, 0.88, 1.0), 40, 17), ((-38, 6.6, -36), (0.70, 0.88, 1.0), 40, 17), ((-46, ROOF + 3.5, -26), (1.0, 0.30, 0.55), 30, 14),
                   ((-32, ROOF + 3, -23), (0.2, 0.8, 1.0), 30, 14), ((14, SKYWAY_Y + 2.5, SKYWAY_Z), (0.3, 0.85, 1.0), 20, 13)]

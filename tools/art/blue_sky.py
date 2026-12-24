@@ -30,11 +30,11 @@ def paint(width=WIDTH):
 
     # ── Clear air: a band of ember, rose above it, then blue that deepens ──
     zenith = rgb(0.020, 0.050, 0.170)
-    middle = mix(rgb(0.050, 0.095, 0.270), rgb(0.130, 0.120, 0.330), west**2)
-    low = mix(rgb(0.085, 0.120, 0.290), rgb(0.620, 0.200, 0.330), west**2.5)
+    middle = mix(rgb(0.050, 0.095, 0.270), rgb(0.085, 0.100, 0.300), west**4)
+    low = mix(rgb(0.085, 0.120, 0.290), rgb(0.420, 0.135, 0.250), west**6)
     ember = mix(rgb(0.120, 0.130, 0.270), rgb(1.900, 0.640, 0.230), west**4)
     sky = mix(middle, np.broadcast_to(zenith, middle.shape), smooth(0.25, 0.9, h))
-    sky = mix(low, sky, smooth(0.06, 0.38, h))
+    sky = mix(low, sky, smooth(0.03, 0.26, h))
     sky = mix(ember, sky, smooth(-0.01, 0.15, h) ** 0.8)
 
     # ── What is left of the rain: torn banks, dark above, lit from below in the west ──
@@ -48,8 +48,8 @@ def paint(width=WIDTH):
     step = 0.25
     behind = fbm(a, (x - step) * 0.75 + 13 + bend * 0.6, z * 0.42 + 3 + bend * 0.3, 7, 0.52)
     edge = np.clip((bank - behind) * 8 + 0.35, 0, 1)
-    dark = mix(rgb(0.028, 0.042, 0.115), rgb(0.120, 0.075, 0.170), west**2)
-    bright = mix(rgb(0.075, 0.095, 0.210), rgb(1.250, 0.330, 0.330), west**3)
+    dark = mix(rgb(0.028, 0.042, 0.115), rgb(0.070, 0.055, 0.145), west**3)
+    bright = mix(rgb(0.075, 0.095, 0.210), rgb(0.500, 0.160, 0.200), west**6)
     sky = mix(sky, mix(dark, bright, edge), thick * 0.90)
 
     # ── The town throws its light up into the haze ──
