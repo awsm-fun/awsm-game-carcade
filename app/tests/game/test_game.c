@@ -563,6 +563,8 @@ static void test_sound_hears_the_rocket_behind_the_gum(void) {
                                      .kind = rocket ? SIM_WEAPON_ROCKET : SIM_WEAPON_GUM,
                                      .target = -1,
                                      .on = -1,
+                                     .normal = b3Vec3_axisY,
+                                     .velocity = {0.0f, 0.0f, rocket ? 30.0f : 0.0f},
                                      .position = at};
     }
     run(f, 1.0f / 60.0f);

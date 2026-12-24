@@ -294,7 +294,8 @@ dom:check` compares those.
 **A new sound** is a kind in one of the crates in `audio/sounds/`, or a crate beside them.
 Write down in its `examples/render.rs` what it should measure, render it, compare. Then
 say in `voices.rs` how many can sound at once, and in `director.rs` what sets it off. A new
-weapon is a line in `sounds_of` there, and silent until then.
+weapon is a line in `sounds_of` there, and silent until then; to be heard in the air it
+also has to be in `is_heard` in `app/src/game/sound.c`.
 Another car's engine is another set of numbers in `audio/sounds/engine/`. Music goes into
 the worklet's input, which has its own volume.
 
