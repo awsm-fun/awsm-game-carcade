@@ -10,7 +10,7 @@ from layout import CONCRETE, METAL, WOOD, Layout
 
 WEST, EAST, SOUTH, NORTH = -82, 84, -60, 64  # the walls around it all
 DEEP = -14
-SKY = 80  # nobody gets out over the walls
+SKY = 350  # nobody gets out over the walls
 DOCK = (-46, 70, 2, 48)
 LOW, LEDGE = -4, 6.5  # the low roads: their height and width
 SHIP = (-34, 60, 15.5, 34.5)

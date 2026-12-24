@@ -24,10 +24,10 @@ static const arena_piece DRYDOCK_PIECES[] = {
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-83.0f, -2.5f, 2.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 11.5f, 62.0f}},
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {85.0f, -2.5f, 2.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 11.5f, 62.0f}},
     // sky
-    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {1.0f, 44.5f, -61.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {85.0f, 35.5f, 1.0f}},
-    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {1.0f, 44.5f, 65.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {85.0f, 35.5f, 1.0f}},
-    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-83.0f, 44.5f, 2.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 35.5f, 62.0f}},
-    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {85.0f, 44.5f, 2.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 35.5f, 62.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {1.0f, 179.5f, -61.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {85.0f, 170.5f, 1.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {1.0f, 179.5f, 65.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {85.0f, 170.5f, 1.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-83.0f, 179.5f, 2.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 170.5f, 62.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {85.0f, 179.5f, 2.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 170.5f, 62.0f}},
     // kerb
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-46.3f, 0.45f, 12.75f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 0.45f, 4.25f}},
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-46.3f, 0.45f, 37.25f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 0.45f, 4.25f}},

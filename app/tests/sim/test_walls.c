@@ -57,7 +57,7 @@ static const walls WALLS[] = {
         .east = 84.0f,
         .south = -60.0f,
         .north = 64.0f,
-        .count = 12,
+        .count = 16,
         .from =
             {
                 {-13.0f, 5.85f, -45.2f, -90.0f}, // the third row, west
@@ -72,6 +72,10 @@ static const walls WALLS[] = {
                 {57.0f, 6.45f, 18.0f, 0.0f},     // the ship's stern, north
                 {5.0f, 0.05f, 52.0f, 90.0f},     // the kicker on the north quay
                 {-10.0f, 0.05f, -55.0f, -90.0f}, // the kicker in the south
+                {40.0f, 0.05f, 53.0f, 90.0f},    // flat into the wall
+                {70.0f, 0.05f, -42.0f, 90.0f},   // up the bank in the east, further south
+                {77.0f, 0.05f, 10.0f, 0.0f},     // and into the one in the north
+                {-74.0f, 0.05f, -20.0f, 180.0f}, // and in the south
             },
     },
 };

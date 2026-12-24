@@ -10,6 +10,7 @@
 #include "sim/drive.h"
 #include "sim/fight.h"
 #include "sim/sim.h"
+#include "sim/special.h"
 #include "sim/tuning.h"
 
 static sim_input in[SIM_CARS];
@@ -237,10 +238,13 @@ static void test_who_gets_the_points(void) {
     car(0)->last_tick = car(1)->last_tick = match()->tick;
     run(200);
     memset(seen, 0, sizeof seen);
-    for (int t = 0; t < 40; ++t) { // not even when they bump into each other up there
-        b3Vec3 way = b3Sub(car(1)->position, car(0)->position);
-        b3Body_SetLinearVelocity(car(0)->body, b3MulSV(6.0f, b3Normalize(way)));
-        b3Body_SetLinearVelocity(car(1)->body, b3MulSV(-6.0f, b3Normalize(way)));
+    for (int t = 0; t < 40; ++t) { // not even when they swing into each other up there
+        b3Vec3 way = b3Normalize(b3Sub(car(1)->position, car(0)->position));
+        for (int i = 0; i < 2; ++i) {
+            b3BodyId body = car(i)->body;
+            b3Vec3 push = b3MulSV(i == 0 ? 1.0f : -1.0f, way);
+            b3Body_SetLinearVelocity(body, b3Add(b3Body_GetLinearVelocity(body), push));
+        }
         run(1);
     }
     CHECK(seen[SIM_EVENT_HIT] > 0 && crane_holds(match(), 0) && crane_holds(match(), 1));
@@ -257,6 +261,93 @@ static void test_who_gets_the_points(void) {
     run(780);
     CHECK(seen[SIM_EVENT_DROP] == 1 && seen[SIM_EVENT_WRECK] == 0);
     CHECK(car(0)->health == car_get_spec(CAR_MARLIN)->health);
+}
+
+// Rides up with a rope or a ball, and says how fast anybody got.
+static float ride_calmly(int ticks) {
+    float fastest = 0.0f;
+    for (int t = 0; t < ticks; ++t) {
+        run(1);
+        for (int i = 0; i < 2; ++i) {
+            fastest = b3MaxFloat(fastest, b3Length(b3Body_GetLinearVelocity(car(i)->body)));
+        }
+    }
+    return fastest;
+}
+
+// Tied to someone on the ground, whoever threw the harpoon: that one comes along, and
+// where they fall is the work of whoever threw it.
+static void test_a_rope_comes_along(void) {
+    float lowest = 100.0f, fastest = 0.0f;
+    for (int turn = 0; turn < 28; ++turn) {
+        for (int thrower = 0; thrower < 2; ++thrower) {
+            begin(turn, CAR_MARLIN, 0);
+            put_on_mark(turn, 0, 0.0f, 0.0f, 0.0f);
+            put_on_mark(turn, 1, turn % 2 == 0 ? 7.0f : -7.0f, 0.0f, 0.0f);
+            run(85);
+            CHECK(crane_holds(match(), 0) && !crane_holds(match(), 1));
+            car(0)->shield = 0; // from what lies on the mark
+            special_hook(match(), thrower, 1 - thrower, car(1 - thrower)->position, nullptr);
+            CHECK(car(thrower)->hooked == 1 - thrower);
+            float highest = car(1)->position.y;
+            for (int t = 0; t < 150; ++t) {
+                fastest = b3MaxFloat(fastest, ride_calmly(1));
+                highest = b3MaxFloat(highest, car(1)->position.y);
+            }
+            CHECK(crane_holds(match(), 0) && car(thrower)->hooked == 1 - thrower);
+            CHECK(car(1 - thrower)->last_by == thrower);
+            lowest = b3MinFloat(lowest, highest - mark_of(turn)[1]);
+        }
+    }
+    printf("on a rope: lifted %.1f m at least, %.0f m/s at most\n", (double)lowest,
+           (double)fastest);
+    CHECK(lowest > 3.0f && fastest < 50.0f);
+}
+
+// Its ball hangs below it, and swings.
+static void test_a_ball_comes_along(void) {
+    float furthest = 0.0f, fastest = 0.0f;
+    for (int turn = 0; turn < 28; ++turn) {
+        begin(turn, CAR_REPO, 0);
+        put_on_mark(turn, 0, 0.0f, 0.0f, 0.0f);
+        run(85);
+        car(0)->special = 1.0f;
+        in[0].buttons = SIM_BUTTON_SPECIAL;
+        run(1);
+        in[0].buttons = 0;
+        CHECK(B3_IS_NON_NULL(car(0)->ball));
+        float below = 0.0f;
+        for (int t = 0; t < 250; ++t) {
+            fastest = b3MaxFloat(fastest, ride_calmly(1));
+            b3Vec3 ball = b3ToVec3(b3Body_GetPosition(car(0)->ball));
+            below = b3MaxFloat(below, car(0)->position.y - ball.y);
+            furthest = b3MaxFloat(furthest, b3Distance(ball, car(0)->position));
+        }
+        CHECK(crane_holds(match(), 0) && below > 2.0f);
+    }
+    printf("a ball: %.1f m away at most, the car %.0f m/s\n", (double)furthest, (double)fastest);
+    CHECK(furthest < BALL_CHAIN + 3.5f && fastest < 50.0f);
+}
+
+// A remote that sticks to it rides along, and goes off up there.
+static void test_a_remote_rides_along(void) {
+    begin(0, CAR_MARLIN, 0);
+    put_on_mark(0, 0, 0.0f, 0.0f, 0.0f);
+    put_on_mark(0, 1, 16.0f, 0.0f, -0.5f * B3_PI);
+    car(1)->weapon = SIM_WEAPON_REMOTE;
+    car(1)->ammo[SIM_WEAPON_REMOTE] = 1;
+    in[1].buttons = SIM_BUTTON_WEAPON;
+    run(1);
+    in[1].buttons = 0;
+    run(240);
+    CHECK(seen[SIM_EVENT_STICK] == 1 && last[SIM_EVENT_STICK].other == 0);
+    CHECK(crane_holds(match(), 0) && car(0)->position.y > 8.0f);
+    float health = car(0)->health;
+    in[1].buttons = SIM_BUTTON_WEAPON;
+    run(1);
+    in[1].buttons = 0;
+    CHECK(seen[SIM_EVENT_EXPLODE] == 1 && last[SIM_EVENT_EXPLODE].where.y > 8.0f);
+    CHECK(car(0)->health < health - 20.0f && car(0)->last_by == 1);
 }
 
 // Something solid is in the way: it lets go rather than pull a car through it.
@@ -319,6 +410,9 @@ int main(void) {
     test_only_on_the_mark();
     test_one_can_fight_up_there();
     test_who_gets_the_points();
+    test_a_rope_comes_along();
+    test_a_ball_comes_along();
+    test_a_remote_rides_along();
     test_it_does_not_pull_through_things();
     test_it_rewinds();
     test_bots_leave_a_lit_mark();
