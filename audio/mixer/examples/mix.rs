@@ -4,13 +4,12 @@
 //!     mix <recording> <folder> <first second> <seconds>
 //!
 //! It writes the mix, its loudest ten seconds and each family by itself, and says how loud
-//! they are and what all of it costs.
+//! they are.
 
 use dsp::measure::{db, heading, save, Stereo, SR};
 use mixer::layout::{game_hud, game_screen};
 use mixer::mixer::{message, Mixer, BLOCK};
 use mixer::voices::{Family, FAMILIES};
-use std::time::Instant;
 
 struct Recording {
     words: usize,
@@ -90,14 +89,12 @@ fn main() {
     let mut stems: Vec<Stereo> = vec![Vec::new(); FAMILIES.len()];
     // My own car's part of the first two.
     let mut mine: Vec<Stereo> = vec![Vec::new(); 2];
-    let mut blocks: Vec<f64> = Vec::new();
     let (mut done, mut frame) = (0usize, 0usize);
 
     while let Some((mut hud, cues)) = recording.next() {
         // Somebody has to be driving: the recording's car is one of the bots.
         hud[1 + game_hud::SCREEN as usize] = game_screen::PLAY as f32;
         frame += 1;
-        let mut begin = Instant::now();
         mixer.tell(&hud);
         for cue in &cues {
             mixer.tell(cue);
@@ -108,13 +105,10 @@ fn main() {
             mixer.run(&mut l, &mut r, |family, index, out| {
                 parts.push((family, index, *out))
             });
-            let took = begin.elapsed().as_secs_f64();
-            begin = Instant::now();
             done += BLOCK;
             if done <= skip {
                 continue;
             }
-            blocks.push(took);
             let mut sum = [[0.0f32; 2]; BLOCK];
             let mut families = [[[0.0f32; 2]; BLOCK]; FAMILIES.len()];
             for (family, index, out) in &parts {
@@ -134,7 +128,6 @@ fn main() {
             }
             raw.extend(sum);
             mix.extend(l.iter().zip(&r).map(|(a, b)| [*a, *b]));
-            begin = Instant::now();
         }
         if done >= end {
             break;
@@ -181,14 +174,6 @@ fn main() {
     }
     line("my engine", &mine[0]);
     line("my road", &mine[1]);
-    let cost = blocks.iter().sum::<f64>() * SR as f64 / raw.len() as f64;
-    blocks.sort_by(f64::total_cmp);
-    println!(
-        "\nall of it: {:.1}% of a core here; a block of 2667 us takes {:.0} us, one in a hundred over {:.0}",
-        100.0 * cost,
-        1.0e6 * blocks[blocks.len() / 2],
-        1.0e6 * blocks[blocks.len() * 99 / 100]
-    );
 }
 
 /// A family by itself, without a line about it.

@@ -75,15 +75,38 @@ pub fn smooth(x: f32, lo: f32, hi: f32) -> f32 {
 pub fn glide(a: f32, b: f32, t: f32) -> f32 {
     a * (b / a).powf(t)
 }
+/// e to the power of a number up to 0, a good deal faster than `exp()` in wasm.
+#[inline]
+fn shrink(x: f32) -> f32 {
+    let x = (x * core::f32::consts::LOG2_E).clamp(-120.0, 0.0);
+    // The whole powers of two go straight into the exponent.
+    let whole = (x + 0.5).floor();
+    let r = (x - whole) * core::f32::consts::LN_2;
+    let part = 1.0
+        + r * (1.0
+            + r * (1.0 / 2.0
+                + r * (1.0 / 6.0 + r * (1.0 / 24.0 + r * (1.0 / 120.0 + r * (1.0 / 720.0))))));
+    part * f32::from_bits(((127 + whole as i32) as u32) << 23)
+}
+/// The tangent from 0 to 0.45 pi, all a filter needs.
+#[inline]
+fn tangent(x: f32) -> f32 {
+    let y = x * x;
+    let sin = 1.0 + y * (-1.0 / 6.0 + y * (1.0 / 120.0 + y * (-1.0 / 5040.0 + y / 362_880.0)));
+    let cos = 1.0
+        + y * (-1.0 / 2.0
+            + y * (1.0 / 24.0 + y * (-1.0 / 720.0 + y * (1.0 / 40_320.0 - y / 3_628_800.0))));
+    x * sin / cos
+}
 /// How much of the way a smoothed value goes in `n` samples, for a time constant.
 #[inline]
 pub fn toward(seconds: f32, n: usize, sr: f32) -> f32 {
-    1.0 - (-(n as f32) / (seconds.max(1.0e-5) * sr)).exp()
+    1.0 - shrink(-(n as f32) / (seconds.max(1.0e-5) * sr))
 }
 /// The factor for each sample that dies away to a thousandth (-60 dB) in `seconds`.
 #[inline]
 pub fn decay(seconds: f32, sr: f32) -> f32 {
-    (-6.907_755 / (seconds.max(1.0e-4) * sr)).exp()
+    shrink(-6.907_755 / (seconds.max(1.0e-4) * sr))
 }
 /// sin(2π · phase) for a phase of 0 .. 1.
 #[inline]
@@ -102,6 +125,8 @@ pub fn turn(phase: &mut f32, step: f32) {
 }
 /// What is quieter than this (-300 dB) is over.
 const GONE: f32 = 1.0e-15;
+/// What rings is over earlier (-120 dB): nobody hears the rest, and it takes as long again.
+const FAINT: f32 = 1.0e-6;
 /// Everything that dies away goes through here, so that it ends at exactly 0. By itself it
 /// would shrink for ever, and with numbers under 1e-38 some processors take a hundred
 /// times as long: enough to make the sound drop out.
@@ -129,7 +154,7 @@ pub struct OnePole(pub f32);
 impl OnePole {
     #[inline]
     pub fn k(hz: f32, sr: f32) -> f32 {
-        1.0 - (-TAU * hz.min(0.45 * sr) / sr).exp()
+        1.0 - shrink(-TAU * hz.min(0.45 * sr) / sr)
     }
     #[inline]
     pub fn low(&mut self, x: f32, k: f32) -> f32 {
@@ -171,7 +196,7 @@ pub struct Bands {
 
 impl SvfK {
     pub fn new(hz: f32, q: f32, sr: f32) -> Self {
-        let g = (core::f32::consts::PI * hz.clamp(5.0, 0.45 * sr) / sr).tan();
+        let g = tangent(core::f32::consts::PI * hz.clamp(5.0, 0.45 * sr) / sr);
         let k = 1.0 / q.max(0.05);
         let a1 = 1.0 / (1.0 + g * (g + k));
         SvfK {
@@ -272,7 +297,7 @@ impl<const N: usize> Modes<N> {
     fn settle(&mut self) {
         self.rests = true;
         for (y1, y2) in self.y1.iter_mut().zip(self.y2.iter_mut()) {
-            if y1.abs() + y2.abs() < GONE {
+            if y1.abs() + y2.abs() < FAINT {
                 (*y1, *y2) = (0.0, 0.0);
             } else {
                 self.rests = false;
@@ -449,6 +474,18 @@ macro_rules! worklet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_quick_ways_are_as_good_as_the_slow_ones() {
+        for i in 0..=2000 {
+            let x = i as f32 / 2000.0;
+            let (a, b) = (tangent(1.4137 * x), (1.4137 * x).tan());
+            assert!((a - b).abs() <= 1.0e-5 * b, "tan: {a} {b}");
+            let (a, b) = (shrink(-20.0 * x), (-20.0 * x).exp());
+            assert!((a - b).abs() <= 3.0e-6 * b, "exp: {a} {b}");
+        }
+        assert_eq!(shrink(0.0), 1.0);
+    }
 
     #[test]
     fn sine_is_a_sine() {

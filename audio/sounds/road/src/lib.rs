@@ -40,6 +40,7 @@ enum P {
     Air,
     Gain,
     Car,
+    Tyres,
 }
 
 /// What a car weighs on the road. A new car is a new row in [`BODIES`], in the order of
@@ -192,6 +193,8 @@ impl Processor for Road {
         ParamDesc::new("air", 0.0, 1.0, 0.0),
         ParamDesc::new("gain", 0.0, 4.0, 1.0),
         ParamDesc::new("car", 0.0, 7.0, 0.0),
+        // Of all that lasts. 0: too far away for tyres and scraping, and only blows are left
+        ParamDesc::new("tyres", 0.0, 1.0, 1.0),
     ];
 
     fn new(sr: f32) -> Self {
@@ -308,12 +311,20 @@ impl Processor for Road {
         if car != self.car {
             self.build(car);
         }
-        if p(P::Land) != self.landed {
-            self.landed = p(P::Land);
+        let lands = p(P::Land) != self.landed;
+        let hops = p(P::Hop) != self.hopped;
+        self.landed = p(P::Land);
+        self.hopped = p(P::Hop);
+        if p(P::Gain) < 0.001 {
+            // Nobody hears it, now or later.
+            self.quieten();
+            silence(output);
+            return;
+        }
+        if lands {
             self.land(p(P::LandSpeed));
         }
-        if p(P::Hop) != self.hopped {
-            self.hopped = p(P::Hop);
+        if hops {
             self.spring = 0.0;
             self.spring_phase = 0.0;
             self.slap = Fade::new(0.5, 0.16, sr);
@@ -322,14 +333,17 @@ impl Processor for Road {
         let ground = p(P::Ground);
         let speed = p(P::Speed) * smooth(ground, 0.1, 0.6);
         let near = p(P::Near).clamp(0.0, 1.0);
-        let active = p(P::Speed) > 0.3 || p(P::Scrape) > 0.3 || p(P::Spinning) > 0.5;
+        let tyres = p(P::Tyres).clamp(0.0, 1.0);
+        let moves = p(P::Speed) > 0.3 || p(P::Scrape) > 0.3 || p(P::Spinning) > 0.5;
+        let active = moves && tyres > 0.0;
         // A second for what still rings, then nothing at all.
         self.rest = if active || self.spring < 0.5 || !self.blows[0].done() {
             1.0
         } else {
             self.rest - 128.0 / sr
         };
-        if self.rest <= 0.0 || p(P::Gain) < 0.001 {
+        if self.rest <= 0.0 {
+            self.out.jump();
             silence(output);
             return;
         }
@@ -360,6 +374,7 @@ impl Processor for Road {
                 scrape_on,
                 near,
                 doppler,
+                tyres,
             );
         }
     }
@@ -392,6 +407,22 @@ impl Road {
         .enumerate()
         {
             self.clank.set(i, hz * pitch, t / pitch, g, self.sr);
+        }
+    }
+
+    /// It forgets what still rings.
+    fn quieten(&mut self) {
+        // It comes back as loud as it then is, and not as it was.
+        self.out.jump();
+        self.rest = 0.0;
+        self.spring = 9.0;
+        self.blows = Default::default();
+        self.slap = Fade::default();
+        self.rattle = 0.0;
+        self.body.still();
+        self.clank.still();
+        for bank in &mut self.boards {
+            bank.still();
         }
     }
 
@@ -431,6 +462,7 @@ impl Road {
         scrape_on: usize,
         near: f32,
         doppler: f32,
+        tyres: f32,
     ) {
         let sr = self.sr;
         let n = left.len();
@@ -541,9 +573,12 @@ impl Road {
             let push = self.knock.step();
             let push = self.lift.high(push, lift_k);
             let mut road = 0.0;
+            // A landing rings in them too, and that is heard from afar: what rolls fades
+            // before the boards, not after them.
+            let mut boards = 0.0;
             for (b, bank) in self.boards.iter_mut().enumerate() {
-                road += bank.push(if b == self.under && on == WOOD {
-                    push
+                boards += bank.push(if b == self.under && on == WOOD {
+                    tyres * push
                 } else {
                     0.0
                 });
@@ -591,19 +626,20 @@ impl Road {
             }
 
             // ── Landing, hopping ──
+            let mut blows = boards;
             let force = self.blows[0].step();
             let bang = self.blows[1].step();
-            road += self.body.push(force)
+            blows += self.body.push(force)
                 + 0.12 * self.slap_band.run(noise * self.slap.step(), &slap_k).band * 9.0;
             let mut loose = bang;
             if self.rattle > 0.02 && self.rng.happens(130.0 * self.rattle, 1.0 / sr) {
                 loose += 0.05 * self.rattle * self.rng.range(0.2, 1.0);
             }
-            road += 0.8 * self.clank.push(loose);
+            blows += 0.8 * self.clank.push(loose);
             if self.spring < 0.25 {
                 let t = self.spring + i as f32 / sr;
                 turn(&mut self.spring_phase, (58.0 + 420.0 * t) / sr);
-                road += 0.62 * sin1(self.spring_phase) * (t / 0.008).min(1.0) * (-t / 0.045).exp();
+                blows += 0.62 * sin1(self.spring_phase) * (t / 0.008).min(1.0) * (-t / 0.045).exp();
             }
 
             // ── Scraping ──
@@ -627,9 +663,11 @@ impl Road {
                     *out = 1.5 * gale * gusts[w] * self.wind[w][1].low(a, wind_k);
                 }
             }
+            let road = tyres * road + blows;
+            let near = tyres * near;
             let (l, r) = self.out.run(
-                road + near * sides[0] + wind[0],
-                road + near * sides[1] + wind[1],
+                road + near * sides[0] + tyres * wind[0],
+                road + near * sides[1] + tyres * wind[1],
             );
             left[i] = l;
             right[i] = r;
@@ -658,6 +696,21 @@ mod tests {
         report(&s)
     }
 
+    #[test]
+    fn it_comes_back_from_silence_without_a_thump() {
+        let s = run::<Road>(1.5, |t, v| {
+            v[param::<Road>("speed")] = 20.0;
+            v[param::<Road>("slip_back")] = 8.0;
+            v[param::<Road>("gain")] = match t {
+                t if t < 0.5 => 1.0,
+                t if t < 1.0 => 0.0,
+                _ => 0.02,
+            };
+        });
+        let (before, after) = (report(&s[..20_000]).peak, report(&s[47_000..49_000]).peak);
+        assert!(after < before - 25.0, "{after} {before}");
+    }
+
     /// In the order of `CAR_*`: Marlin, Zest, Repo.
     #[test]
     fn the_heavier_the_car_the_longer_it_lands_and_the_lower_it_slides() {
@@ -666,5 +719,42 @@ mod tests {
         assert!(r.fall40 > m.fall40 + 0.02 && m.fall40 > z.fall40 + 0.02);
         let [m, z, r] = [0, 1, 2].map(|car| of(car, &[("speed", 15.0), ("slip_back", 8.0)]));
         assert!(z.centre > 1.1 * m.centre && m.centre > 1.1 * r.centre);
+    }
+
+    /// Gone while nobody can hear the car, a landing is gone for good.
+    #[test]
+    fn a_landing_that_nobody_hears_is_not_heard_later() {
+        for event in ["land", "hop"] {
+            let s = run::<Road>(1.0, |t, v| {
+                v[param::<Road>("land_speed")] = 9.0;
+                v[param::<Road>(event)] = f32::from(t > 0.2);
+                v[param::<Road>("gain")] = f32::from(t > 0.4);
+            });
+            assert!(s.iter().all(|x| *x == [0.0; 2]), "{event}, asleep");
+            // And what rang when it fell asleep doesn't ring on.
+            let s = run::<Road>(1.0, |t, v| {
+                v[param::<Road>("land_speed")] = 9.0;
+                v[param::<Road>(event)] = f32::from(t > 0.2);
+                v[param::<Road>("gain")] = f32::from(!(0.22..0.4).contains(&t));
+            });
+            let late = &s[(0.41 * 48_000.0) as usize..];
+            assert!(s.iter().any(|x| x[0].abs() > 0.01), "{event}");
+            assert!(late.iter().all(|x| *x == [0.0; 2]), "{event}, awake");
+        }
+    }
+
+    #[test]
+    fn far_away_only_blows_are_left() {
+        let far = |set: &[(&str, f32)]| of(0, &[&[("tyres", 0.0)], set].concat());
+        for on in [WOOD, CONCRETE] {
+            let on = ("surface", on as f32);
+            let rolls = far(&[on, ("speed", 20.0), ("slip_back", 8.0), ("scrape", 9.0)]);
+            assert!(rolls.peak < -100.0, "{}", rolls.peak);
+            let lands = [on, ("speed", 12.0), ("land", 1.0), ("land_speed", 12.0)];
+            let [near, far] = [of(0, &lands), far(&lands)];
+            assert!(far.loud > near.loud - 3.0, "{} {}", near.loud, far.loud);
+            // The knock of the boards is short: only the peak shows it.
+            assert!(far.peak > near.peak - 2.0, "{} {}", near.peak, far.peak);
+        }
     }
 }

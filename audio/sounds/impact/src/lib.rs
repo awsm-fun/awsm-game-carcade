@@ -200,7 +200,8 @@ pub struct Impact {
     bits_blow: Blow,
     fold_blow: Blow,
     level: f32,
-    left: f32, // seconds it may go on
+    left: f32,  // seconds it may go on
+    faint: f32, // seconds since anybody could hear it
     out: Out,
     side: OnePole,
 }
@@ -240,6 +241,7 @@ impl Processor for Impact {
             fold_blow: Blow::default(),
             level: 0.0,
             left: 0.0,
+            faint: 0.0,
             out: Out::default(),
             side: OnePole::default(),
         }
@@ -263,6 +265,7 @@ impl Processor for Impact {
         self.out.set(p(P::Air), p(P::Gain) * LOUD, frames, sr);
         let [left, right] = output else { return };
         let side_k = OnePole::k(500.0, sr);
+        let mut loudest = 0.0f32;
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
             let noise = self.rng.bi();
             let push = self.blow.step();
@@ -320,6 +323,16 @@ impl Processor for Impact {
             let (a, b) = self.out.run(y + wide * self.level, y - wide * self.level);
             *l = a;
             *r = b;
+            loudest = loudest.max(a.abs()).max(b.abs());
+        }
+        // Nobody hears it any more, and no shard falls any more either.
+        self.faint = if loudest < FAINT {
+            self.faint + frames as f32 / sr
+        } else {
+            0.0
+        };
+        if self.faint > 0.15 {
+            self.left = 0.0;
         }
     }
 }
@@ -387,10 +400,52 @@ impl Impact {
         let whines = bullet && self.rng.uni() < 0.22;
         self.ping = Fade::new(if whines { 0.05 } else { 0.0 }, 0.4, sr);
         self.whine = (0.0, self.rng.range(1700.0, 3100.0));
+        self.faint = 0.0;
         self.left = if bullet { 0.5 } else { 0.5 + 1.7 * s };
     }
 }
 
 const LOUD: f32 = 0.7;
+/// -90 dB.
+const FAINT: f32 = 3.0e-5;
 
 dsp::worklet!(Impact);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// It stops working as soon as nobody hears it, and not in the middle of a sound.
+    #[test]
+    fn a_blow_is_over_when_nobody_hears_it() {
+        let sr = 48_000.0;
+        let (mut works, mut could) = (0.0, 0.0);
+        for kind in 0..KINDS {
+            for speed in [2.0, 8.0, 18.0] {
+                let mut impact = Impact::new(sr);
+                let mut values: Vec<f32> = Impact::PARAMS.iter().map(|p| p.default).collect();
+                values[P::Kind as usize] = kind as f32;
+                values[P::Speed as usize] = speed;
+                values[P::Gain as usize] = 1.0;
+                values[P::Trigger as usize] = 1.0;
+                let mut loudest = [0.0f32; 20]; // of the last blocks, 50 ms
+                let mut blocks = 0;
+                while blocks == 0 || impact.left > 0.0 {
+                    let [mut l, mut r] = [[0.0; 128]; 2];
+                    let params = Params { values: &values };
+                    impact.process(&[], &mut [&mut l, &mut r], &params);
+                    if blocks == 0 {
+                        could += impact.left;
+                    }
+                    let loud = l.iter().chain(&r).fold(0.0f32, |m, x| m.max(x.abs()));
+                    loudest[blocks % 20] = loud;
+                    blocks += 1;
+                }
+                let left = loudest.into_iter().fold(0.0, f32::max);
+                assert!(left < 1.0e-3, "{kind} at {speed} breaks off at {left}");
+                works += (blocks * 128) as f32 / sr;
+            }
+        }
+        assert!(works < 0.7 * could, "{works} of {could} s");
+    }
+}
