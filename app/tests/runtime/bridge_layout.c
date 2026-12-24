@@ -397,6 +397,10 @@ int main(void) {
     entry("rocket", SIM_WEAPON_ROCKET);
     entry("seeker", SIM_WEAPON_SEEKER);
     entry("pinball", SIM_WEAPON_PINBALL);
+    entry("gum", SIM_WEAPON_GUM);
+    entry("zapper", SIM_WEAPON_ZAPPER);
+    entry("remote", SIM_WEAPON_REMOTE);
+    entry("skyrocket", SIM_WEAPON_SKYROCKET);
 
     group("sim_event");
     entry("hit", SIM_EVENT_HIT);

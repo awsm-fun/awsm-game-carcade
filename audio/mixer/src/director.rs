@@ -240,6 +240,13 @@ impl Director {
         if get(game_hud::MATCH) != self.match_ {
             self.match_ = get(game_hud::MATCH);
             self.forget(stage);
+            // What the interface said, it said of the old one.
+            self.count = 0;
+            self.hot = false;
+            self.low = 0;
+            self.threat = false;
+            self.leads = -1;
+            self.over = false;
         }
         let paused = get(game_hud::SCREEN) as u32 == game_screen::PAUSED;
         if paused && self.screen != game_screen::PAUSED {
@@ -273,15 +280,17 @@ impl Director {
         if self.screen == game_screen::PLAY {
             self.warn(stage, hud);
         }
-        if self.screen == game_screen::RESULTS && !self.over {
-            self.over = true;
+        let over = self.screen == game_screen::RESULTS;
+        if over && !self.over {
             let won = get(game_hud::LEADER) as i32 == self.me as i32;
             self.say(stage, if won { Say::Won } else { Say::Lost }, 1.0);
         }
+        self.over = over;
     }
 
     /// Nobody listens any more, or the game is gone: silence, until the next frame. The world
-    /// then comes back softly: that frame may still be from before a pause.
+    /// then comes back softly: that frame may still be from before a pause. What the
+    /// interface has said, it doesn't say again.
     pub fn leave(&mut self, stage: &mut impl Stage) {
         self.forget(stage);
         for (family, count) in [
@@ -296,7 +305,7 @@ impl Director {
         self.back = None;
     }
 
-    /// A new match: what is left of the old one stops.
+    /// What is left of the match in the world stops.
     fn forget(&mut self, stage: &mut impl Stage) {
         self.hush(stage);
         for index in 0..SHOTS {
@@ -341,12 +350,6 @@ impl Director {
         self.drove = [false; CARS];
         self.splash = [-10.0; CARS];
         self.pressed = 0.0;
-        self.count = 0;
-        self.hot = false;
-        self.low = 0;
-        self.threat = false;
-        self.leads = -1;
-        self.over = false;
     }
 
     /// Blows and explosions stop at once.
@@ -1098,5 +1101,47 @@ mod tests {
             d.cue(&mut s, &launch);
             assert_eq!(s.triggers(Family::Weapon), heard, "{weapon}");
         }
+    }
+
+    #[test]
+    fn who_comes_back_to_the_page_isnt_told_the_same_again() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut h = hud(game_screen::PLAY);
+        h[game_hud::MATCH as usize] = 1.0;
+        h[game_hud::HEALTH as usize] = 0.3;
+        h[game_hud::HEAT as usize] = 0.9;
+        h[game_hud::LEADER as usize] = 0.0;
+        h[game_hud::THREAT as usize] = 1.0;
+        d.frame(&mut s, &h, 10.0);
+        assert_eq!(s.triggers(Family::Interface), 4.0);
+        d.leave(&mut s);
+        d.frame(&mut s, &h, 20.0);
+        assert_eq!(s.triggers(Family::Interface), 4.0);
+
+        h[game_hud::SCREEN as usize] = game_screen::RESULTS as f32;
+        d.frame(&mut s, &h, 21.0);
+        d.leave(&mut s);
+        d.frame(&mut s, &h, 30.0);
+        assert_eq!(s.triggers(Family::Interface), 5.0);
+        // The next match has results of its own.
+        h[game_hud::MATCH as usize] = 2.0;
+        d.frame(&mut s, &h, 31.0);
+        assert_eq!(s.triggers(Family::Interface), 6.0);
+    }
+
+    #[test]
+    fn every_burst_of_a_volley_is_heard() {
+        // Five skyrockets, one after the other, and the car they wreck.
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        for i in 0..5 {
+            d.frame(&mut s, &hud(game_screen::PLAY), 1.1 + 0.16 * i as f32);
+            let at = [10.0 + i as f32, 0.0, 3.0];
+            d.cue(&mut s, &cue(sim_event::EXPLODE, 1, 4.0, at));
+        }
+        d.cue(&mut s, &cue(sim_event::EXPLODE, 1, 6.0, [12.0, 0.0, 3.0]));
+        assert_eq!(s.triggers(Family::Weapon), 6.0);
+        let voices = (GUNS..11).filter(|i| s.get(Family::Weapon, *i, "trigger") == 1.0);
+        assert_eq!(voices.count(), 6, "each has a voice to itself");
     }
 }

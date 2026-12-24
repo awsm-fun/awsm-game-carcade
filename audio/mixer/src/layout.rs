@@ -44,6 +44,10 @@ pub mod sim_weapon {
     pub const ROCKET: u32 = 0;
     pub const SEEKER: u32 = 1;
     pub const PINBALL: u32 = 2;
+    pub const GUM: u32 = 3;
+    pub const ZAPPER: u32 = 4;
+    pub const REMOTE: u32 = 5;
+    pub const SKYROCKET: u32 = 6;
 }
 pub mod sim_event {
     pub const HIT: u32 = 0;
