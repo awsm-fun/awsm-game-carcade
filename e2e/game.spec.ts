@@ -282,6 +282,7 @@ test('a key the player chose drives the car, also after a reload', async ({ page
   await page.keyboard.down('KeyI');
   await expect.poll(() => page.evaluate((i) => (window as any).__awsm.hud[i] as number, speed)).toBeGreaterThan(5);
   await page.keyboard.up('KeyI');
+});
 
 // The browser is muted: this hears nothing, but it knows whether sound is being made.
 test('sound starts with the first key, and its volume stays', async ({ page }) => {
