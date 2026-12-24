@@ -21,12 +21,13 @@ typedef enum game_screen {
 
 // BRIDGE_EV_MENU: what a button of the page asks for.
 enum {
-    GAME_MENU_PLAY = 1, // against bots; value: how good they are, 1 .. 3
+    GAME_MENU_PLAY = 1, // Arcade, against bots; value: how good they are, 1 .. 3
     GAME_MENU_PAUSE = 2,
     GAME_MENU_RESUME = 3,
-    GAME_MENU_RESTART = 4,
+    GAME_MENU_RESTART = 4, // from the first stage on
     GAME_MENU_TITLE = 5,
     GAME_MENU_GARAGE = 6,
+    GAME_MENU_NEXT = 7, // from the results to the next stage
     // Settings.
     GAME_MENU_SHAKE = 16,  // value: percent
     GAME_MENU_CAMERA = 17, // value: follow_mode
@@ -84,7 +85,16 @@ enum {
 
 enum {
     GAME_HUD_SOUND = GAME_HUD_CARS + SIM_CARS * GAME_HUD_CAR_SIZE, // GAME_SOUND_* (sound.h)
-    GAME_HUD_COUNT = GAME_HUD_SOUND + GAME_SOUND_COUNT,
+    // The run through the arenas.
+    GAME_HUD_STAGE = GAME_HUD_SOUND + GAME_SOUND_COUNT, // from 1, or 0: not in one
+    GAME_HUD_STAGES,                                    // how many there are
+    GAME_HUD_RUN_SCORE,                                 // my points in those that are over
+    GAME_HUD_ARENA,                                     // ARENA_*, where this match is
+    GAME_HUD_NEXT_ARENA,                                // and the next, or -1
+    GAME_HUD_BOSS,      // SIM_BOSS_*: who waits after this match, or is here
+    GAME_HUD_BOSS_HERE, // 0 or 1
+    GAME_HUD_BOSS_HIT,  // how many of its weak places are done
+    GAME_HUD_COUNT,
 };
 static_assert(GAME_HUD_COUNT <= BRIDGE_HUD_WORDS, "more numbers than the bridge holds");
 

@@ -317,11 +317,14 @@ async fn fetch_scene(url: &str) -> Result<awsm_renderer_scene::Scene, String> {
     }
     // `NoCache` still uses the HTTP cache but revalidates first, so a
     // re-exported scene is picked up by a plain page reload.
-    let response = gloo_net::http::Request::get(url)
-        .cache(web_sys::RequestCache::NoCache)
-        .send()
-        .await
-        .map_err(|err| format!("could not fetch {url}: {err}"))?;
+    let ask = |cache| gloo_net::http::Request::get(url).cache(cache).send();
+    let response = match ask(web_sys::RequestCache::NoCache).await {
+        Ok(response) => response,
+        // Nobody answers. An older copy is better than no arena.
+        Err(_) => ask(web_sys::RequestCache::ForceCache)
+            .await
+            .map_err(|err| format!("could not fetch {url}: {err}"))?,
+    };
     if !response.ok() {
         return Err(format!("could not fetch {url}: HTTP {}", response.status()));
     }

@@ -7,6 +7,7 @@ export const ARENAS = [
   { id: ARENA.BOARDWALK, name: 'The Boardwalk', scene: 'scene' },
   { id: ARENA.NEON_MILE, name: 'Neon Mile', scene: 'neon_mile' },
 ];
+export const arenaName = (id) => ARENAS.find((a) => a.id === id)?.name ?? '';
 
 const DEFAULTS = {
   skill: 2,

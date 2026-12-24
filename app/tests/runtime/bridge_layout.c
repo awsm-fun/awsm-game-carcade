@@ -282,6 +282,7 @@ int main(void) {
     entry("restart", GAME_MENU_RESTART);
     entry("title", GAME_MENU_TITLE);
     entry("garage", GAME_MENU_GARAGE);
+    entry("next", GAME_MENU_NEXT);
     entry("shake", GAME_MENU_SHAKE);
     entry("camera", GAME_MENU_CAMERA);
     entry("wide", GAME_MENU_WIDE);
@@ -322,6 +323,14 @@ int main(void) {
     entry("special_kind", GAME_HUD_SPECIAL_KIND);
     entry("cars", GAME_HUD_CARS);
     entry("sound", GAME_HUD_SOUND);
+    entry("stage", GAME_HUD_STAGE);
+    entry("stages", GAME_HUD_STAGES);
+    entry("run_score", GAME_HUD_RUN_SCORE);
+    entry("arena", GAME_HUD_ARENA);
+    entry("next_arena", GAME_HUD_NEXT_ARENA);
+    entry("boss", GAME_HUD_BOSS);
+    entry("boss_here", GAME_HUD_BOSS_HERE);
+    entry("boss_hit", GAME_HUD_BOSS_HIT);
 
     group("game_hud_car");
     entry("score", GAME_HUD_CAR_SCORE);
@@ -563,6 +572,7 @@ int main(void) {
     entry("tram", SIM_EVENT_TRAM);
     entry("thrown", SIM_EVENT_THROWN);
     entry("burst", SIM_EVENT_BURST);
+    entry("boss", SIM_EVENT_BOSS);
 
     group("sim_wheel_news");
     entry("hurt", SIM_WHEEL_HURT);
@@ -570,6 +580,13 @@ int main(void) {
     entry("lands", SIM_WHEEL_LANDS);
     entry("crashes", SIM_WHEEL_CRASHES);
     entry("splashes", SIM_WHEEL_SPLASHES);
+
+    group("sim_boss_news");
+    entry("warns", SIM_BOSS_WARNS);
+    entry("slams", SIM_BOSS_SLAMS);
+    entry("drops", SIM_BOSS_DROPS);
+    entry("hurt", SIM_BOSS_HURT);
+    entry("falls", SIM_BOSS_FALLS);
 
     group("sim_pickup");
     entry("rocket", SIM_WEAPON_ROCKET);

@@ -55,6 +55,7 @@ static constexpr float RIGHT_LIFT = 6.0f; // m/s
 
 // ── The match ──
 static constexpr uint32_t COUNTDOWN = 180;      // ticks
+static constexpr uint32_t BOSS_ENDS = 150;      // ticks from a boss's fall to the end
 static constexpr uint32_t DOUBLE_POINTS = 3600; // the last minute
 static constexpr int WRECKED = 180;             // ticks out
 static constexpr uint16_t BACK_SHIELD = 120;

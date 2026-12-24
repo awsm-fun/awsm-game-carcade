@@ -1,6 +1,7 @@
 // view.c — see view.h.
 
 #include "game/view.h"
+#include "game/claw_view.h"
 
 #include <math.h>
 
@@ -154,6 +155,7 @@ static void step_rolling(runtime_state *runtime, game_state *game) {
 
 static void step_boardwalk(runtime_state *runtime, game_state *game, bool teleport) {
     ferris_step(runtime, game, teleport);
+    claw_step(runtime, game, teleport);
     step_rolling(runtime, game);
     runtime_set_pose(runtime, SLOT_CAROUSEL, CAROUSEL,
                      quat_from_axis_angle((vec3){0.0f, 1.0f, 0.0f},
@@ -276,6 +278,7 @@ void view_begin(runtime_state *runtime, game_state *game) {
     }
     if (match->arena == ARENA_BOARDWALK) {
         ferris_begin(runtime, game);
+        claw_begin(runtime, game);
         runtime_spawn_node(runtime, SLOT_CAROUSEL, "carousel", CAROUSEL, quat_identity());
     } else if (match->arena == ARENA_NEON_MILE) {
         begin_tram(runtime);
@@ -627,6 +630,29 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
             shake = NEWS[event->other].shake * clampf(1.0f - far / 70.0f, 0.0f, 1.0f);
             break;
         }
+        case SIM_EVENT_BOSS: {
+            float far = b3Distance(event->where, match->cars[game->me].position);
+            float close = clampf(1.0f - far / 60.0f, 0.0f, 1.0f);
+            vec3 at = to_vec3(event->where);
+            if (event->other == SIM_BOSS_SLAMS) {
+                add_puff(runtime, game, "fx_dust", at, 3.6f, 80);
+                add_puff(runtime, game, "fx_spark", at, 2.4f, 40);
+                shake = close;
+            } else if (event->other == SIM_BOSS_HURT) {
+                at.y += 3.5f;
+                add_puff(runtime, game, "fx_blast", at, 1.3f, 90);
+                shake = close;
+            } else if (event->other == SIM_BOSS_FALLS) {
+                static const char *const STARS[] = {"fx_stars_1", "fx_stars_2", "fx_stars_3"};
+                for (int s = 0; s < 3; ++s) {
+                    add_puff(runtime, game, STARS[s],
+                             vec3_add(at, (vec3){6.0f * (float)(s - 1), 14.0f, 0.0f}), 1.4f,
+                             90 + 25 * s);
+                }
+                shake = 1.0f;
+            }
+            break;
+        }
         case SIM_EVENT_HOOK:
             add_puff(runtime, game, "fx_spark", to_vec3(event->where), 1.3f, 24);
             break;
@@ -743,7 +769,7 @@ static void step_marks(runtime_state *runtime, game_state *game) {
     const sim_match *match = sim_get();
     quat rotation =
         quat_from_axis_angle((vec3){0.0f, 1.0f, 0.0f}, fmodf(game->time * 1.2f, 6.2832f));
-    int leader = sim_leader(match);
+    int leader = game_leader(game);
     vec3 above = to_vec3(match->cars[leader >= 0 ? leader : 0].position);
     above.y += car_get_spec(match->cars[leader >= 0 ? leader : 0].kind)->roof + 0.66f;
     bool crown = leader >= 0 && match->cars[leader].wrecked == 0;

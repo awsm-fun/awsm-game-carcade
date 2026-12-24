@@ -6,7 +6,7 @@ import { HUD, CAR, MENU, SCREEN } from './layout.js';
 import { car, mark, nameOf, standings } from './hud.js';
 import { isFullscreen, toggleFullscreen } from './runtime/kit/fullscreen.js';
 import { addScore, readScores } from './scores.js';
-import { ARENAS } from './settings.js';
+import { ARENAS, arenaName } from './settings.js';
 import { Together, signedText } from './together.js';
 
 const SKILLS = ['Easy', 'Normal', 'Hard'];
@@ -64,6 +64,7 @@ export class Screens {
   #together;
   #garageShows = -1; // the car that is described
   #news = ''; // what the title says about playing with others
+  #match = 0; // whose results are shown
 
   // `settings`: settings.js. `keys`: keys.js. `best()`: the best thing you did in the match.
   // `sound(which)` makes a button heard (audio.js, BUTTON).
@@ -106,7 +107,11 @@ export class Screens {
     // The settings lie over the title or a menu until they are left.
     const over = ['settings', 'controls', 'sound', 'name'].includes(this.#open);
     if (over && ['title', 'pause', 'menu'].includes(wanted)) return;
-    if (this.#open !== wanted || (wanted === 'title' && this.#news !== this.#titleNews())) this.#show(wanted);
+    const old =
+      (wanted === 'title' && this.#news !== this.#titleNews()) ||
+      // No arena came after a stage: these are the results of the whole way now.
+      (wanted === 'results' && this.#match !== hud[HUD.MATCH]);
+    if (this.#open !== wanted || old) this.#show(wanted);
     if (wanted === 'garage') this.#describe(hud);
     this.#together.update(this.#root, wanted);
   }
@@ -159,7 +164,7 @@ export class Screens {
     return stepper('Bots', SKILLS, this.#settings.get('skill') - 1, (i) => this.#settings.set('skill', i + 1));
   }
 
-  // Nothing to choose while there is only one.
+  // Where Arcade begins. Nothing to choose while there is only one.
   #arena() {
     if (ARENAS.length < 2) return [];
     const at = ARENAS.findIndex((a) => a.id === this.#settings.get('arena'));
@@ -392,10 +397,16 @@ export class Screens {
 
   _results() {
     const hud = this.#hud;
+    this.#match = hud[HUD.MATCH];
     const me = hud[HUD.ME];
     const order = standings(hud);
     const place = order.indexOf(me);
     this.#add('h2', 'heading', place === 0 ? 'You win' : `${['', 'Second', 'Third', 'Fourth'][place]} place`);
+    // On the way through the arenas: which this was, and what they came to so far.
+    const stages = hud[HUD.STAGES];
+    const together = this.#together.hasResult;
+    const more = !together && hud[HUD.NEXT_ARENA] >= 0;
+    if (stages > 1) this.#add('p', 'stage', `Stage ${hud[HUD.STAGE]} of ${stages}: ${arenaName(hud[HUD.ARENA])}`);
     const best = this.#hudOf();
     if (best.text) this.#add('p', 'tag', `Best moment: ${best.text}`);
     const table = this.#add('table', 'results');
@@ -408,11 +419,12 @@ export class Screens {
         row.insertCell().textContent = String(text);
       }
     }
-    const together = this.#together.hasResult;
     const list = document.createElement('nav');
     list.className = 'choices';
     list.append(
-      button('Play again', () => (together ? this.#together.again() : this.#restart()), 'main'),
+      more
+        ? button(`On to ${arenaName(hud[HUD.NEXT_ARENA])}`, () => this.#send(MENU.NEXT), 'main')
+        : button('Play again', () => (together ? this.#together.again() : this.#restart()), 'main'),
       button('Leave', () => this.#together.leave()),
     );
     if (together) {
@@ -420,7 +432,12 @@ export class Screens {
       this.#root.append(list);
       return; // the high scores are for matches against bots
     }
-    const score = car(hud, me, CAR.SCORE);
+    const score = stages > 0 ? hud[HUD.RUN_SCORE] : car(hud, me, CAR.SCORE);
+    if (stages > 1) this.#add('p', 'total', `Your points${more ? ' so far' : ''}: ${score}`);
+    if (more) {
+      this.#root.append(list);
+      return; // the high scores are for the whole way
+    }
     const scores = readScores(this.#page.storage);
     if (score > 0 && (scores.length < 8 || score > scores.at(-1).score)) this.#initials(score);
     else this.#highScores(null);

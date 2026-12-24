@@ -65,13 +65,7 @@ static bool aim_gun(const sim_match *m, int index, float cosine, b3Vec3 *way) {
 
 // ── Points ─────────────────────────────────────────────────────────────────
 
-static void add_points(sim_match *m, int index, int points, int chain, sim_events *events) {
-    if (m->phase != SIM_PHASE_PLAY) {
-        return;
-    }
-    if (m->clock <= DOUBLE_POINTS && points > 0) {
-        points *= 2;
-    }
+static void give(sim_match *m, int index, int points, int chain, sim_events *events) {
     m->cars[index].score += points;
     sim_emit(m, events,
              (sim_event){.type = SIM_EVENT_POINTS,
@@ -79,6 +73,21 @@ static void add_points(sim_match *m, int index, int points, int chain, sim_event
                          .other = (int16_t)chain,
                          .value = (float)points,
                          .where = m->cars[index].position});
+}
+
+static void add_points(sim_match *m, int index, int points, int chain, sim_events *events) {
+    if (m->phase != SIM_PHASE_PLAY) {
+        return;
+    }
+    // A boss's match is short, and nothing but a last minute.
+    if (m->clock <= DOUBLE_POINTS && points > 0 && m->boss.kind == SIM_BOSS_NONE) {
+        points *= 2;
+    }
+    give(m, index, points, chain, events);
+}
+
+void fight_give(sim_match *m, int index, int points, sim_events *events) {
+    give(m, index, points, -1, events);
 }
 
 // Worth more than a shot: these take driving.

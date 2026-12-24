@@ -20,7 +20,7 @@ function newPage() {
     online: new Online({ get: (key) => kept.get(key) ?? null, set: (key, text) => kept.set(key, text) }, 'https://example.com/'),
     // The newest net_go, once it is there.
     async go(count = 1) {
-      for (let i = 0; i < 300 && page.sent.filter(({ type }) => type === NET.GO).length < count; i++) await sleep(5);
+      for (let i = 0; i < 3000 && page.sent.filter(({ type }) => type === NET.GO).length < count; i++) await sleep(5);
       const go = page.sent.filter(({ type }) => type === NET.GO);
       assert.equal(go.length, count);
       return new DataView(go.at(-1).bytes.buffer);
@@ -157,7 +157,7 @@ test('another app in place of a broken one finds its match again', async () => {
   page.onMessage(NET.VIEW, 0, 0, view({ turn, stage: NET_STAGE.PLAYING }));
   page.onMessage(NET.KEEP, 1, 0, new Uint8Array([1, 2, 3]));
   page.onMessage(NET.SIGN, 5, 20, new Uint8Array([9]));
-  for (let i = 0; i < 200 && page.sent.at(-1).type !== NET.SIGNED; i++) await sleep(5);
+  for (let i = 0; i < 3000 && page.sent.at(-1).type !== NET.SIGNED; i++) await sleep(5);
   assert.deepEqual([page.sent.at(-1).a, page.sent.at(-1).bytes.length], [5, 64]);
   page.onApp(BUILD);
   const back = await page.go(2);

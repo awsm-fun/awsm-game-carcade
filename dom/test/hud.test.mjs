@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Stuck } from '../hud.js';
+
+test('whoever gets nowhere with a boss gets a hint, also after a countdown', () => {
+  const stuck = new Stuck();
+  for (let left = 3; left >= 0; left -= 0.5) assert.equal(stuck.after(false, left, 0), false);
+  const shown = [];
+  for (let left = 120; left > 0; left -= 1) shown.push(stuck.after(true, left, left > 60 ? 0 : 1));
+  const first = 120 - shown.indexOf(true);
+  assert.ok(first < 100 && first > 85, `at ${first}`);
+  // A hit takes it away, for as long again.
+  assert.equal(shown[120 - 60], false);
+  assert.equal(shown[120 - 50], false);
+  assert.equal(shown.at(-1), true);
+});

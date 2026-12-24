@@ -16,8 +16,9 @@
 #include "runtime/runtime.h"
 #include "sim/tuning.h"
 
-// Matches against bots last this long.
-static constexpr uint32_t MATCH_TICKS = 5 * 60 * SIM_HZ;
+// Arcade: how long each stage lasts. A match with others is longer (online.c).
+static constexpr uint32_t STAGE_TICKS = 3 * 60 * SIM_HZ;
+static constexpr uint32_t BOSS_TICKS = 2 * 60 * SIM_HZ;
 static constexpr float RESULTS_AFTER = 2.5f; // seconds, to see how it ended
 
 // The scene of each arena: bundle/<name>.toml. The page starts with the first.
@@ -26,6 +27,28 @@ static const char *const SCENES[ARENA_COUNT] = {
     [ARENA_PROVING] = "proving",
     [ARENA_NEON_MILE] = "neon_mile",
 };
+
+// The order in which Arcade goes through them; it can begin with any.
+static const uint8_t STAGES[] = {ARENA_BOARDWALK, ARENA_NEON_MILE};
+
+// Who waits there at the end.
+static const uint8_t BOSSES[ARENA_COUNT] = {[ARENA_BOARDWALK] = SIM_BOSS_CLAW};
+
+int game_leader(const game_state *game) {
+    int best = -1, most = 0;
+    for (int c = 0; c < SIM_CARS; ++c) {
+        int score = game->run.before[c].score + sim_get()->cars[c].score;
+        if (score >= most) {
+            best = score > most ? c : -1;
+            most = score;
+        }
+    }
+    return best;
+}
+
+int game_boss(const game_state *game) {
+    return game->run.stages > 0 ? BOSSES[game->run.arenas[game->run.stage]] : SIM_BOSS_NONE;
+}
 
 // ── Life cycle ─────────────────────────────────────────────────────────────
 
@@ -41,12 +64,14 @@ void game_scene_begin(runtime_state *runtime, game_state *game) {
     // The settings outlive the scene, and so does a match with others.
     *game = (game_state){
         .screen = online_running() ? game->screen : 0,
+        .match = game->match, // the page tells by it that another one began
         .me = online_running() ? game->me : 0,
         .follow = {.mode = game->follow.mode},
         .skill = game->skill,
         .arena = game->arena,
         .asked = game->asked,
         .plays = game->plays,
+        .run = game->run,
         .kind = game->kind,
         .wide = game->wide,
         .shake = game->shake,
@@ -112,18 +137,19 @@ static void start_match(runtime_state *runtime, game_state *game, game_screen sc
     int there = arena_on_screen(runtime);
     online_stop();
     game->me = 0;
-    if (screen == GAME_SCREEN_PLAY && there != game->arena) {
-        load_arena(runtime, game, game->arena, true);
+    if (screen != GAME_SCREEN_PLAY) {
+        game->run = (game_run){0};
+    } else if (there != game->run.arenas[game->run.stage]) {
+        load_arena(runtime, game, game->run.arenas[game->run.stage], true);
         return;
     }
     game->plays = false;
     uint8_t skill = (uint8_t)game->skill;
     sim_setup setup = {
         .arena = (uint8_t)(there >= 0 ? there : ARENA_BOARDWALK),
-        // How long the page has been open makes it a different match every time.
         .seed = (runtime->step + 1u) * 2654435761u,
         .bots = {0, skill, skill, skill},
-        .length = MATCH_TICKS,
+        .length = STAGE_TICKS,
     };
     if (screen == GAME_SCREEN_TITLE) {
         setup.bots[0] = 2;
@@ -132,9 +158,41 @@ static void start_match(runtime_state *runtime, game_state *game, game_screen sc
         memset(setup.bots, 0, sizeof setup.bots);
         setup.length = 0;
     }
+    if (screen == GAME_SCREEN_PLAY) {
+        setup.seed = game->run.seed;
+    }
+    if (!game->run.boss) { // or else what everyone has goes on counting
+        memset(game->run.before, 0, sizeof game->run.before);
+    }
+    if (game->run.boss) {
+        // The others are only in the way now: a little less good at it.
+        uint8_t less = skill > 1 ? (uint8_t)(skill - 1) : 1;
+        setup.boss = (uint8_t)game_boss(game);
+        setup.length = BOSS_TICKS;
+        memset(&setup.bots[1], less, SIM_CARS - 1);
+    }
     deal_cars(&setup, game->kind);
     sim_start(&setup);
     begin_drawing(runtime, game, screen);
+}
+
+// Arcade, from its first stage: the arena one chose, and from there round through all.
+static void start_run(runtime_state *runtime, game_state *game) {
+    constexpr int COUNT = sizeof STAGES / sizeof STAGES[0];
+    // How long the page has been open makes it a different run every time.
+    game->run = (game_run){
+        .seed = (runtime->step + 1u) * 2654435761u, .stages = 1, .arenas = {(uint8_t)game->arena}};
+    int first = 0;
+    for (int i = 0; i < COUNT; ++i) {
+        first = STAGES[i] == game->arena ? i : first;
+    }
+    for (int i = 0; i < COUNT; ++i) {
+        uint8_t arena = STAGES[(first + i) % COUNT];
+        if (arena != game->arena) {
+            game->run.arenas[game->run.stages++] = arena;
+        }
+    }
+    start_match(runtime, game, GAME_SCREEN_PLAY);
 }
 
 // A match with others goes on whatever is on the screen. Its arena may have to be loaded
@@ -157,7 +215,23 @@ void game_scene_ready(runtime_state *runtime, game_state *game) {
     if (!came && game->asked != ARENA_BOARDWALK) {
         // Its scene didn't come; the page says why. Back to where one can play. Only
         // once: `asked` says so, not `arena`, which the page sets again with each scene.
-        load_arena(runtime, game, ARENA_BOARDWALK, false);
+        // In the middle of a run the stage is played there: nobody loses their points.
+        bool on = game->plays && game->run.stage > 0;
+        game->run.arenas[game->run.stage] = ARENA_BOARDWALK;
+        load_arena(runtime, game, ARENA_BOARDWALK, on);
+        return;
+    }
+    if (!came && game->plays && game->run.stage > 0) {
+        // Not even the Boardwalk comes any more: the run ends with the stage that is over,
+        // and its points count.
+        game->run.stages = game->run.stage;
+        game->run.stage -= 1;
+        game->plays = false;
+        begin_drawing(runtime, game, GAME_SCREEN_RESULTS);
+        return;
+    }
+    if (came && game->plays && game->run.stages == 0) {
+        start_run(runtime, game); // asked for before there was a scene
         return;
     }
     start_match(runtime, game, came && game->plays ? GAME_SCREEN_PLAY : GAME_SCREEN_TITLE);
@@ -189,6 +263,7 @@ bool game_join(runtime_state *runtime, const online_setup *setup, const agree_ho
     }
     game->me = (int)setup->me;
     game->screen = GAME_SCREEN_PLAY;
+    game->run = (game_run){0};
     if (runtime_scene_ready(runtime)) { // or else game_scene_ready() draws it
         game->asked = -1;
         draw_online(runtime, game);
@@ -240,6 +315,7 @@ void game_menu(runtime_state *runtime, game_state *game, uint32_t action, uint32
         if (action == GAME_MENU_PLAY && !online_running()) {
             game->skill = value >= 1 && value <= 3 ? (int)value : game->skill;
             game->plays = true;
+            game->run = (game_run){0}; // a new one
         } else if (action == GAME_MENU_TITLE) {
             game->plays = false;
         }
@@ -254,7 +330,7 @@ void game_menu(runtime_state *runtime, game_state *game, uint32_t action, uint32
     switch (action) {
     case GAME_MENU_PLAY:
         game->skill = value >= 1 && value <= 3 ? (int)value : game->skill;
-        start_match(runtime, game, GAME_SCREEN_PLAY);
+        start_run(runtime, game);
         break;
     case GAME_MENU_PAUSE:
         // Nothing pauses a match with others, looking away neither.
@@ -268,7 +344,14 @@ void game_menu(runtime_state *runtime, game_state *game, uint32_t action, uint32
         }
         break;
     case GAME_MENU_RESTART:
-        start_match(runtime, game, GAME_SCREEN_PLAY);
+        start_run(runtime, game);
+        break;
+    case GAME_MENU_NEXT:
+        if (game->screen == GAME_SCREEN_RESULTS && game->run.stage + 1 < game->run.stages) {
+            game->run.stage += 1;
+            game->run.boss = false;
+            start_match(runtime, game, GAME_SCREEN_PLAY);
+        }
         break;
     case GAME_MENU_TITLE:
         start_match(runtime, game, GAME_SCREEN_TITLE);
@@ -399,13 +482,28 @@ static void garage_camera(view_camera *camera, const sim_car *car) {
     camera->fov_y = 0.72f;
 }
 
+// The clock ran out. After a stage its boss comes, and after that the results.
+static void end_match(runtime_state *runtime, game_state *game) {
+    if (game_boss(game) != SIM_BOSS_NONE && !game->run.boss) {
+        for (int c = 0; c < SIM_CARS; ++c) {
+            const sim_car *car = &sim_get()->cars[c];
+            game->run.before[c] = (game_tally){car->score, car->wrecks, car->deaths};
+        }
+        game->run.boss = true;
+        start_match(runtime, game, GAME_SCREEN_PLAY);
+        return;
+    }
+    game->run.score += game->run.before[game->me].score + sim_get()->cars[game->me].score;
+    open_screen(runtime, game, GAME_SCREEN_RESULTS);
+}
+
 // After the match went on by `dt` seconds and view_step() has drawn it: the screens
 // and the camera. `drawn` says how a car is drawn, if that isn't where it really is.
 static void look_on(runtime_state *runtime, game_state *game, sim_car (*drawn)(int car), float dt) {
     if (game->screen == GAME_SCREEN_PLAY && sim_get()->phase == SIM_PHASE_OVER) {
         game->over += dt;
         if (game->over > RESULTS_AFTER) {
-            open_screen(runtime, game, GAME_SCREEN_RESULTS);
+            end_match(runtime, game);
         }
     }
 

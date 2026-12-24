@@ -13,6 +13,7 @@
 
 #include "game/follow.h"
 #include "runtime/math3d.h"
+#include "sim/arena.h"
 #include "sim/sim.h"
 
 // Fixed steps a second. Every player must run the same number.
@@ -39,6 +40,7 @@ enum {
     SLOT_WHEEL = SLOT_TURBOS + SIM_CARS, // the Ferris wheel
     SLOT_GONDOLAS = SLOT_WHEEL + 1,
     GAME_GONDOLAS = 12,
+    GAME_CLAW_PARTS = 11, // gantry, trolley, pole, four fingers, ring, three buttons
     SLOT_CAROUSEL = SLOT_GONDOLAS + GAME_GONDOLAS, // its horses
     // Another arena, other things: Neon Mile's tram uses the same slots.
     SLOT_TRAM = SLOT_WHEEL,
@@ -49,7 +51,8 @@ enum {
     SLOT_BALLS = SLOT_ROPES + SIM_CARS,
     SLOT_FLAMES = SLOT_BALLS + SIM_CARS,
     SLOT_WATER = SLOT_FLAMES + SIM_FLAMES, // each car's wave or whirlpool
-    SLOT_SKIDS = SLOT_WATER + SIM_CARS,
+    SLOT_CLAW = SLOT_WATER + SIM_CARS,     // claw_view.c
+    SLOT_SKIDS = SLOT_CLAW + GAME_CLAW_PARTS,
     GAME_SKIDS = 150, // two metres of rubber each
     SLOT_EFFECTS = SLOT_SKIDS + GAME_SKIDS,
     GAME_EFFECTS = 96, // blasts, puffs and tracers at once
@@ -86,13 +89,29 @@ typedef struct game_tempo {
     int since;      // steps since a hit held it, up to where the next one may
 } game_tempo;
 
+typedef struct game_tally {
+    int score, wrecks, deaths;
+} game_tally;
+
+// Arcade: one match in every arena, one after the other, each with its boss after it if
+// it has one. `stages` is 0 when I'm not at it.
+typedef struct game_run {
+    uint32_t seed;               // the same rivals all the way
+    uint8_t stage, stages;       // the one I'm in, from 0, and how many there are
+    uint8_t arenas[ARENA_COUNT]; // where each is
+    int score;                   // mine, of the stages that are over
+    bool boss;                   // the stage is over, and now its boss
+    game_tally before[SIM_CARS]; // what everyone had when the boss came
+} game_run;
+
 typedef struct game_state {
-    int screen;  // game_screen
-    int match;   // how many so far
-    int skill;   // of the bots, 1 .. 3
-    int arena;   // ARENA_*, where the next match is
-    int asked;   // the arena whose scene was last asked for
-    bool plays;  // a match starts as soon as that is there
+    int screen; // game_screen
+    int match;  // how many so far
+    int skill;  // of the bots, 1 .. 3
+    int arena;  // ARENA_*, where the next run begins
+    int asked;  // the arena whose scene was last asked for
+    bool plays; // a match starts as soon as that is there
+    game_run run;
     int me;      // which car is mine
     int kind;    // and what I drive, CAR_*
     float over;  // seconds since the match ended
@@ -125,7 +144,16 @@ typedef struct game_state {
     float wheel_angles[SIM_CARS][SIM_WHEELS]; // how far each has turned
     float ferris_turned;                      // and the Ferris wheel
     bool ferris_rolls;                        // when it was last drawn
+    float claw_open;                          // its fingers: 0 closed .. 1
+    bool claw_red;                            // which ring lies there
+    uint8_t claw_lit;                         // a bit for each button that is drawn
     game_gondola gondolas[GAME_GONDOLAS];
 } game_state;
+
+// Who has the most points, those from before the boss included, or -1 while two share it.
+int game_leader(const game_state *game);
+
+// Whose turn it is after this stage, or already: SIM_BOSS_*.
+int game_boss(const game_state *game);
 
 #endif // GAME_H

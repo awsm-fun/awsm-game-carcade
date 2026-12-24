@@ -144,6 +144,22 @@ body:not([data-screen='play']) .match {
   font-variant-numeric: tabular-nums;
 }
 
+.match-boss {
+  position: absolute;
+  top: 4em;
+  left: 50%;
+  transform: translateX(-50%);
+  font-weight: 800;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.match-boss b {
+  margin-left: 0.4em;
+  letter-spacing: 0.12em;
+  color: #ff5a5f;
+}
+
 .match-clock.last {
   color: #ffd84a;
 }
@@ -344,6 +360,14 @@ body:not([data-screen='play']) .match {
 .shout.go,
 .shout.count {
   font-size: 4.4em;
+}
+
+.shout.place {
+  font-size: 2.8em;
+}
+
+.shout.boss {
+  color: #ff5a5f;
 }
 
 .shout.took {
@@ -657,6 +681,20 @@ body:not([data-screen='play']) .match {
 .tag {
   font-size: 1.1em;
   opacity: 0.92;
+}
+
+.stage {
+  font-size: 0.8em;
+  font-weight: 700;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.total {
+  font-size: 1.5em;
+  font-weight: 900;
+  color: #ffd84a;
+  font-variant-numeric: tabular-nums;
 }
 
 .keys,

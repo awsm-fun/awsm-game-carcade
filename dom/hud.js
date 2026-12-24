@@ -1,7 +1,8 @@
 // hud.js — what lies over the picture during a match: health, turbo, weapons,
 // scores, the clock, marks on the rivals, and short loud words for what just
 // happened. It reads the game's numbers (layout.js) and never decides anything.
-import { CAR, CUE, EVENT, HUD, PHASE, PICKUP, WHEEL } from './layout.js';
+import { BOSS, CAR, CUE, EVENT, HUD, PHASE, PICKUP, WHEEL } from './layout.js';
+import { arenaName } from './settings.js';
 
 // Who sits where: a colour and a shape, so that nobody depends on colour alone.
 export const SEATS = [
@@ -23,6 +24,13 @@ const WEAPON_ICONS = [
 ];
 // How a rival was wrecked (sim_how).
 const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the water', 'pipped', 'hooked', 'flattened', 'fried', 'wheeled away', 'met the tram', 'wiped out', 'pulled under'];
+// Who waits at the end of an arena, in the order of SIM_BOSS_*: how often it must be
+// hit, what to say then, and what helps whoever doesn't find out how.
+export const BOSSES = [
+  null,
+  { name: 'The Claw', small: 'it wants your car', times: 3, hit: 'Button pressed', beaten: 'Tilt', hint: 'Stand on a big button in the deck, and let the claw hit it instead of you' },
+];
+const HINT_AFTER = 25; // seconds without a hit
 // The special moves, in the order of CAR_SPECIAL_*.
 const SPECIALS = ['Harpoon', 'Pips', 'Wrecking ball', 'Afterburn', 'Wipeout', 'Undertow'];
 
@@ -85,6 +93,7 @@ export function clockText(seconds) {
 
 /** The line in the results about your best moment: `row` wrecks in a row, 0 for helping. */
 export function bestText(points, row) {
+  if (row < 0) return `${points} points off a boss`;
   if (row > 1) return `${row} wrecks in a row, +${points}`;
   return row === 1 ? `One wreck worth ${points}` : `Helped with a wreck, +${points}`;
 }
@@ -98,6 +107,20 @@ function make(parent, className, html = '') {
   element.innerHTML = html;
   parent.append(element);
   return element;
+}
+
+// Whether somebody gets nowhere with a boss: HINT_AFTER seconds of play without a hit.
+export class Stuck {
+  #since = null; // what the clock said at the last hit, or when the play began
+  #hits = 0;
+
+  after(plays, left, hits) {
+    // The countdown has a clock of its own.
+    if (!plays) this.#since = null;
+    else if (this.#since === null || hits !== this.#hits) this.#since = left;
+    this.#hits = hits;
+    return plays && this.#since - left > HINT_AFTER;
+  }
 }
 
 export class MatchHud {
@@ -120,6 +143,7 @@ export class MatchHud {
       make(p.table, `match-row seat-${i + 1}`, `${mark(i)}<span class="who"></span><b class="score">0</b><i class="life"><i></i></i>`),
     );
     p.clock = make(root, 'match-clock');
+    p.boss = make(root, 'match-boss', '<span></span><b></b>');
     p.feed = make(root, 'match-feed');
     p.banner = make(root, 'match-banner');
     p.banner.setAttribute('aria-live', 'polite');
@@ -205,8 +229,12 @@ export class MatchHud {
     const phase = hud[HUD.PHASE];
     const seconds = hud[HUD.CLOCK];
     this.#say(p.clock, phase === PHASE.PLAY ? clockText(seconds) : phase === PHASE.OVER ? '0:00' : '');
+    this.#boss(hud);
     p.clock.classList.toggle('last', phase === PHASE.PLAY && seconds <= 60);
-    if (phase === PHASE.COUNTDOWN) this.#count(Math.ceil(seconds));
+    if (phase === PHASE.COUNTDOWN) {
+      if (this.#counted === 0) this.#announce(hud);
+      this.#count(Math.ceil(seconds));
+    }
     else this.#counted = 0;
 
     this.#fill(p.status.querySelector('.health'), hud[HUD.HEALTH]);
@@ -251,6 +279,32 @@ export class MatchHud {
     const down = Math.cos(angle) < 0 && document.body.classList.contains('touched') ? 0.35 : 1;
     element.style.top = `${(48 - 46 * far * down * Math.cos(angle)).toFixed(2)}%`;
     element.style.setProperty('--turn', `${angle.toFixed(3)}rad`);
+  }
+
+  // How far it is with the boss, and after a while what to do about it.
+  #stuck = new Stuck();
+  #boss(hud) {
+    const boss = hud[HUD.BOSS_HERE] === 1 ? BOSSES[hud[HUD.BOSS]] : null;
+    this.#parts.boss.hidden = !boss;
+    if (!boss) return;
+    const hits = hud[HUD.BOSS_HIT];
+    const left = hud[HUD.CLOCK];
+    const stuck = this.#stuck.after(hud[HUD.PHASE] === PHASE.PLAY, left, hits);
+    this.#say(this.#parts.boss.querySelector('span'), boss.name);
+    this.#say(this.#parts.boss.querySelector('b'), '●'.repeat(hits) + '○'.repeat(Math.max(0, boss.times - hits)));
+    this.#hint = hits < boss.times && stuck ? boss.hint : '';
+  }
+  #hint = '';
+
+  // Where one is, before it begins.
+  #announce(hud) {
+    const boss = hud[HUD.BOSS_HERE] === 1 ? BOSSES[hud[HUD.BOSS]] : null;
+    if (boss) {
+      this.shout(boss.name, 'place boss', 2600, boss.small);
+      return;
+    }
+    const stage = hud[HUD.STAGES] > 1 ? `Stage ${hud[HUD.STAGE]} of ${hud[HUD.STAGES]}` : '';
+    this.shout(arenaName(hud[HUD.ARENA]), 'place', 2600, stage);
   }
 
   #counted = 0;
@@ -305,7 +359,8 @@ export class MatchHud {
   }
 
   // The line that asks for something you haven't done yet, or ''.
-  lesson(text) {
+  lesson(line) {
+    const text = (!this.#parts.boss.hidden && this.#hint) || line;
     this.#say(this.#parts.lesson, text);
     this.#parts.lesson.hidden = text === '';
   }
@@ -320,7 +375,10 @@ export class MatchHud {
     switch (type) {
       case EVENT.PHASE:
         if (value === PHASE.PLAY) this.shout('Insert mayhem', 'go', 1300);
-        if (value === PHASE.OVER) this.shout('Game over', 'go', 2600);
+        if (value === PHASE.OVER) {
+          if (hud[HUD.BOSS] > 0 && hud[HUD.BOSS_HERE] !== 1) this.shout('Not over yet', 'go', 2600, 'something is coming');
+          else if (hud[HUD.BOSS_HIT] !== BOSSES[hud[HUD.BOSS]]?.times) this.shout('Game over', 'go', 2600);
+        }
         break;
       case EVENT.WRECK: {
         const how = HOW[value] ?? 'wrecked';
@@ -357,6 +415,14 @@ export class MatchHud {
           this.shout('Wheel on the loose', 'jackpot', 2600, who >= 0 ? `${nameOf(hud, who)} shot it down` : 'get out of its way');
         }
         break;
+      case EVENT.BOSS: {
+        const boss = BOSSES[hud[HUD.BOSS]];
+        if (!boss) break;
+        if (other === BOSS.SLAMS && who === me) this.shout('Caught', 'bad', 1500);
+        if (other === BOSS.HURT && value < boss.times) this.shout(boss.hit, 'good', 1900, `${boss.times - value} to go`);
+        if (other === BOSS.FALLS) this.shout(boss.beaten, 'jackpot', 2600, `${boss.name} is beaten`);
+        break;
+      }
       case EVENT.HOOK:
         if (other === me) this.shout('Hooked', 'bad', 1200, `by ${nameOf(hud, who)}`);
         else if (who === me && other >= 0) this.shout('Got you', 'good', 1100, 'again to let go');

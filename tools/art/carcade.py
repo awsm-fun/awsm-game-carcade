@@ -13,6 +13,7 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
 import blue_hour  # noqa: E402
+import claw  # noqa: E402
 import coach  # noqa: E402
 import comet  # noqa: E402
 import golden_hour  # noqa: E402
@@ -113,6 +114,19 @@ def carousel(scene):
     scene.mesh("carousel", art["paint"], template=True, roughness=0.30, extensions={"clearcoat": {"factor": 1.0, "roughness_factor": 0.12}})
 
 
+def boss(scene, shader):
+    """The claw over the pier, in its parts."""
+    looks = {"paint": surface(scene, "paint", 3.0, 0.6, worn=False), "metal": {"metallic": 1.0, "roughness": 0.22},
+             "glow": glowing(shader), "hot": glowing(shader, 5.0)}
+    for name, art in (("claw_gantry", claw.gantry()), ("claw_trolley", claw.trolley()), ("claw_pole", claw.pole()),
+                      ("claw_finger", claw.finger()), ("claw_button", claw.button())):
+        scene.group(name, template=True)
+        for part, mesh in art.surfaces.items():
+            scene.mesh(part, mesh, group=name, **(glowing(shader, 1.6) if name == "claw_button" and part == "glow" else looks[part]))
+    for name, red in (("claw_ring", False), ("claw_aim", True)):
+        scene.mesh(name, claw.ring(red), template=True, **glowing(shader, 3.0 if red else 2.6))
+
+
 def match(scene, shader, smoke=None):
     """What every arena needs: cars, and what flies, lies about and burns."""
     cars(scene, shader)
@@ -152,6 +166,7 @@ def boardwalk():
     golden_hour.light(scene)
     shader = shaders.add(scene)
     art, far = pier.build()
+    claw.rails(art)
     shaded(art, far)
     near, distant = solid(art), solid(far)
 
@@ -169,6 +184,7 @@ def boardwalk():
     match(scene, shader)
     wheel(scene, shader)
     carousel(scene)
+    boss(scene, shader)
     scene.camera((0, 6, -60), 0, -10)
     return scene
 

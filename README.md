@@ -3,9 +3,9 @@
 Four ridiculous cars, big weapons, and no game server: a car combat game for the
 browser, played straight between the players.
 
-**It is early.** So far it is five minutes on a pier at golden hour, or on a hotel strip after
-the rain with a tram that doesn't stop, against whoever is online, friends you send a link, or
-three bots. There are six cars, each with a special move of its own: the Marlin, a muscle car;
+**It is early.** Play Arcade, against three bots: three minutes on a pier at golden hour, three
+on a hotel strip after the rain with a tram that doesn't stop, and the points add up. Or play
+five minutes against whoever is online, or friends you send a link. There are six cars, each with a special move of its own: the Marlin, a muscle car;
 Zest, a furious city car; Repo, a rusty tow truck; Comet, a supercar with a rocket at its back;
 Big Kahuna, a surfers' van that brings its own wave; and Riptide, a lifeguard's buggy that
 pulls you under. There is a machine gun, seven weapons to pick up, a slot machine that turns

@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "sim/cars.h"
+#include "sim/claw.h"
 #include "sim/fight.h"
 #include "sim/special.h"
 #include "sim/tuning.h"
@@ -77,7 +78,7 @@ void hud_step(runtime_state *runtime, const game_state *game) {
         [GAME_HUD_PHASE] = (float)match->phase,
         [GAME_HUD_CLOCK] = (float)match->clock * SECOND,
         [GAME_HUD_ME] = (float)game->me,
-        [GAME_HUD_LEADER] = (float)sim_leader(match),
+        [GAME_HUD_LEADER] = (float)game_leader(game),
         [GAME_HUD_SKILL] = (float)game->skill,
         [GAME_HUD_CAMERA] = (float)game->follow.mode,
         [GAME_HUD_HEALTH] = me->health / car_get_spec(me->kind)->health,
@@ -94,6 +95,16 @@ void hud_step(runtime_state *runtime, const game_state *game) {
         [GAME_HUD_GRIP_MARKS] = (float)car_get_spec(me->kind)->grip_marks,
         [GAME_HUD_SPECIAL] = me->special_left > 0 ? 1.0f + special_get_left(me) : me->special,
         [GAME_HUD_SPECIAL_KIND] = (float)car_get_spec(me->kind)->special,
+        [GAME_HUD_STAGE] = game->run.stages > 0 ? (float)game->run.stage + 1.0f : 0.0f,
+        [GAME_HUD_STAGES] = (float)game->run.stages,
+        [GAME_HUD_RUN_SCORE] = (float)game->run.score,
+        [GAME_HUD_ARENA] = (float)match->arena,
+        [GAME_HUD_NEXT_ARENA] = game->run.stage + 1 < game->run.stages
+                                    ? (float)game->run.arenas[game->run.stage + 1]
+                                    : -1.0f,
+        [GAME_HUD_BOSS] = (float)game_boss(game),
+        [GAME_HUD_BOSS_HERE] = game->run.boss ? 1.0f : 0.0f,
+        [GAME_HUD_BOSS_HIT] = (float)__builtin_popcount(match->boss.hit),
         [GAME_HUD_CHAIN] = me->chain_left > 0 ? (float)me->chain : 0.0f,
     };
     for (int w = 0; w < SIM_WEAPONS; ++w) {
@@ -113,16 +124,21 @@ void hud_step(runtime_state *runtime, const game_state *game) {
         hud[GAME_HUD_THREAT] = 1.0f; // worse than anything that flies
         hud[GAME_HUD_THREAT_AT] = angle_to(camera, from_b3(wheel_look(match).hub));
     }
+    if (me->wrecked == 0 && claw_comes_by(match, me->position, &away)) {
+        hud[GAME_HUD_THREAT] = 1.0f;
+        hud[GAME_HUD_THREAT_AT] = angle_to(camera, from_b3(match->boss.at));
+    }
     for (int c = 0; c < SIM_CARS; ++c) {
         const sim_car *car = &match->cars[c];
         float *out = &hud[GAME_HUD_CARS + c * GAME_HUD_CAR_SIZE];
         vec3 above = from_b3(car->position);
         above.y += car_get_spec(car->kind)->roof + 0.96f;
-        out[GAME_HUD_CAR_SCORE] = (float)car->score;
+        const game_tally *before = &game->run.before[c];
+        out[GAME_HUD_CAR_SCORE] = (float)(before->score + car->score);
         out[GAME_HUD_CAR_HEALTH] =
             car->wrecked > 0 ? 0.0f : car->health / car_get_spec(car->kind)->health;
-        out[GAME_HUD_CAR_WRECKS] = (float)car->wrecks;
-        out[GAME_HUD_CAR_DEATHS] = (float)car->deaths;
+        out[GAME_HUD_CAR_WRECKS] = (float)(before->wrecks + car->wrecks);
+        out[GAME_HUD_CAR_DEATHS] = (float)(before->deaths + car->deaths);
         float *x = &out[GAME_HUD_CAR_X], *y = &out[GAME_HUD_CAR_Y];
         bool seen = project(camera, aspect, above, x, y) && fabsf(*x) < 0.96f && fabsf(*y) < 0.96f;
         out[GAME_HUD_CAR_SEEN] = seen ? 1.0f : 0.0f;

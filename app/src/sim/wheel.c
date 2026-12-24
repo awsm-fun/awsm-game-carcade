@@ -88,7 +88,8 @@ static void tell(const sim_match *m, sim_wheel_news news, float value, b3Vec3 wh
 void wheel_start(sim_match *m) {
     m->wheel = (sim_big_wheel){.by = -1, .health = WHEEL_HEALTH, .height = WHEEL_HUB.y};
     if (m->arena == ARENA_BOARDWALK) {
-        m->wheel.state = SIM_WHEEL_UP;
+        // It doesn't get in the boss's way: it went into the sea before that.
+        m->wheel.state = m->boss.kind == SIM_BOSS_NONE ? SIM_WHEEL_UP : SIM_WHEEL_GONE;
     }
 }
 

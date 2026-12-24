@@ -41,12 +41,14 @@ tasks:
       - media/live/bundle/**/*
       - renderer/vendored/basis/*
       - renderer/vendored/workers/*
+      - tools/list-scenes.mjs
     generates:
       - dist/media.stamp
     cmds:
       - rm -rf dist/bundle dist/vendor/basis dist/workers
       - mkdir -p dist/vendor/basis dist/workers
       - cp -R media/live/bundle dist/bundle
+      - node tools/list-scenes.mjs dist/bundle
       - cp renderer/vendored/basis/basis_transcoder.js renderer/vendored/basis/basis_transcoder.wasm renderer/vendored/basis/LICENSE-basis_universal dist/vendor/basis/
       - cp renderer/vendored/workers/basis-worker.js dist/workers/
       - touch dist/media.stamp

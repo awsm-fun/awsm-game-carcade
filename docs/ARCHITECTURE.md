@@ -131,7 +131,8 @@ flowchart LR
 The code is in [`app/src/sim/`](../app/src/sim/sim.h). `drive.c` moves the cars, `fight.c`
 has weapons, damage and points, and `bots.c` drives whoever has no player, by a map of
 the arena that `nav.c` works out from its shapes. `special.c` has each car's special
-move, `jackpot.c` the slot machine, and `wheel.c` the Ferris wheel once it is loose.
+move, `jackpot.c` the slot machine, `wheel.c` the Ferris wheel once it is loose, and
+`claw.c` the Boardwalk's boss.
 
 Everything that decides a match happens in one function: the old state and the players'
 inputs go in, the new state and a list of events come out.
@@ -238,7 +239,9 @@ should win more than 35%.
 ## Between the game and the page
 
 The screens belong to the game: it knows whether this is the title, the garage, a match, a pause
-or the results, and the page only shows it. Each step the game writes about a hundred
+or the results, and the page only shows it. It also knows how far one is in Arcade, the way
+through all arenas (`game_run`): each stage is a match of its own, and only the points go
+along. Each step the game writes about a hundred
 numbers into the bridge (health, scores, where to draw the marks on rivals), and the page
 turns them into the HUD. What happened goes over as cues, one for each event of the match.
 Buttons go the other way, as a menu action and a number.
@@ -258,7 +261,7 @@ it: the game asks the renderer for that scene, waits, and then starts the match.
 doesn't arrive, the page says why and the game goes back to the Boardwalk.
 
 To add an arena: its shapes (`tools/art/<name>.py`), an `ARENA_*` with its numbers in
-`arena.c`, its scene's name in `game.c`, what moves in it in `view.c`, and a line in
+`arena.c`, its scene's name and its place among the stages in `game.c`, what moves in it in `view.c`, and a line in
 `ARENAS` in `dom/settings.js` so that players can choose it.
 
 Neon Mile has a tram. Where it is follows from the match's tick and nothing else
@@ -267,6 +270,15 @@ can push: it wrecks the car it meets, or throws it if that has a shield, and the
 to whoever last hit that car, as for a fall. Four seconds before it comes in there is an
 event, and from then on the lamps along the rails flash and the gates open. Bots know the
 timetable, and the good ones look at it sooner.
+
+An arena can have a boss, which comes in Arcade when its three minutes are over: two more
+minutes in the same place, with the same rivals and everyone's points. A boss is a short
+match of its own (`sim_setup.boss`), so online matches never meet one. It isn't beaten by
+shooting but by finding out what its own machine does to it. On the Boardwalk that is a prize
+claw as big as a truck. It follows whoever plays, its ring turns red, it comes down, and
+the car in it is dropped into the sea. But three buttons lie in the deck that only the claw
+can press, so stand on one and be gone in time. Nobody has to win: when the clock runs out,
+the run goes on. After 25 seconds without a hit a line says what to do.
 
 ## Controls
 
