@@ -16,6 +16,7 @@
 #include "runtime/headless.h"
 #include "runtime/runtime.h"
 #include "sim/boss.h"
+#include "sim/crane.h"
 #include "sim/drive.h"
 #include "sim/runaway.h"
 #include "sim/tram.h"
@@ -1287,6 +1288,36 @@ static void test_the_tram_is_drawn(void) {
     fixture_free(f);
 }
 
+static void test_the_crane_is_drawn(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_DRYDOCK);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "drydock", "drydock");
+    CHECK(sim_get()->arena == ARENA_DRYDOCK);
+    float marked = 0.0f, lowest = 100.0f;
+    for (int i = 0; i < 400; ++i) { // twice to and fro
+        crane_now now;
+        run(f, 0.1f);
+        CHECK(crane_look(sim_get(), &now));
+        vec3 magnet = slot_position(f, SLOT_MAGNET), trolley = slot_position(f, SLOT_TROLLEY);
+        CHECK_NEAR(b3Distance(now.magnet, (b3Vec3){magnet.x, magnet.y, magnet.z}), 0.0, 0.7);
+        CHECK(trolley.x == magnet.x && trolley.z == magnet.z && trolley.y > magnet.y);
+        CHECK(slot_position(f, SLOT_BRIDGE).x == magnet.x);
+        lowest = fminf(lowest, magnet.y);
+        // Its next mark can be seen for as long as it hasn't grabbed.
+        const runtime_slot *mark = runtime_get_slot(&f->runtime, SLOT_MARK);
+        CHECK(!now.warns || mark->active);
+        if (mark->active) {
+            marked += 0.1f;
+            CHECK_NEAR(mark->position.x, now.from.x, 0.01);
+            CHECK_NEAR(mark->position.z, now.from.z, 0.01);
+        }
+    }
+    CHECK(marked > 8.0f && marked < 32.0f && lowest < 10.0f);
+    fixture_free(f);
+}
+
 // A minute of four bots, with a renderer that is always a tenth of a second behind.
 static void test_the_other_weapons_are_drawn(void) {
     fixture *f = fixture_driving();
@@ -1683,6 +1714,7 @@ int main(void) {
     test_the_shield_turns_with_the_car();
     test_the_wheel_turns();
     test_the_tram_is_drawn();
+    test_the_crane_is_drawn();
     test_the_other_weapons_are_drawn();
     test_nothing_is_lost_on_the_way();
     test_the_mouse_fights();

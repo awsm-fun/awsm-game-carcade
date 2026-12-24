@@ -22,6 +22,7 @@ import kit  # noqa: E402
 import marlin  # noqa: E402
 import mulch  # noqa: E402
 import pier  # noqa: E402
+import port  # noqa: E402
 import repo  # noqa: E402
 import riptide  # noqa: E402
 import runaway  # noqa: E402
@@ -29,6 +30,7 @@ import shaders  # noqa: E402
 import stretch  # noqa: E402
 import strip  # noqa: E402
 import things  # noqa: E402
+import white_haze  # noqa: E402
 import zest  # noqa: E402
 from bundle import Mesh, Scene  # noqa: E402
 
@@ -248,7 +250,28 @@ def neon_mile():
     return scene
 
 
-SCENES = {"scene": boardwalk, "neon_mile": neon_mile}
+def drydock():
+    scene = Scene("drydock", white_haze.settings())
+    white_haze.light(scene)
+    shader = shaders.add(scene)
+    art = port.build()
+    shaded(art)
+    for name, mesh in solid(art).items():
+        scene.mesh(f"dock_{name}", mesh, roughness=0.85)
+
+    for name, part in (("crane_bridge", port.bridge()), ("crane_trolley", port.trolley()), ("crane_magnet", port.magnet())):
+        scene.group(name, template=True)
+        for surface_name, mesh in part.surfaces.items():
+            scene.mesh(surface_name, mesh, group=name, roughness=0.5)
+    scene.mesh("crane_cables", port.cables(), template=True, shader=shader["rope"], uniforms={"whole": ("f32", port.CABLE), "long": ("f32", port.CABLE)})
+    scene.mesh("crane_mark", port.mark(), template=True, **glowing(shader))
+
+    match(scene, shader, white_haze.SMOKE)
+    scene.camera((-60, 6, -8), 90, -8)
+    return scene
+
+
+SCENES = {"scene": boardwalk, "neon_mile": neon_mile, "drydock": drydock}
 
 
 def main(folder, names):

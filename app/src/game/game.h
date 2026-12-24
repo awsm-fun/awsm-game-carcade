@@ -45,7 +45,12 @@ enum {
     // Another arena, other things: Neon Mile's tram uses the same slots.
     SLOT_TRAM = SLOT_WHEEL,
     SLOT_SIGNALS,
-    SLOT_GATES,                          // one at each end of the rails
+    SLOT_GATES,               // one at each end of the rails
+    SLOT_BRIDGE = SLOT_WHEEL, // and the Drydock's crane: what goes to and fro,
+    SLOT_TROLLEY,             // what runs along it,
+    SLOT_CABLES,              // and what hangs from that
+    SLOT_MAGNET,
+    SLOT_MARK,                           // where it comes down next
     SLOT_GUMMED = SLOT_CAROUSEL + 1,     // the gum that holds a car
     SLOT_ROPES = SLOT_GUMMED + SIM_CARS, // the rope or chain at each car
     SLOT_BALLS = SLOT_ROPES + SIM_CARS,

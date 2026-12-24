@@ -27,6 +27,7 @@ static const char *const SCENES[ARENA_COUNT] = {
     [ARENA_BOARDWALK] = "scene",
     [ARENA_PROVING] = "proving",
     [ARENA_NEON_MILE] = "neon_mile",
+    [ARENA_DRYDOCK] = "drydock",
 };
 
 // The order in which Arcade goes through them; it can begin with any.
