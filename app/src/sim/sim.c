@@ -339,11 +339,12 @@ uint64_t sim_hash(void) {
         mix(&hash, counts, sizeof counts);
         float fight[] = {car->health, car->heat, car->bot.wander, car->bot.aim.x, car->bot.aim.z};
         mix(&hash, fight, sizeof fight);
-        int32_t tally[] = {car->score,      car->wrecked,    car->shield,    car->parry,
-                           car->parry_wait, car->weapon,     car->ammo[0],   car->ammo[1],
-                           car->ammo[2],    car->held_ticks, car->drifting,  car->boosting,
-                           car->chain,      car->bot.rival,  car->bot.pickup};
+        int32_t tally[] = {car->score,      car->wrecked,  car->shield, car->parry,
+                           car->parry_wait, car->weapon,   car->gummed, car->held_ticks,
+                           car->drifting,   car->boosting, car->chain,  car->bot.rival,
+                           car->bot.pickup};
         mix(&hash, tally, sizeof tally);
+        mix(&hash, car->ammo, sizeof car->ammo);
     }
     for (int i = 0; i < SIM_SHOTS; ++i) {
         const sim_shot *shot = &match->shots[i];
