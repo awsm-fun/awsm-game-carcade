@@ -193,6 +193,7 @@ typedef enum sim_event_type {
     SIM_EVENT_SWALLOW, // a dustcart swallowed a car (other)
     SIM_EVENT_CHEW,    // and bites on it
     SIM_EVENT_SPIT,    // and out it goes, along the normal
+    SIM_EVENT_CLOSE,   // a near miss, and turbo for it: other = who came by, value = m between them
     SIM_EVENT_TYPES,
 } sim_event_type;
 
@@ -304,6 +305,7 @@ typedef struct sim_car {
     uint16_t shield;  // ticks left
     uint16_t wrecked; // ticks until it is back; 0: it drives
     uint8_t ram_wait[SIM_CARS];
+    uint8_t touched[SIM_CARS]; // ticks: no near miss now, they have just touched or had one
 
     float special;         // 0 .. 1, and 1 is ready
     uint16_t special_left; // ticks it still goes on

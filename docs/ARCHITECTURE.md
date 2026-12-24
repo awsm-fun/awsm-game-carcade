@@ -187,6 +187,8 @@ away from where it is comes back somewhere else, like one that fell in the sea.
   again for several in a row, and double in the last minute. Whoever did a third of the
   damage gets some too. Wrecking yourself costs points. If a rival hit you just before you
   fell, it counts as theirs.
+- **Turbo** comes back by sliding, by flying, and at once for a near miss: two cars that race
+  past each other within a hand's breadth both get some.
 - **The gun** never runs out, but it overheats, and it bends its aim a little towards what
   is in front. Weapons lie around the arena, the good ones where fetching them is risky.
   Whoever is far behind the leader sometimes finds a good one in an ordinary place, too.
