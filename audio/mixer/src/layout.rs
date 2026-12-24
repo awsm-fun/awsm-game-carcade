@@ -101,7 +101,7 @@ pub mod sim_event {
     pub const BALL: u32 = 26;
 }
 pub mod car {
-    pub const KINDS: u32 = 4;
+    pub const KINDS: u32 = 6;
 }
 pub mod game_sound {
     pub const EYE: u32 = 0;

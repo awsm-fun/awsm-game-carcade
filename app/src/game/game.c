@@ -86,9 +86,24 @@ static void load_arena(runtime_state *runtime, game_state *game, int arena, bool
     runtime_load_scene(runtime, SCENES[arena]);
 }
 
+// Mine, and three different ones.
+static void deal_cars(sim_setup *setup, int mine) {
+    uint8_t deck[CAR_KINDS];
+    for (int k = 0; k < CAR_KINDS; ++k) {
+        deck[k] = (uint8_t)((mine + k) % CAR_KINDS);
+    }
+    uint32_t dice = setup->seed;
+    for (int c = 0; c < SIM_CARS; ++c) {
+        int from = c == 0 ? 0 : c + (int)(dice % (uint32_t)(CAR_KINDS - c));
+        setup->cars[c] = deck[from];
+        deck[from] = deck[c];
+        dice /= 7;
+    }
+}
+
 // A match against three bots, on the title four of them without an end, and in the
-// garage nobody drives. The bots take the cars that I didn't. Only a match has to wait
-// for its own arena; the others take the one that is there.
+// garage nobody drives. The bots take cars that I didn't, others every time. Only a
+// match has to wait for its own arena; the others take the one that is there.
 static void start_match(runtime_state *runtime, game_state *game, game_screen screen) {
     int there = arena_on_screen(runtime);
     online_stop();
@@ -113,9 +128,7 @@ static void start_match(runtime_state *runtime, game_state *game, game_screen sc
         memset(setup.bots, 0, sizeof setup.bots);
         setup.length = 0;
     }
-    for (int c = 0; c < SIM_CARS; ++c) {
-        setup.cars[c] = (uint8_t)((game->kind + c) % CAR_KINDS);
-    }
+    deal_cars(&setup, game->kind);
     sim_start(&setup);
     begin_drawing(runtime, game, screen);
 }

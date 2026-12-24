@@ -3,6 +3,7 @@
 //
 //     app/build/release/test_bots 200      plays 200 matches at each skill and prints
 //                                          the averages, and how often each car wins
+//                                          the matches it is in
 //
 // The goal is that no car wins more than 35% of them.
 
@@ -22,16 +23,34 @@ typedef struct tally {
     double pickups, launches, with[SIM_WEAPONS], parries, stuck, driven, best;
     double score[SIM_TEMPERS], won[SIM_TEMPERS];
     struct {
-        double won, score, wrecks, deaths, falls, specials;
+        double played, won, score, wrecks, deaths, falls, still, specials;
     } cars[CAR_KINDS];
 } tally;
 
 static void play(tally *t, uint8_t arena, uint32_t seed, int skill) {
     sim_setup setup = {.arena = arena, .seed = seed, .length = 5 * 60 * SIM_HZ};
     memset(setup.bots, skill, sizeof setup.bots);
+    // Every car takes every seat, and meets every other. The seed deals out the tempers.
+    // A shuffled deck goes round until it comes out even, so that all of them play equally
+    // often: with six cars that takes three matches.
+    int round = CAR_KINDS;
+    while (round % SIM_CARS != 0) {
+        round += CAR_KINDS;
+    }
+    round /= SIM_CARS;
+    uint8_t deck[CAR_KINDS];
+    uint32_t dice = (uint32_t)(1000 * skill + t->matches / round) * 2654435761u + 77u;
+    for (int k = 0; k < CAR_KINDS; ++k) {
+        dice ^= dice << 13;
+        dice ^= dice >> 17;
+        dice ^= dice << 5;
+        int at = (int)(dice % (uint32_t)(k + 1));
+        deck[k] = deck[at];
+        deck[at] = (uint8_t)k;
+    }
     for (int c = 0; c < SIM_CARS; ++c) {
-        // Every car takes every seat in turn. The seed deals out the tempers.
-        setup.cars[c] = (uint8_t)((c + t->matches) % CAR_KINDS);
+        setup.cars[c] = deck[(t->matches % round * SIM_CARS + c) % CAR_KINDS];
+        t->cars[setup.cars[c]].played += 1.0;
     }
     sim_start(&setup);
     const sim_match *m = sim_get();
@@ -60,7 +79,9 @@ static void play(tally *t, uint8_t arena, uint32_t seed, int skill) {
         for (int c = 0; c < SIM_CARS; ++c) {
             float speed = b3Length(m->cars[c].velocity);
             t->driven += (double)speed / (double)(SIM_HZ * SIM_CARS);
-            t->stuck += m->cars[c].wrecked == 0 && speed < 1.0f ? 1.0 / (double)SIM_CARS : 0.0;
+            bool still = m->cars[c].wrecked == 0 && speed < 1.0f;
+            t->stuck += still ? 1.0 / (double)SIM_CARS : 0.0;
+            t->cars[m->cars[c].kind].still += still ? 1.0 : 0.0;
         }
     }
     int leader = sim_leader(m);
@@ -80,21 +101,22 @@ static void play(tally *t, uint8_t arena, uint32_t seed, int skill) {
 }
 
 static void print_cars(const tally *t) {
-    double n = t->matches;
     for (int k = 0; k < CAR_KINDS; ++k) {
+        double n = t->cars[k].played > 0.0 ? t->cars[k].played : 1.0;
         printf(
-            "  %-6s wins %4.1f%%: %4.0f points, %.1f wrecks, is wrecked %.1f times (%.1f alone), "
-            "%.0f specials\n",
+            "  %-10s wins %4.1f%%: %4.0f points, %.1f wrecks, is wrecked %.1f times (%.1f alone), "
+            "still %.0f%%, %.1f specials\n",
             car_get_spec(k)->name, 100.0 * t->cars[k].won / n, t->cars[k].score / n,
             t->cars[k].wrecks / n, t->cars[k].deaths / n, t->cars[k].falls / n,
-            t->cars[k].specials / n);
+            100.0 * t->cars[k].still / n / TICKS, t->cars[k].specials / n);
     }
 }
 
 static void print(const tally *t, int skill) {
-    static const char *const HOW[] = {"gun",    "rocket",    "seeker", "pinball", "gum",   "zapper",
-                                      "remote", "skyrocket", "blast",  "ram",     "wall",  "fall",
-                                      "pip",    "hook",      "ball",   "fire",    "wheel", "tram"};
+    static const char *const HOW[] = {"gun",    "rocket", "seeker",    "pinball", "gum",
+                                      "zapper", "remote", "skyrocket", "blast",   "ram",
+                                      "wall",   "fall",   "pip",       "hook",    "ball",
+                                      "fire",   "wheel",  "tram",      "wave",    "pool"};
     static_assert(sizeof HOW / sizeof HOW[0] == SIM_HOWS);
     double n = t->matches;
     printf("skill %d, %d matches: %.1f wrecks a match (%.1f without a rival's help):", skill,
@@ -154,13 +176,16 @@ static void test_matches(uint8_t arena, int matches) {
         }
         all.matches += t.matches;
         for (int k = 0; k < CAR_KINDS; ++k) {
-            CHECK(t.cars[k].specials / n >= 1.0); // and what their own car can do
+            // And what their own car can do.
+            CHECK(t.cars[k].specials >= t.cars[k].played);
             all.cars[k].specials += t.cars[k].specials;
+            all.cars[k].played += t.cars[k].played;
             all.cars[k].won += t.cars[k].won;
             all.cars[k].score += t.cars[k].score;
             all.cars[k].wrecks += t.cars[k].wrecks;
             all.cars[k].deaths += t.cars[k].deaths;
             all.cars[k].falls += t.cars[k].falls;
+            all.cars[k].still += t.cars[k].still;
         }
     }
     printf("all %d matches:\n", all.matches);
@@ -169,10 +194,15 @@ static void test_matches(uint8_t arena, int matches) {
     printf("%.1f falls a match without a rival's help\n", alone);
     CHECK(alone < 4.0);
     // The same seeds give the same matches, so this changes only when the game does. So few
-    // can't tell 30% from 35%, but they show a car that is hopeless or unbeatable.
+    // can't tell 30% from 35%, but they show a car that is unbeatable, or hopeless: points
+    // tell that sooner than wins, now that each car is only in some of the matches.
+    double points = 0.0;
     for (int k = 0; k < CAR_KINDS; ++k) {
-        CHECK(all.cars[k].won < 0.55 * all.matches);
-        CHECK(all.cars[k].won > 0.0);
+        points += all.cars[k].score / (double)(all.matches * SIM_CARS);
+    }
+    for (int k = 0; k < CAR_KINDS; ++k) {
+        CHECK(all.cars[k].won < 0.55 * all.cars[k].played);
+        CHECK(all.cars[k].score > 0.6 * points * all.cars[k].played);
     }
 }
 

@@ -6,10 +6,12 @@
 #include <stdint.h>
 
 enum {
-    CAR_MARLIN, // the all-rounder
-    CAR_ZEST,   // tiny, light and quick to turn
-    CAR_REPO,   // a tow truck: slow, heavy, hard to wreck
-    CAR_COMET,  // flat and fast, and slides like one
+    CAR_MARLIN,  // the all-rounder
+    CAR_ZEST,    // tiny, light and quick to turn
+    CAR_REPO,    // a tow truck: slow, heavy, hard to wreck
+    CAR_COMET,   // flat and fast, and slides like one
+    CAR_KAHUNA,  // a surfers' van: tall, soft and in no hurry
+    CAR_RIPTIDE, // a beach buggy: light, soft, and never short of grip
     CAR_KINDS,
 };
 
@@ -19,6 +21,8 @@ enum {
     CAR_SPECIAL_PIPS,      // six little seekers, each after someone
     CAR_SPECIAL_BALL,      // a wrecking ball on a chain
     CAR_SPECIAL_AFTERBURN, // a burst of speed that leaves the road burning
+    CAR_SPECIAL_WIPEOUT,   // a wave rolls out through the ground and throws whoever it meets
+    CAR_SPECIAL_UNDERTOW,  // a whirlpool that pulls everyone in, and then bursts
     CAR_SPECIALS,
 };
 
@@ -35,6 +39,7 @@ typedef struct car_spec {
     float floor, waist, roof;      // heights of the underside, the shoulder and the top
     float nose;                    // height of the front: lower than the waist on a wedge
     float cabin_front, cabin_back; // where the cabin starts and ends along +Z
+    float roof_front, roof_back;   // and its roof; 0: a little further in
     float crane;                   // height of what stands behind the cabin, or 0
     float wheel_radius, wheel_width;
     float track;                 // from the middle to a wheel's centre

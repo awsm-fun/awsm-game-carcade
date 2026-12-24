@@ -15,6 +15,8 @@ const CARS = [
   { name: 'Zest', line: 'Small car. Enormous grudge.' },
   { name: 'Repo', line: 'Park anywhere. I will find you.' },
   { name: 'Comet', line: 'Too fast to say sorry.' },
+  { name: 'Big Kahuna', line: 'Relax. This will only hurt you.' },
+  { name: 'Riptide', line: 'On duty. Nobody leaves the water.' },
 ];
 const CAMERAS = ['Near', 'Far', 'Bonnet', 'Overview'];
 

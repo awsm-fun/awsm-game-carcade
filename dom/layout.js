@@ -103,6 +103,8 @@ export const LAYOUT = {
     BALL: 26,
     WHEEL: 27,
     TRAM: 28,
+    THROWN: 29,
+    BURST: 30,
   },
   // sim_wheel_news: what there is to say about the Ferris wheel
   sim_wheel_news: { HURT: 0, BREAKS: 1, LANDS: 2, CRASHES: 3, SPLASHES: 4 },

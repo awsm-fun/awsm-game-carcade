@@ -210,6 +210,38 @@ def wreck(art, seed=11):
     return out
 
 
+def coarse(mesh, size):
+    """Merges the corners that share a cube of `size` metres: for what nobody looks at
+    closely, at a fraction of the download."""
+    out, cells, place = Mesh(), {}, []
+    for p, n, c in zip(mesh.positions, mesh.normals, mesh.colors):
+        # Sheets back to back stay two sheets.
+        key = (*(math.floor(v / size) for v in p), *(round(v) for v in n))
+        cells.setdefault(key, []).append((p, n, c))
+        place.append(key)
+    index = {}
+    for key, corners in cells.items():
+        index[key] = len(out.positions)
+        middle = lambda k: tuple(sum(corner[k][i] for corner in corners) / len(corners) for i in range(3))
+        out.positions.append(middle(0)), out.normals.append(unit(middle(1))), out.colors.append(middle(2)), out.uvs.append((0.0, 0.0))
+    # One place for all sheets that meet in a cube, or there would be gaps.
+    together = {}
+    for key in cells:
+        together.setdefault(key[:3], []).append(index[key])
+    for group in together.values():
+        at = tuple(sum(out.positions[i][k] for i in group) / len(group) for k in range(3))
+        for i in group:
+            out.positions[i] = at
+    seen = set()
+    for t in range(0, len(mesh.indices), 3):
+        a, b, c = (index[place[i]] for i in mesh.indices[t:t + 3])
+        cubes = {out.positions[a], out.positions[b], out.positions[c]}
+        if len(cubes) == 3 and (a, b, c) not in seen:
+            seen.update(((a, b, c), (b, c, a), (c, a, b)))
+            out.indices += [a, b, c]
+    return out
+
+
 def lay_along(top, side=None, rise=0.0):
     """Where a car's points lie in the Marlin's livery: its length is stretched piece by
     piece. `top` and `side`: (z here, z on the Marlin), from the nose to the tail. Round

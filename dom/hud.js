@@ -22,9 +22,9 @@ const WEAPON_ICONS = [
   'M12 21v-7 M9 14V7l3-4l3 4v7z M4 6l2 2 M20 6l-2 2 M3 12h2 M21 12h-2',
 ];
 // How a rival was wrecked (sim_how).
-const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the water', 'pipped', 'hooked', 'flattened', 'fried', 'wheeled away', 'met the tram'];
+const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the water', 'pipped', 'hooked', 'flattened', 'fried', 'wheeled away', 'met the tram', 'wiped out', 'pulled under'];
 // The special moves, in the order of CAR_SPECIAL_*.
-const SPECIALS = ['Harpoon', 'Pips', 'Wrecking ball', 'Afterburn'];
+const SPECIALS = ['Harpoon', 'Pips', 'Wrecking ball', 'Afterburn', 'Wipeout', 'Undertow'];
 
 // How full the meter is, and whether the move is '', 'ready' or running 'now'.
 export function specialOf(hud) {
@@ -338,6 +338,9 @@ export class MatchHud {
       case EVENT.HOOK:
         if (other === me) this.shout('Hooked', 'bad', 1200, `by ${nameOf(hud, who)}`);
         else if (who === me && other >= 0) this.shout('Got you', 'good', 1100, 'again to let go');
+        break;
+      case EVENT.THROWN:
+        if (who === me) this.shout('Wiped out', 'bad', 1200, `by ${nameOf(hud, other)}`);
         break;
       case EVENT.STICK:
         // On your car, or passed on to someone.

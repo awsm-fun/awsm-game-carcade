@@ -501,7 +501,7 @@ static void test_the_garage(void) {
     for (int c = 0; c < SIM_CARS; ++c) {
         seen |= 1 << sim_get()->cars[c].kind;
     }
-    CHECK(me(f)->kind == CAR_REPO && seen == (1 << CAR_KINDS) - 1);
+    CHECK(me(f)->kind == CAR_REPO && __builtin_popcount((unsigned)seen) == SIM_CARS);
     // Another one in the middle of a match is for the next match.
     uint32_t tick = sim_get()->tick;
     headless_menu(f->bridge, GAME_MENU_CAR, CAR_COMET);

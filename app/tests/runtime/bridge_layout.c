@@ -474,6 +474,8 @@ int main(void) {
     entry("ball", SIM_EVENT_BALL);
     entry("wheel", SIM_EVENT_WHEEL);
     entry("tram", SIM_EVENT_TRAM);
+    entry("thrown", SIM_EVENT_THROWN);
+    entry("burst", SIM_EVENT_BURST);
 
     group("sim_wheel_news");
     entry("hurt", SIM_WHEEL_HURT);

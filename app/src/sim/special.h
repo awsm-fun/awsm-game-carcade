@@ -17,6 +17,15 @@ void special_ball_hit(sim_match *match, const sim_event *hit, sim_events *events
 // Burning road, after the physics.
 void special_burn(sim_match *match, sim_events *events);
 
+// Waves on their way outwards, and whirlpools, after the physics.
+void special_roll(sim_match *match, sim_events *events);
+
+// How far from its middle a car's wave is, or 0 when it has none.
+float special_get_wave(const sim_car *car);
+
+// How far a car's whirlpool is on its way to bursting, or 0 when it has none.
+float special_get_pool(const sim_car *car);
+
 // Cuts every rope and chain at car `index`: it is a wreck, or about to be elsewhere.
 void special_drop(sim_match *match, int index, sim_events *events);
 

@@ -27,6 +27,8 @@ static const limits WANTED[CAR_KINDS] = {
     [CAR_ZEST] = {1.0f, 22.0f, 0.75f, 1.40f, 1.30f, 9.0f, 3.0f},
     [CAR_REPO] = {1.8f, 24.0f, 1.40f, 1.20f, 2.30f, 8.0f, 2.8f},
     [CAR_COMET] = {1.2f, 30.0f, 1.20f, 1.40f, 2.10f, 9.0f, 2.5f},
+    [CAR_KAHUNA] = {1.7f, 24.0f, 1.35f, 1.25f, 2.20f, 8.0f, 2.8f},
+    [CAR_RIPTIDE] = {1.4f, 24.0f, 1.00f, 1.35f, 1.60f, 9.0f, 2.8f},
 };
 
 // And what came out, to compare them.
@@ -464,6 +466,18 @@ static void test_no_two_are_alike(void) {
     CHECK(zest->around < 0.85f * marlin->around && repo->around > 1.15f * marlin->around);
     CHECK(comet->stop > 1.15f * marlin->stop); // so much speed has to go somewhere
     CHECK(repo->air < 0.95f * marlin->air && comet->air > 1.05f * marlin->air);
+    // Any two differ clearly in at least two things.
+    for (int a = 0; a < CAR_KINDS; ++a) {
+        for (int b = 0; b < a; ++b) {
+            const float *one = &found[a].start, *other = &found[b].start;
+            int differ = 0;
+            for (size_t i = 0; i < sizeof(measures) / sizeof(float); ++i) {
+                float more = fmaxf(one[i], other[i]), less = fminf(one[i], other[i]);
+                differ += more > 1.1f * less;
+            }
+            CHECK(differ >= 2);
+        }
+    }
     // The bars in the garage put them in the same order.
     for (int a = 0; a < CAR_KINDS; ++a) {
         for (int b = 0; b < CAR_KINDS; ++b) {

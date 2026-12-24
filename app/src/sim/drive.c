@@ -81,12 +81,14 @@ void car_create(sim_match *match, int index, int kind, const arena_place *place)
 
     b3Vec3 cabin[8];
     n = 0;
+    float front = spec->roof_front != 0.0f ? spec->roof_front : 0.55f * spec->cabin_front;
+    float back = spec->roof_back != 0.0f ? spec->roof_back : 0.75f * spec->cabin_back;
     for (int side = -1; side <= 1; side += 2) {
         float x = (float)side * w;
         cabin[n++] = (b3Vec3){0.9f * x, spec->waist, spec->cabin_front};
         cabin[n++] = (b3Vec3){0.9f * x, spec->waist, spec->cabin_back};
-        cabin[n++] = (b3Vec3){0.75f * x, spec->roof, 0.55f * spec->cabin_front};
-        cabin[n++] = (b3Vec3){0.75f * x, spec->roof, 0.75f * spec->cabin_back};
+        cabin[n++] = (b3Vec3){0.75f * x, spec->roof, front};
+        cabin[n++] = (b3Vec3){0.75f * x, spec->roof, back};
     }
     hull = b3CreateHull(cabin, n, n);
     b3CreateHullShape(car->body, &shape, hull);
@@ -239,6 +241,8 @@ static void wheel_update(sim_match *match, int car_index, int index, float turne
     }
     if (car->held_up) {
         grip = SCRAPE_GRIP;
+    } else if (car->afloat) {
+        grip = POOL_GRIP;
     }
     grip *= surface_grip(wheel->surface);
     grip = (float)(int)(grip * STEPS + 0.5f) / STEPS;
@@ -480,6 +484,7 @@ void car_drive(sim_match *match, int index, const sim_input *input, sim_events *
         // Rolling out, and standing still on a slope.
         brake = speed < 1.0f ? 8.0f : COAST;
     }
+    brake = car->afloat ? 0.0f : brake;
     float radius = b3MaxFloat(spec->turn_radius, car->speed * car->speed / spec->turn_accel);
     float wheelbase = spec->axle_front - spec->axle_back;
     float turned = -car->steer * b3Atan2(wheelbase, radius);
@@ -504,6 +509,7 @@ void car_drive(sim_match *match, int index, const sim_input *input, sim_events *
         }
         car->wheels[i].spin += (rolling - car->wheels[i].spin) * 0.35f;
     }
+    car->afloat = false;
 
     // ── Up and down ──
     if (car->grounded >= 2) {

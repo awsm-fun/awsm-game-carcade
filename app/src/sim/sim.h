@@ -142,6 +142,8 @@ typedef enum sim_how {
     SIM_BY_FIRE,
     SIM_BY_WHEEL, // the Ferris wheel
     SIM_BY_TRAM,
+    SIM_BY_WAVE,
+    SIM_BY_POOL,
     SIM_HOWS,
 } sim_how;
 
@@ -181,6 +183,8 @@ typedef enum sim_event_type {
     SIM_EVENT_BALL,    // a wrecking ball hit something: other = car or -1, value = speed
     SIM_EVENT_WHEEL,   // the Ferris wheel: other = sim_wheel_news, car = who shot it loose or -1
     SIM_EVENT_TRAM,    // it is announced: value = seconds until it comes in at `where`
+    SIM_EVENT_THROWN,  // a wave or a whirlpool threw a car: other = whose, value = how hard, 0 .. 1
+    SIM_EVENT_BURST,   // the whirlpool of a car burst
     SIM_EVENT_TYPES,
 } sim_event_type;
 
@@ -266,6 +270,7 @@ typedef struct sim_car {
     b3Vec3 anchor;
     uint16_t tried_forward, tried_back;
     float grip_back; // 1 = the rear holds, towards 0 = it slides freely
+    bool afloat;     // in a whirlpool: for the next tick its wheels hardly hold
 
     uint16_t buttons;  // last tick's, to see a press
     uint16_t hop_wait; // ticks until it can hop again
@@ -299,6 +304,8 @@ typedef struct sim_car {
     float rope_length;
     b3JointId rope; // to the hooked car, or to its ball
     b3BodyId ball;
+    b3Vec3 special_at;   // where the wave or the whirlpool started
+    uint8_t special_met; // whom it has thrown: a bit for each car
 
     int32_t score;
     uint16_t wrecks, deaths;

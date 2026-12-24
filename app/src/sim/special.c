@@ -124,6 +124,9 @@ static void reel_in(sim_match *m, int index, sim_events *events) {
     float now = b3Distance(car->position, other->position);
     car->rope_length =
         b3MaxFloat(b3MinFloat(car->rope_length, now + 1.0f) - ROPE_REEL * SIM_DT, ROPE_SHORT);
+    // Never much shorter than the way between them: behind a column, it would pull harder
+    // and harder until one of them shoots out.
+    car->rope_length = b3MaxFloat(car->rope_length, now - ROPE_TIGHT);
     b3DistanceJoint_SetLengthRange(car->rope, 0.0f, car->rope_length);
 }
 
@@ -281,6 +284,145 @@ void special_burn(sim_match *m, sim_events *events) {
     }
 }
 
+// ── Wipeout ────────────────────────────────────────────────────────────────
+
+float special_get_wave(const sim_car *car) {
+    // With a rope (a hook that was parried), it is the rope that still goes on.
+    if (car_get_spec(car->kind)->special != CAR_SPECIAL_WIPEOUT || car->special_left == 0 ||
+        car->hooked >= 0) {
+        return 0.0f;
+    }
+    return WAVE_SPEED * SIM_DT * (float)(WAVE_TICKS - car->special_left);
+}
+
+// Where something at `at` is from the wave's middle, along the ground: outwards, and
+// how far. False if it is on another level.
+static bool find_way_out(const sim_car *from, b3Vec3 at, b3Vec3 *out, float *far) {
+    b3Vec3 to = b3Sub(at, from->special_at);
+    bool level = b3AbsFloat(to.y) < WAVE_HIGH;
+    to.y = 0.0f;
+    *far = b3Length(to);
+    *out = b3MulSV(1.0f / b3MaxFloat(*far, 0.1f), to);
+    return level;
+}
+
+// Up and outwards goes a car that car `by` caught, near side first.
+static void throw_car(sim_match *m, int index, int by, b3Vec3 out, float away, float up, float part,
+                      sim_events *events) {
+    sim_car *car = &m->cars[index];
+    b3Vec3 v = b3MulAdd(b3MulSV(0.4f, car->velocity), away, out);
+    v.y = up;
+    b3Body_SetLinearVelocity(car->body, v);
+    b3Body_SetAngularVelocity(car->body, b3MulSV(WAVE_TUMBLE, b3Cross(b3Vec3_axisY, out)));
+    sim_emit(m, events,
+             (sim_event){.type = SIM_EVENT_THROWN,
+                         .car = (int8_t)index,
+                         .other = (int16_t)by,
+                         .value = part,
+                         .where = car->position,
+                         .normal = out});
+}
+
+// Gives every prop between `near` and `far` metres from the middle a push outwards (or
+// inwards) and up, in m/s.
+static void push_props(sim_match *m, const sim_car *from, float near, float far, float away,
+                       float up) {
+    for (int i = 0; i < m->prop_count; ++i) {
+        b3BodyId body = m->props[i].body;
+        b3Vec3 out;
+        float at;
+        if (m->props[i].gone == 0 &&
+            find_way_out(from, b3ToVec3(b3Body_GetPosition(body)), &out, &at) && at <= far &&
+            at > near) {
+            b3Vec3 v = b3MulAdd(b3MulSV(away, out), up, b3Vec3_axisY);
+            b3Body_ApplyLinearImpulseToCenter(body, b3MulSV(b3Body_GetMass(body), v), true);
+        }
+    }
+}
+
+static void roll_wave(sim_match *m, int index, float front, sim_events *events) {
+    sim_car *from = &m->cars[index];
+    push_props(m, from, front - WAVE_SPEED * SIM_DT, front, 1.3f * WAVE_OUT, 0.8f * WAVE_UP);
+    for (int c = 0; c < SIM_CARS; ++c) {
+        sim_car *car = &m->cars[c];
+        b3Vec3 out;
+        float far;
+        // In the air, one lets it roll through underneath.
+        if (c == index || car->wrecked > 0 || (from->special_met & 1u << c) != 0 ||
+            car->grounded == 0 || car->parry > 0 ||
+            !find_way_out(from, car->position, &out, &far) || far > front ||
+            far < front - WAVE_BROAD) {
+            continue;
+        }
+        from->special_met |= (uint8_t)(1u << c);
+        float part = 1.0f - WAVE_FADES * front / (WAVE_SPEED * SIM_DT * WAVE_TICKS);
+        throw_car(m, c, index, out, WAVE_OUT, WAVE_UP, part, events);
+        fight_hurt(m, c, index, part * WAVE_DAMAGE, SIM_BY_WAVE, events);
+    }
+}
+
+// ── Undertow ───────────────────────────────────────────────────────────────
+
+float special_get_pool(const sim_car *car) {
+    if (car_get_spec(car->kind)->special != CAR_SPECIAL_UNDERTOW || car->special_left == 0 ||
+        car->hooked >= 0) {
+        return 0.0f;
+    }
+    return 1.0f - (float)car->special_left / (float)(POOL_TICKS + 1);
+}
+
+// Round and inwards, harder towards the middle. Whoever is in the air is out of it.
+static void turn_pool(sim_match *m, int index, sim_events *events) {
+    sim_car *from = &m->cars[index];
+    bool bursts = from->special_left == 1;
+    if (bursts) {
+        say(m, SIM_EVENT_BURST, index, -1, from->special_at, events);
+        push_props(m, from, -1.0f, POOL_BURST, POOL_OUT, POOL_UP);
+    } else {
+        push_props(m, from, 1.0f, POOL_REACH, -0.6f * POOL_PULL * SIM_DT, 0.0f);
+    }
+    for (int c = 0; c < SIM_CARS; ++c) {
+        sim_car *car = &m->cars[c];
+        b3Vec3 out;
+        float far;
+        if (c == index || car->wrecked > 0 || car->grounded == 0 ||
+            !find_way_out(from, car->position, &out, &far) || far > POOL_REACH) {
+            continue;
+        }
+        if (bursts) {
+            if (far < POOL_BURST && car->parry == 0) {
+                float part = 1.0f - 0.5f * far / POOL_BURST;
+                throw_car(m, c, index, out, POOL_OUT, POOL_UP, part, events);
+                fight_hurt(m, c, index, part * POOL_DAMAGE, SIM_BY_POOL, events);
+            }
+            continue;
+        }
+        float pull = POOL_PULL * b3LerpFloat(1.0f, POOL_EDGE, far / POOL_REACH) * SIM_DT;
+        // The water takes it along: up to its own speed, and no faster.
+        b3Vec3 v = b3Body_GetLinearVelocity(car->body), round = b3Cross(b3Vec3_axisY, out);
+        float in = b3MinFloat(POOL_IN, 2.5f * far) + b3Dot(v, out);
+        float along = b3MinFloat(POOL_SPIN, 2.0f * far) - b3Dot(v, round);
+        v = b3MulAdd(v, -b3ClampFloat(in, -pull, pull), out);
+        v = b3MulAdd(v, b3ClampFloat(along, -0.5f * pull, 0.5f * pull), round);
+        b3Body_SetLinearVelocity(car->body, v);
+        car->afloat = true;
+        car->last_by = (int8_t)index;
+        car->last_tick = m->tick;
+    }
+}
+
+void special_roll(sim_match *m, sim_events *events) {
+    for (int i = 0; i < SIM_CARS; ++i) {
+        float front = special_get_wave(&m->cars[i]);
+        if (front > 0.0f) {
+            roll_wave(m, i, front, events);
+        }
+        if (special_get_pool(&m->cars[i]) > 0.0f) {
+            turn_pool(m, i, events);
+        }
+    }
+}
+
 // ── The button ─────────────────────────────────────────────────────────────
 
 void special_act(sim_match *m, int index, bool pressed, sim_events *events) {
@@ -304,6 +446,8 @@ void special_act(sim_match *m, int index, bool pressed, sim_events *events) {
             if (car->special_left % PIP_EVERY == 0) {
                 send_pip(m, index, car->special_left / PIP_EVERY);
             }
+        } else if (special == CAR_SPECIAL_WIPEOUT || special == CAR_SPECIAL_UNDERTOW) {
+            car->special_left -= 1;
         } else {
             burn(m, index);
         }
@@ -327,6 +471,15 @@ void special_act(sim_match *m, int index, bool pressed, sim_events *events) {
     case CAR_SPECIAL_BALL:
         hang_ball(m, index);
         break;
+    case CAR_SPECIAL_WIPEOUT:
+        car->special_left = WAVE_TICKS;
+        car->special_at = car->position;
+        car->special_met = 0;
+        break;
+    case CAR_SPECIAL_UNDERTOW:
+        car->special_left = POOL_TICKS + 1;
+        car->special_at = car->position;
+        break;
     default:
         car->special_left = BURN_TICKS;
         break;
@@ -346,6 +499,10 @@ float special_get_left(const sim_car *car) {
         lasts = BALL_LASTS;
     } else if (special_burns(car)) {
         lasts = BURN_TICKS;
+    } else if (car_get_spec(car->kind)->special == CAR_SPECIAL_WIPEOUT) {
+        lasts = WAVE_TICKS;
+    } else if (car_get_spec(car->kind)->special == CAR_SPECIAL_UNDERTOW) {
+        lasts = POOL_TICKS + 1;
     }
     return b3MinFloat((float)car->special_left / (float)lasts, 1.0f);
 }
