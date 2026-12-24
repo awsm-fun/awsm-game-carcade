@@ -298,6 +298,8 @@ void view_begin(runtime_state *runtime, game_state *game) {
     for (int c = 0; c < SIM_CARS; ++c) {
         const sim_car shown = get_car(game, c), *car = &shown;
         show_car(runtime, game, c);
+        game->shed[c] = game->shown_bodies[c];
+        game->shed_waits[c] = 0;
         for (int w = 0; w < SIM_WHEELS; ++w) {
             vec3 position;
             quat rotation;
@@ -995,18 +997,38 @@ static void step_burns(runtime_state *runtime, game_state *game) {
     }
 }
 
-void view_step(runtime_state *runtime, game_state *game, const sim_events *events, float dt) {
+// Parts come off a car that got worse, once each time. After a wrong guess its health can
+// go up and down again in a few ticks, so a change only counts when it is final. Only a
+// wreck doesn't wait: its parts fly with the explosion.
+static void shed(runtime_state *runtime, game_state *game, int index, game_body now,
+                 uint32_t settled) {
+    if (now == game->shed[index]) {
+        game->shed_waits[index] = 0;
+        return;
+    }
+    if (game->shed_waits[index] == 0) {
+        game->shed_waits[index] = sim_get()->tick;
+    }
+    if (now != GAME_BODY_WRECK && game->shed_waits[index] > settled) {
+        return;
+    }
+    if (now > game->shed[index] && sim_get()->cars[index].position.y > water()) {
+        bits_burst(runtime, game, index, now == GAME_BODY_WRECK ? 6 : 2);
+    }
+    game->shed[index] = (uint8_t)now;
+    game->shed_waits[index] = 0;
+}
+
+void view_step(runtime_state *runtime, game_state *game, const sim_events *events, uint32_t settled,
+               float dt) {
     const sim_match *match = sim_get();
     bool jumped[SIM_CARS] = {0};
     read_events(runtime, game, events, jumped);
     for (int c = 0; c < SIM_CARS; ++c) {
         const sim_car shown = get_car(game, c), *car = &shown;
-        game_body before = (game_body)game->shown_bodies[c], now = body_of(car);
-        if (now != before) {
-            // Worse than before: something comes off.
-            if (now > before && car->position.y > water()) {
-                bits_burst(runtime, game, c, now == GAME_BODY_WRECK ? 6 : 2);
-            }
+        game_body now = body_of(car);
+        shed(runtime, game, c, now, settled);
+        if (now != game->shown_bodies[c]) {
             show_car(runtime, game, c);
         }
         runtime_set_pose(runtime, (uint32_t)(SLOT_CARS + c), to_vec3(car->position),

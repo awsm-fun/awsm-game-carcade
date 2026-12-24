@@ -77,6 +77,11 @@ typedef struct game_effect {
 typedef struct game_bit {
     uint16_t left; // steps until it is gone, 0: it already is
     bool rests;
+    bool round;       // a wheel: it comes to lie on its side
+    float reach;      // m, from its middle to its edge, while it tumbles,
+    float half_thick; // and to the ground when it lies there
+    vec3 bed;         // where it lies in the end,
+    quat lies;        // and how
     vec3 position, velocity;
     vec3 axis;  // what it tumbles around,
     float spin; // rad/s
@@ -155,6 +160,10 @@ typedef struct game_state {
     // What each slot shows now, or 0: a kind, plus one.
     uint8_t shown_shots[SIM_SHOTS], shown_pickups[SIM_PICKUPS];
     uint8_t shown_bodies[SIM_CARS]; // game_body
+    // How it looked when parts last came off or it was repaired, and since which tick it has
+    // looked different, or 0. See shed() in view.c.
+    uint8_t shed[SIM_CARS];
+    uint32_t shed_waits[SIM_CARS];
     uint8_t shown_burns[SIM_CARS];
     bool shown_shields[SIM_CARS], shown_turbos[SIM_CARS], shown_gummed[SIM_CARS], shown_crown;
     uint8_t shown_ropes[SIM_CARS]; // 1: a rope, 2: a chain

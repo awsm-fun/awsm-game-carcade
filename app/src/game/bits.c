@@ -11,7 +11,8 @@ constexpr int SINKS = 40;     // of those, the last: into the ground
 constexpr float FALLS = 9.8f; // m/s²
 constexpr float KEEPS = 0.42f;
 constexpr float RESTS = 1.1f; // m/s: slower than that after a bounce, and it stays
-constexpr float FLAT = 0.05f; // m, how thick what lies there is
+constexpr float FLAT = 0.05f; // m, a panel or a bumper: from its middle to its edge
+constexpr float SETTLES = 0.25f; // a step, of the way that is left to how it lies
 
 enum { PANEL, BUMPER, WHEEL, PIECES };
 
@@ -53,6 +54,10 @@ void bits_burst(runtime_state *runtime, game_state *game, int car, int count) {
             .rotation = quat_identity(),
         };
         int piece = i % PIECES;
+        const car_spec *spec = car_get_spec(from->kind);
+        game->bits[index].round = piece == WHEEL;
+        game->bits[index].reach = piece == WHEEL ? spec->wheel_radius : FLAT;
+        game->bits[index].half_thick = piece == WHEEL ? 0.5f * spec->wheel_width : 0.0f;
         const char *node = piece == PANEL    ? PANEL_NODES[car]
                            : piece == BUMPER ? "bit_bumper"
                                              : view_wheel_node(from->kind);
@@ -61,13 +66,41 @@ void bits_burst(runtime_state *runtime, game_state *game, int car, int count) {
     }
 }
 
+// It comes to lie on ground that faces `up`, turned as it came.
+static void lie_down(game_bit *bit, vec3 ground, vec3 up) {
+    vec3 front = quat_rotate(bit->rotation, (vec3){0.0f, 0.0f, 1.0f});
+    quat turned = quat_from_axis_angle((vec3){0.0f, 1.0f, 0.0f}, atan2f(front.x, front.z));
+    if (bit->round) {
+        // On the side that is nearer. Its axle is its own x.
+        float over = quat_rotate(bit->rotation, (vec3){1.0f, 0.0f, 0.0f}).y < 0.0f ? -1.0f : 1.0f;
+        quat side = quat_from_axis_angle((vec3){0.0f, 0.0f, 1.0f}, over * 0.5f * MATH3D_PI);
+        turned = quat_mul(turned, side);
+    }
+    // As steep as the ground is there.
+    quat slope = quat_normalize((quat){up.z, 0.0f, -up.x, 1.0f + up.y});
+    bit->lies = quat_mul(slope, turned);
+    bit->bed = vec3_add(ground, vec3_scale(up, bit->half_thick));
+    bit->rests = true;
+}
+
+// Lying: it tips over the last bit of the way.
+static void settle(game_bit *bit) {
+    quat a = bit->rotation, b = bit->lies;
+    float same = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0.0f ? -1.0f : 1.0f;
+    float to = SETTLES * same, from = 1.0f - SETTLES;
+    bit->rotation = quat_normalize((quat){from * a.x + to * b.x, from * a.y + to * b.y,
+                                          from * a.z + to * b.z, from * a.w + to * b.w});
+    bit->position =
+        vec3_add(bit->position, vec3_scale(vec3_sub(bit->bed, bit->position), SETTLES));
+}
+
 // Flies for one step, and bounces off what is in its way.
 static void fly(game_bit *bit) {
     vec3 step = vec3_scale(bit->velocity, STEP);
     float fraction = 1.0f;
     b3Vec3 normal;
     b3Vec3 from = {bit->position.x, bit->position.y, bit->position.z};
-    vec3 ahead = vec3_add(step, vec3_scale(vec3_normalize(bit->velocity), FLAT));
+    vec3 ahead = vec3_add(step, vec3_scale(vec3_normalize(bit->velocity), bit->reach));
     if (!sim_look(from, (b3Vec3){ahead.x, ahead.y, ahead.z}, &fraction, &normal)) {
         bit->position = vec3_add(bit->position, step);
         bit->velocity.y -= FALLS * STEP;
@@ -81,10 +114,7 @@ static void fly(game_bit *bit) {
     bit->velocity = vec3_add(vec3_scale(along, 0.7f), vec3_scale(up, -KEEPS * into));
     bit->spin *= -0.6f;
     if (up.y > 0.6f && vec3_length(bit->velocity) < RESTS) {
-        // It lies on the ground, the way it is turned.
-        vec3 front = quat_rotate(bit->rotation, (vec3){0.0f, 0.0f, 1.0f});
-        bit->rotation = quat_from_axis_angle((vec3){0.0f, 1.0f, 0.0f}, atan2f(front.x, front.z));
-        bit->rests = true;
+        lie_down(bit, vec3_add(bit->position, vec3_scale(ahead, fraction)), up);
     }
 }
 
@@ -101,10 +131,13 @@ void bits_step(runtime_state *runtime, game_state *game) {
             runtime_release_slot(runtime, slot_of(i));
             continue;
         }
-        if (!bit->rests) {
+        if (bit->rests) {
+            settle(bit);
+        } else {
             fly(bit);
         }
         if (bit->left < SINKS) {
+            bit->bed.y -= 0.4f * STEP;
             bit->position.y -= 0.4f * STEP;
         }
         runtime_set_pose(runtime, slot_of(i), bit->position, bit->rotation, false);

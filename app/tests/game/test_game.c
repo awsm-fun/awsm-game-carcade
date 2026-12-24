@@ -889,14 +889,35 @@ static void test_a_beaten_car(void) {
     match->cars[0].health = whole;
     run(f, 0.05f);
     CHECK(f->runtime.game.shown_bodies[0] == GAME_BODY_WHOLE && loose_parts(f) == 2);
-    match->cars[0].wrecked = 100;
+    match->cars[0].wrecked = 1000; // it stays where it is
     run(f, 0.05f);
     CHECK(f->runtime.game.shown_bodies[0] == GAME_BODY_WRECK && loose_parts(f) == 8);
     CHECK(!runtime_get_slot(&f->runtime, SLOT_FITTINGS)->active); // burnt with the rest
     CHECK(runtime_get_slot(&f->runtime, SLOT_FITTINGS + 1)->active);
+    // Its wheels end up on their sides, half their width above what they lie on.
+    run(f, 4.5f);
+    int wheels = 0;
+    for (int i = 2; i < 8; ++i) {
+        const game_bit *bit = &f->runtime.game.bits[i];
+        if (!bit->round || !bit->rests) {
+            continue;
+        }
+        wheels += 1;
+        const runtime_slot *drawn = runtime_get_slot(&f->runtime, (uint32_t)(SLOT_BITS + i));
+        vec3 axle = quat_rotate(drawn->rotation, (vec3){1.0f, 0.0f, 0.0f});
+        float down = 1.0f;
+        b3Vec3 up, from = {drawn->position.x, drawn->position.y, drawn->position.z};
+        CHECK(sim_look(from, (b3Vec3){0.0f, -1.0f, 0.0f}, &down, &up));
+        CHECK(fabsf(axle.x * up.x + axle.y * up.y + axle.z * up.z) > 0.999f);
+        CHECK_NEAR(down * up.y, 0.5f * car_get_spec(match->cars[0].kind)->wheel_width, 0.01);
+    }
+    CHECK(wheels == 2);
     run(f, 9.0f);
     CHECK(loose_parts(f) == 0);
     // A new match starts clean.
+    match->cars[0].wrecked = 0;
+    match->cars[0].health = whole;
+    run(f, 0.05f);
     match->cars[0].wrecked = 100;
     run(f, 0.05f);
     CHECK(loose_parts(f) > 0);

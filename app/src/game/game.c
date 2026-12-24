@@ -599,7 +599,7 @@ void game_update(runtime_state *runtime, game_state *game, float dt) {
     if (game->screen == GAME_SCREEN_PLAY) {
         runtime_set_rate(runtime, tempo_step(game, &events));
     }
-    view_step(runtime, game, &events, dt);
+    view_step(runtime, game, &events, sim_get()->tick, dt);
     look_on(runtime, game, nullptr, dt);
     hud_step(runtime, game);
 }
