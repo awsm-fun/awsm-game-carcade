@@ -2,7 +2,8 @@
 // is follows from the match's tick alone, so nothing about it has to be agreed on.
 //
 // It is a body that nothing can push. It throws what stands in its way, and wrecks
-// cars that have no shield.
+// cars that have no shield. Only before the wall that it leaves through it pushes them
+// aside: nothing is squeezed there.
 
 #ifndef SIM_TRAM_H
 #define SIM_TRAM_H

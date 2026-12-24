@@ -11,8 +11,8 @@
 
 static sim_input in[SIM_CARS];
 static sim_events events;
-static int seen[SIM_EVENT_TRAM + 1];
-static sim_event last[SIM_EVENT_TRAM + 1];
+static int seen[SIM_EVENT_TYPES];
+static sim_event last[SIM_EVENT_TYPES];
 
 static sim_match *match(void) {
     return (sim_match *)(uintptr_t)sim_get();
@@ -100,6 +100,8 @@ static void test_it_wrecks(void) {
     // Whoever pushed the car there gets the points; without anyone it's an own goal.
     for (int by = -1; by <= 1; by += 2) {
         begin(ARENA_NEON_MILE, 0);
+        match()->phase = SIM_PHASE_PLAY; // points count
+        match()->clock = 100000;
         run_until(1.0f);
         put(0, 0.0f, 0.4f, 0.5f);
         put(2, 5.0f, 4.2f, 0.0f); // right beside it nothing happens
@@ -113,9 +115,67 @@ static void test_it_wrecks(void) {
         CHECK(seen[SIM_EVENT_WRECK] == 1);
         CHECK((int)last[SIM_EVENT_WRECK].value == SIM_BY_TRAM);
         CHECK(last[SIM_EVENT_WRECK].car == 0 && last[SIM_EVENT_WRECK].other == by);
+        CHECK(sim_get()->cars[1].score == (by == 1 ? 150 : 0));
         run(60);
         CHECK(sim_get()->cars[2].wrecked == 0);
         CHECK(sim_get()->cars[2].health > 0.0f);
+    }
+}
+
+// Between the tram and the wall that it leaves through: a car with a shield, one without,
+// a wreck and a loose thing. They get out of its way, and none is fired across the town.
+static void test_nothing_is_squeezed(void) {
+    enum { SHIELD, PLAIN, WRECK, PROP, SORTS };
+    const arena_tram *tram = &arena_get_spec(ARENA_NEON_MILE)->tram;
+    float fastest[SORTS] = {0};
+    for (int sort = 0; sort < SORTS; ++sort) {
+        for (int kind = 0; kind < CAR_KINDS; ++kind) {
+            for (int far = 1; far <= 13; far += 2) {
+                for (int side = -1; side <= 1; ++side) {
+                    sim_setup setup = {.arena = ARENA_NEON_MILE, .seed = 3};
+                    memset(setup.cars, kind, sizeof setup.cars);
+                    sim_start(&setup);
+                    memset(in, 0, sizeof in);
+                    run_until(1.0f);
+                    tram_now now;
+                    CHECK(tram_look(sim_get(), &now));
+                    float exit = now.way > 0.0f ? tram->to : tram->from;
+                    b3Vec3 at = {exit - now.way * ((float)far + 0.5f), 0.05f, 0.9f * (float)side};
+                    b3BodyId body = match()->cars[0].body;
+                    if (sort == PROP) {
+                        body = match()->props[0].body;
+                        at.y = 0.6f;
+                        b3Body_SetTransform(body, b3ToPos(at), b3Quat_identity);
+                        b3Body_SetAwake(body, true);
+                    } else {
+                        // Along the rails, across and in between.
+                        put(0, at.x, at.z, 0.5f * (float)(far + side));
+                        match()->cars[0].shield = 0;
+                        match()->cars[0].wrecked = sort == WRECK ? 10000 : 0;
+                    }
+                    for (int t = 0; t < 600; ++t) {
+                        match()->cars[0].shield = sort == SHIELD ? 60 : 0;
+                        run(1);
+                        if (sort != WRECK && match()->cars[0].wrecked == 1) {
+                            break; // about to come back elsewhere
+                        }
+                        b3Vec3 now_at = b3ToVec3(b3Body_GetPosition(body));
+                        float speed = b3Length(b3Body_GetLinearVelocity(body));
+                        fastest[sort] = b3MaxFloat(fastest[sort], speed);
+                        // On end against the wall, its middle is a little past the face.
+                        CHECK(now_at.x > tram->from - 1.0f && now_at.x < tram->to + 1.0f);
+                        CHECK(now_at.y > -1.0f);
+                    }
+                }
+            }
+        }
+    }
+    printf("before the exit: at most %.0f m/s with a shield, %.0f without, %.0f as a wreck, "
+           "%.0f for a crate\n",
+           (double)fastest[SHIELD], (double)fastest[PLAIN], (double)fastest[WRECK],
+           (double)fastest[PROP]);
+    for (int sort = 0; sort < SORTS; ++sort) {
+        CHECK(fastest[sort] < 40.0f);
     }
 }
 
@@ -191,6 +251,7 @@ int main(void) {
     test_the_rails_are_free();
     test_it_wrecks();
     test_a_shield_only_flies();
+    test_nothing_is_squeezed();
     test_shots_meet_it();
     test_bots_get_out_of_the_way();
     return check_report();

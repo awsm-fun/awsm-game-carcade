@@ -75,7 +75,8 @@ static void add_points(sim_match *m, int index, int points, int chain, sim_event
 
 // Worth more than a shot: these take driving.
 static bool is_driven(sim_how how) {
-    return how == SIM_BY_RAM || how == SIM_BY_WALL || how == SIM_BY_FALL || how == SIM_BY_BALL;
+    return how == SIM_BY_RAM || how == SIM_BY_WALL || how == SIM_BY_FALL || how == SIM_BY_BALL ||
+           how == SIM_BY_TRAM;
 }
 
 static void count_wreck(sim_match *m, int victim, int by, sim_how how, sim_events *events) {

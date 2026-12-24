@@ -179,6 +179,7 @@ typedef enum sim_event_type {
     SIM_EVENT_JACKPOT, // and now it does: value = s it lasts
     SIM_EVENT_BALL,    // a wrecking ball hit something: other = car or -1, value = speed
     SIM_EVENT_TRAM,    // it is announced: value = seconds until it comes in at `where`
+    SIM_EVENT_TYPES,
 } sim_event_type;
 
 typedef struct sim_event {

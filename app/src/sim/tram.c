@@ -6,6 +6,10 @@
 #include "sim/fight.h"
 #include "sim/tuning.h"
 
+static constexpr float EXIT = 12.0f;  // m before the wall: room for two cars and a hop
+static constexpr float PASSED = 9.0f; // m behind its front: aside by then
+static constexpr float ASIDE = 9.0f;  // m/s
+
 static bool look_at_tick(const arena_tram *tram, uint32_t tick, tram_now *now) {
     if (tram->every == 0) {
         return false;
@@ -34,6 +38,27 @@ bool tram_look(const sim_match *m, tram_now *now) {
     return look_at_tick(&arena_get_spec(m->arena)->tram, m->tick, now);
 }
 
+// Is this between its front and the wall that it leaves through, or was it just now?
+static bool is_cornered(const arena_tram *tram, const tram_now *now, float x) {
+    float wall = now->way > 0.0f ? tram->to : tram->from;
+    return now->way * (wall - x) < EXIT && now->way * (now->nose - x) < PASSED;
+}
+
+// Nothing is pressed against the wall that it leaves through: that would throw it far
+// away. The physics asks this about everything that touches the tram.
+static bool presses(b3ShapeId a, b3ShapeId b, b3Pos point, b3Vec3 normal, void *context) {
+    (void)point;
+    (void)normal;
+    const sim_match *m = context;
+    tram_now now;
+    b3BodyId body = b3Shape_GetBody(a);
+    if (B3_ID_EQUALS(body, m->tram)) {
+        body = b3Shape_GetBody(b);
+    }
+    return !tram_look(m, &now) ||
+           !is_cornered(&arena_get_spec(m->arena)->tram, &now, (float)b3Body_GetPosition(body).x);
+}
+
 void tram_start(sim_match *m) {
     const arena_tram *tram = &arena_get_spec(m->arena)->tram;
     if (tram->every == 0) {
@@ -48,6 +73,8 @@ void tram_start(sim_match *m) {
     shape.filter.categoryBits = SIM_CATEGORY_TRAM;
     shape.baseMaterial.friction = 0.3f;
     shape.baseMaterial.userMaterialId = ARENA_SURFACE_METAL;
+    shape.enablePreSolveEvents = true;
+    b3World_SetPreSolveCallback(m->world, presses, m);
     b3BoxHull box = b3MakeBoxHull(tram->half[0], tram->half[1], tram->half[2]);
     b3CreateHullShape(m->tram, &shape, &box.base);
 }
@@ -82,6 +109,26 @@ void tram_move(sim_match *m, sim_events *events) {
     }
 }
 
+static void hit_by_it(sim_match *m, int index, sim_events *events) {
+    const sim_car *car = &m->cars[index];
+    if (car->shield > 0) {
+        sim_emit(m, events,
+                 (sim_event){.type = SIM_EVENT_SAVED,
+                             .car = (int8_t)index,
+                             .other = -1,
+                             .where = car->position});
+    } else {
+        fight_wreck(m, index, -1, SIM_BY_TRAM, events);
+    }
+}
+
+// Out of its way, before the wall that it leaves through.
+static void push_aside(b3BodyId body, float z) {
+    float y = b3Body_GetLinearVelocity(body).y;
+    b3Vec3 v = {0.0f, b3MaxFloat(y, 2.0f), z < 0.0f ? -ASIDE : ASIDE};
+    b3Body_SetLinearVelocity(body, v);
+}
+
 void tram_hit(sim_match *m, sim_events *events) {
     constexpr float FROM = 6.0f; // m/s faster than the car, or it only pushes
     const arena_tram *tram = &arena_get_spec(m->arena)->tram;
@@ -92,8 +139,7 @@ void tram_hit(sim_match *m, sim_events *events) {
     for (int i = 0; i < SIM_CARS; ++i) {
         sim_car *car = &m->cars[i];
         const car_spec *spec = car_get_spec(car->kind);
-        if (car->wrecked > 0 || car->position.y > tram->above + 2.0f * tram->half[1] - 0.6f ||
-            now.way * car->velocity.x > tram->speed - FROM) {
+        if (car->position.y > tram->above + 2.0f * tram->half[1] - 0.6f) {
             continue;
         }
         // How far the car reaches along the rails and across, the way it stands.
@@ -102,22 +148,32 @@ void tram_hit(sim_match *m, sim_events *events) {
         float x = b3AbsFloat(along.x) + b3AbsFloat(beside.x);
         float z = b3AbsFloat(along.z) + b3AbsFloat(beside.z);
         float ahead = now.way * (car->position.x - now.nose);
-        if (ahead - x > 0.3f || ahead + x < -1.5f ||
-            b3AbsFloat(car->position.z) - 0.8f * z > tram->half[2]) {
+        bool there = ahead - x <= 0.3f && b3AbsFloat(car->position.z) - 0.8f * z <= tram->half[2];
+        if (there && is_cornered(tram, &now, car->position.x) &&
+            b3AbsFloat(car->velocity.z) < 0.7f * ASIDE) {
+            push_aside(car->body, car->position.z);
+            if (car->wrecked == 0 && ahead + x >= -1.5f) {
+                hit_by_it(m, i, events);
+            }
+            continue;
+        }
+        if (!there || car->wrecked > 0 || ahead + x < -1.5f ||
+            now.way * car->velocity.x > tram->speed - FROM) {
             continue;
         }
         float side = car->position.z < 0.0f ? -1.0f : 1.0f;
         b3Body_SetLinearVelocity(car->body,
                                  (b3Vec3){now.way * tram->speed * 0.9f, 7.0f, side * 9.0f});
         b3Body_SetAngularVelocity(car->body, (b3Vec3){side * 2.0f, 3.0f, -now.way * 3.0f});
-        if (car->shield > 0) {
-            sim_emit(m, events,
-                     (sim_event){.type = SIM_EVENT_SAVED,
-                                 .car = (int8_t)i,
-                                 .other = -1,
-                                 .where = car->position});
-        } else {
-            fight_wreck(m, i, -1, SIM_BY_TRAM, events);
+        hit_by_it(m, i, events);
+    }
+    for (int i = 0; i < m->prop_count; ++i) {
+        b3BodyId body = m->props[i].body;
+        b3Vec3 at = b3ToVec3(b3Body_GetPosition(body));
+        if (m->props[i].gone == 0 && is_cornered(tram, &now, at.x) &&
+            now.way * (at.x - now.nose) < 1.0f && b3AbsFloat(at.z) < tram->half[2] + 0.6f &&
+            at.y < tram->above + 2.0f * tram->half[1]) {
+            push_aside(body, at.z);
         }
     }
 }
