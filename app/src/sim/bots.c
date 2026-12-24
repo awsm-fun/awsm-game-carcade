@@ -348,14 +348,20 @@ sim_input bots_drive(sim_match *m, int index) {
         steer = -steer;
     }
     // ── Stuck ──
-    bot->stuck = car->grounded > 0 && b3AbsFloat(car->speed) < 1.2f ? bot->stuck + 1 : 0;
+    // On its wheels, or hung up on something with all of them in the air.
+    bool hung = car->grounded == 0 && b3Length(car->velocity) < 0.5f;
+    bool slow = car->grounded > 0 && b3AbsFloat(car->speed) < 1.2f;
+    bot->stuck = slow || hung ? bot->stuck + 1 : 0;
     if (bot->stuck > 28) {
         bot->stuck = 0;
-        bot->back = (uint16_t)(30 + (int)(sim_random(m) * 30.0f));
+        // The other way than it is trying: only both together show that it can't get away.
+        int ticks = 30 + (int)(sim_random(m) * 30.0f);
+        bool backwards = bot->back > 0 || (bot->back == 0 && drive < 0.0f);
+        bot->back = (int16_t)(backwards ? -ticks : ticks);
     }
-    if (bot->back > 0) {
-        bot->back -= 1;
-        drive = -1.0f;
+    if (bot->back != 0) {
+        drive = bot->back > 0 ? -1.0f : 1.0f;
+        bot->back += bot->back > 0 ? -1 : 1;
         steer = steer > 0.0f ? -1.0f : 1.0f;
         input.buttons &= (uint16_t)~SIM_BUTTON_HANDBRAKE;
     }

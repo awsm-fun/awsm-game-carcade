@@ -244,7 +244,7 @@ typedef struct sim_bot {
     int8_t pickup;  // or what it is getting, or -1
     uint16_t think; // ticks until it thinks again
     uint16_t stuck; // how long it has not moved
-    uint16_t back;  // ticks left of reversing
+    int16_t back;   // ticks left of reversing; below 0: of going forwards again
     uint16_t fire;  // ticks left of holding the gun's button
     uint16_t wait;  // before the next weapon
     int16_t node;   // where it is on the map, or -1

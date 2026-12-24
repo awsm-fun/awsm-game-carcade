@@ -207,8 +207,35 @@ static void test_matches(uint8_t arena, int matches) {
     }
 }
 
+// Whatever holds it, on its wheels or in the air: it tries both ways, and so it is
+// fetched back.
+static void test_held_bots_come_back(void) {
+    for (int high = 0; high <= 3; high += 3) {
+        for (int skill = 1; skill <= 3; ++skill) {
+            sim_setup setup = {.arena = ARENA_BOARDWALK, .seed = 5};
+            memset(setup.bots, skill, sizeof setup.bots);
+            sim_start(&setup);
+            sim_match *m = (sim_match *)(uintptr_t)sim_get();
+            sim_input none[SIM_CARS] = {0};
+            sim_events events;
+            b3Vec3 at = b3Add(m->cars[0].position, (b3Vec3){0.0f, (float)high, 0.0f});
+            b3Quat turn = m->cars[0].rotation;
+            int ticks = 0;
+            while (b3Distance(m->cars[0].position, at) < 2.0f && ticks < 1800) {
+                b3Body_SetTransform(m->cars[0].body, b3ToPos(at), turn);
+                b3Body_SetLinearVelocity(m->cars[0].body, b3Vec3_zero);
+                b3Body_SetAngularVelocity(m->cars[0].body, b3Vec3_zero);
+                sim_step(none, &events);
+                ticks += 1;
+            }
+            CHECK(ticks < 1800);
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     static const uint8_t PLAYED[] = {ARENA_BOARDWALK, ARENA_NEON_MILE};
+    test_held_bots_come_back();
     constexpr int MATCHES = 24; // at each skill. Fewer say little: matches differ a lot
     int matches = argc > 1 ? atoi(argv[1]) : MATCHES;
     for (size_t i = 0; i < sizeof PLAYED; ++i) {
