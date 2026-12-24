@@ -21,11 +21,11 @@ pub fn post_ready() {
     post("ready", &[]);
 }
 
-/// `{type: 'loading'}`: the scene is about to be loaded again (the app asked
-/// for a reload). The page shows its loading screen again, appends the
+/// `{type: 'loading', scene}`: the scene of that name is about to be loaded (the
+/// app asked for it). The page shows its loading screen again, appends the
 /// `progress` lines that follow, and hides it on the next `ready`.
-pub fn post_loading() {
-    post("loading", &[]);
+pub fn post_loading(scene: &str) {
+    post("loading", &[("scene", scene.into())]);
 }
 
 /// `{type: 'gpu-lost', reason}`: the WebGPU device is gone (`GPUDevice.lost`;

@@ -96,7 +96,7 @@ def carousel(scene):
 
 def main(folder):
     start = time.time()
-    scene = Scene("carcade", golden_hour.settings())
+    scene = Scene("scene", golden_hour.settings())
     golden_hour.light(scene)
     shader = shaders.add(scene)
     art, far = pier.build()

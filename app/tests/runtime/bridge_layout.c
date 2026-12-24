@@ -14,6 +14,7 @@
 #include "game/hud.h"
 #include "game/online.h"
 #include "runtime/bridge.h"
+#include "sim/arena.h"
 
 static bool first_group = true;
 static bool first_entry = true;
@@ -219,6 +220,9 @@ int main(void) {
     entry("cylinder", BRIDGE_SHAPE_CYLINDER);
     entry("cone", BRIDGE_SHAPE_CONE);
 
+    group("scene");
+    entry("name", BRIDGE_SCENE_NAME);
+
     group("pose_flag");
     entry("active", BRIDGE_POSE_ACTIVE);
     entry("teleport", BRIDGE_POSE_TELEPORT);
@@ -278,6 +282,11 @@ int main(void) {
     entry("shake", GAME_MENU_SHAKE);
     entry("camera", GAME_MENU_CAMERA);
     entry("wide", GAME_MENU_WIDE);
+    entry("arena", GAME_MENU_ARENA);
+
+    group("arena");
+    entry("boardwalk", ARENA_BOARDWALK);
+    entry("proving", ARENA_PROVING);
 
     group("game_hud");
     entry("screen", GAME_HUD_SCREEN);

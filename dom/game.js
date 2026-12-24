@@ -13,7 +13,7 @@ import { Lessons } from './lessons.js';
 import { feel, rumble } from './rumble.js';
 import { KEY } from './runtime/bridge.js';
 import { Screens } from './screens.js';
-import { GameSettings } from './settings.js';
+import { ARENAS, GameSettings } from './settings.js';
 import { Touch } from './touch.js';
 
 // The name the HUD and the "cannot start" screen go by.
@@ -122,12 +122,15 @@ export function onGameCue(record, page) {
   if (felt && page.hud[HUD.SCREEN] === SCREEN.PLAY) rumble(felt, touch.used);
 }
 
-// The scene is going away (a reload, or a new app worker): stop anything
-// continuous a cue started.
-export function onSceneGone() {
+// The scene is going away (another one, or a new app worker): stop anything
+// continuous a cue started. `scene`: the name of the one that is loading now; the
+// loading screen says which arena that is.
+export function onSceneGone(page, scene) {
   gone = true;
   touch?.reset();
   sound?.forget();
+  if (scene === undefined) return;
+  document.querySelector('#loading .subtitle').textContent = ARENAS.find((a) => a.scene === scene)?.name ?? '';
 }
 
 // For the browser tests.

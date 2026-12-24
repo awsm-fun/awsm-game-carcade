@@ -16,9 +16,10 @@
 #include "runtime/runtime.h"
 
 // Plays the renderer's part of describing a scene: a SCENE_BEGIN (`used`: a
-// previous app instance has driven the scene, as a hot-swapped app is told),
+// previous app instance has driven the scene, as a hot-swapped app is told;
+// `scene`: its name, or null: it could not be loaded),
 // one SCENE_COLLIDER per collider, then a SCENE_READY.
-void headless_scene_begin(bridge_header *bridge, bool used);
+void headless_scene_begin(bridge_header *bridge, bool used, const char *scene);
 // One collider node, unrotated, at `position` in world space. `name` is the
 // collider node's own name, `top_level` its top-level ancestor's; `shape` is a
 // BRIDGE_SHAPE_* and `dims` its dimensions.
@@ -50,6 +51,7 @@ typedef struct headless_outbox {
     uint32_t spawns;
     uint32_t despawns;
     uint32_t reloads;
+    char last_scene[BRIDGE_SCENE_NAME]; // the name in the latest, empty: the same again
     uint32_t node_commands; // SET_VISIBLE, SET_UNIFORM, SET_SLOT_UNIFORM, SET_LIGHT, ...
     uint32_t cues;          // all BRIDGE_CUE records
     uint32_t cues_by_id[HEADLESS_CUE_KINDS];  // ... per cue id (u[0])

@@ -600,7 +600,36 @@ static void test_bad_setups(void) {
     end();
 }
 
+// Others play in an arena that isn't on the screen: the match begins, its scene follows,
+// and what I chose for myself stays as it is.
+static void test_another_arena(void) {
+    for (int comes = 0; comes < 2; ++comes) {
+        begin(5);
+        empty_rings();
+        online_setup setup = setup_of_the_match();
+        setup.arena = ARENA_PROVING;
+        to_game(ONLINE_START, 0, &setup, sizeof setup);
+        runtime_read_messages(&t.runtime);
+        CHECK(game_online() && sim_get()->arena == ARENA_PROVING);
+        CHECK(!runtime_scene_ready(&t.runtime));
+        headless_scene_begin(t.bridge, false, comes == 1 ? "proving" : nullptr);
+        headless_scene_ready(t.bridge, 0);
+        run(30, SEEN, false);
+        CHECK(game_online() && runtime_scene_ready(&t.runtime)); // it doesn't ask again
+        CHECK(t.runtime.game.screen == GAME_SCREEN_PLAY && t.runtime.game.me == ME);
+        CHECK(runtime_get_slot(&t.runtime, SLOT_CARS + ME)->active);
+        CHECK(t.runtime.game.arena == ARENA_BOARDWALK);
+        if (comes == 0) { // but the next match there tries once more
+            to_game(ONLINE_START, 0, &setup, sizeof setup);
+            runtime_read_messages(&t.runtime);
+            CHECK(game_online() && !runtime_scene_ready(&t.runtime));
+        }
+        end();
+    }
+}
+
 int main(void) {
+    test_another_arena();
     test_bad_setups();
     test_nobody_there();
     test_the_scene_comes_when_it_likes();

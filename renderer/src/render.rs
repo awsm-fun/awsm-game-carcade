@@ -35,7 +35,7 @@ use js_sys::SharedArrayBuffer;
 use wasm_bindgen::prelude::*;
 use web_sys::{DedicatedWorkerGlobalScope, OffscreenCanvas};
 
-use crate::bridge::{self, Bridge, Command, Record};
+use crate::bridge::{self, Bridge, Command, Record, SceneName};
 use crate::camera;
 use crate::page;
 use crate::scene::{self, SceneIndex};
@@ -104,8 +104,8 @@ struct State {
 enum Job {
     /// The page's Settings changed the anti-aliasing: recompile pipelines.
     AntiAlias(AaMode),
-    /// The app asked for the whole scene to be loaded again.
-    ReloadScene,
+    /// The app asked for another scene, or the same one again.
+    ReloadScene(SceneName),
 }
 
 struct AttachRequest {
@@ -436,7 +436,7 @@ fn on_frame(frame_ms: f64) {
 async fn run_job(mut app: App, job: Job) {
     match job {
         Job::AntiAlias(mode) => app.apply_anti_aliasing(mode).await,
-        Job::ReloadScene => app.reload_scene().await,
+        Job::ReloadScene(name) => app.reload_scene(name).await,
     }
     STATE.with(|state| {
         let mut state = state.borrow_mut();
@@ -527,6 +527,10 @@ struct App {
     /// The absolute URL of the site root, ending in `/`: where the scene is
     /// loaded from, again on a reload.
     base_url: String,
+    /// The scene that was asked for last: what "the same again" means.
+    scene_name: String,
+    /// Whether it is there, or else loading it failed.
+    scene_loaded: bool,
     /// The app's bridge block. `None` while no app is attached.
     bridge: Option<Bridge>,
     /// Whether an app has changed the scene since it was loaded: the `used`
@@ -646,7 +650,7 @@ impl App {
             AaMode::from_anti_aliasing(&renderer.anti_aliasing).label()
         ));
 
-        let scene = scene::load(&mut renderer, &base_url).await?;
+        let scene = scene::load(&mut renderer, &base_url, scene::FIRST).await?;
         page::post_progress("starting render loop…");
 
         Ok(Self {
@@ -656,6 +660,8 @@ impl App {
             scene,
             slots: Slots::new(),
             base_url,
+            scene_name: scene::FIRST.to_owned(),
+            scene_loaded: true,
             bridge: None,
             scene_used: false,
             lens: None,
@@ -827,10 +833,10 @@ impl App {
                     Command::SetClock { rate } => {
                         self.clock_rate = if rate.is_finite() { rate.max(0.0) } else { 1.0 };
                     }
-                    Command::ReloadScene => {
+                    Command::ReloadScene { name } => {
                         // Anything the app sent after this is meant for the
-                        // reloaded scene, so it stays in the ring until then.
-                        job = Some(Job::ReloadScene);
+                        // new scene, so it stays in the ring until then.
+                        job = Some(Job::ReloadScene(name));
                         break;
                     }
                     Command::Unknown { kind } => {
@@ -1014,7 +1020,9 @@ impl App {
 
     /// Queues the scene description for the app: BEGIN, every collider, READY.
     fn describe_scene(&mut self) {
-        self.outbox.push_back(Record::scene_begin(self.scene_used));
+        let name = self.scene_loaded.then_some(self.scene_name.as_str());
+        self.outbox
+            .push_back(Record::scene_begin(self.scene_used, name));
         self.outbox
             .extend(self.scene.colliders.iter().map(Record::scene_collider));
         self.outbox
@@ -1037,17 +1045,24 @@ impl App {
         }
     }
 
-    /// [`Job::ReloadScene`]: throws the whole scene away and loads it again
-    /// from the bundle, on the same GPU device, then starts over exactly as
-    /// after the first load: the page shows its loading screen until `ready`,
-    /// and the app gets a fresh description (BEGIN with `used` false).
-    async fn reload_scene(&mut self) {
-        page::post_loading();
+    /// [`Job::ReloadScene`]: throws the whole scene away and loads the one named
+    /// from the bundle, or the same one again, on the same GPU device, then
+    /// starts over exactly as after the first load: the page shows its loading
+    /// screen until `ready`, and the app gets a fresh description (BEGIN with
+    /// `used` false).
+    async fn reload_scene(&mut self, name: SceneName) {
+        let name = name.text();
+        if !name.is_empty() {
+            self.scene_name = name.into_owned();
+        }
+        page::post_loading(&self.scene_name);
         // Nothing is counted until the scene is back on screen.
         post_report(STATS.with_borrow_mut(StatsCollector::reset));
-        page::post_progress("reloading the scene…");
-        if let Err(message) = self.replace_scene().await {
-            page::post_error(&format!("reloading the scene failed: {message}"));
+        page::post_progress("loading the scene…");
+        let replaced = self.replace_scene().await;
+        self.scene_loaded = replaced.is_ok();
+        if let Err(message) = replaced {
+            page::post_error(&format!("loading the scene failed: {message}"));
         }
 
         // Nothing measured or queued before the reload carries over.
@@ -1098,7 +1113,7 @@ impl App {
         if let Err(err) = self.renderer.set_anti_aliasing(anti_aliasing).await {
             page::post_error(&format!("restoring the anti-aliasing: {err}"));
         }
-        self.scene = scene::load(&mut self.renderer, &self.base_url).await?;
+        self.scene = scene::load(&mut self.renderer, &self.base_url, &self.scene_name).await?;
         Ok(())
     }
 

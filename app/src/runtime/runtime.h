@@ -133,7 +133,8 @@ typedef struct runtime_state {
     // Set once the renderer has described the scene. The game is not stepped
     // before.
     bool scene_ready;
-    // runtime_reload_scene() was called: what the renderer still says about
+    uint32_t scene; // hash of its name, 0: none could be loaded
+    // runtime_load_scene() was called: what the renderer still says about
     // the old scene is ignored until the description of the fresh one begins.
     bool reload_pending;
 
@@ -265,12 +266,18 @@ void game_show(runtime_state *runtime, game_state *game);
 // Whether the scene is described and the game is running.
 bool runtime_scene_ready(const runtime_state *runtime);
 
-// Asks the renderer to destroy everything in the scene and load it again from
-// the bundle, without touching the GPU device or reloading the page
-// (BRIDGE_CMD_RELOAD_SCENE). Every slot is emptied at once, and the game is
+// Whether that scene is `bundle/<name>.toml`. When a scene could not be loaded
+// the page shows why, the game goes on with an empty one, and this is false for
+// every name.
+bool runtime_scene_is(const runtime_state *runtime, const char *name);
+
+// Asks the renderer to destroy everything in the scene and load
+// `bundle/<name>.toml` (null: the same scene again), without touching the GPU
+// device or reloading the page (BRIDGE_CMD_RELOAD_SCENE). What both scenes use is
+// not downloaded twice. Every slot is emptied at once, and the game is
 // not stepped until the renderer has described the fresh scene; it then
 // starts over, from game_scene_begin(), exactly as after the first load.
-void runtime_reload_scene(runtime_state *runtime);
+void runtime_load_scene(runtime_state *runtime, const char *name);
 
 // The step being run, counting from 1. Steps are 1 / APP_STEP_HZ apart.
 uint32_t runtime_current_step(const runtime_state *runtime);

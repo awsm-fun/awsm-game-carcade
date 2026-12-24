@@ -1,9 +1,11 @@
-"""Writes a scene bundle for the renderer: meshes as .glb files and a scene.toml.
+"""Writes a scene for the renderer: meshes as .glb files and a .toml. Several scenes
+share one bundle, and what has the same name in two of them is one file.
 
 Plain Python, no packages, so that it also runs inside Blender. Metres, +Y up,
 faces wound counter-clockwise seen from outside.
 """
 
+import hashlib
 import json
 import math
 import pathlib
@@ -184,7 +186,10 @@ GROUP = "group"
 
 
 class Scene:
-    """`settings` goes into scene.toml as it is: environment, shadows, post_process."""
+    """`name`.toml in the bundle. `settings` go into it as they are: environment,
+    shadows, post_process."""
+
+    written = {}  # what each shared file holds, to notice two that only share a name
 
     def __init__(self, name, settings=None):
         self.name, self.settings = name, settings or {}
@@ -279,39 +284,55 @@ class Scene:
             "projection": {"perspective": {"fov_y_rad": 1.0}}, "near": 0.15, "far": 1500.0,
         }}, position, quat(yaw + 180, -pitch))
 
+    def _same(self, asset, path):
+        """Two scenes that share a file must mean the same by it."""
+        holds = hashlib.sha256(path.read_bytes()).digest()
+        if self.written.setdefault(asset, holds) != holds:
+            sys.exit(f"{self.name}: {path.name} differs from the one in another scene. Give one of them another name.")
+
     def write(self, folder):
         folder = pathlib.Path(folder)
-        assets, scene = folder / "assets", folder / "scene.toml"
+        assets, scene = folder / "assets", folder / f"{self.name}.toml"
         # Replaces only what it wrote before: git can't bring back a real scene.
-        ours = scene.is_file() and scene.read_text().startswith(MADE_BY)
+        scenes = list(folder.glob("*.toml"))
+        ours = scenes and all(s.read_text().startswith(MADE_BY) for s in scenes)
         if not ours and folder.exists() and any(folder.iterdir()):
             sys.exit(f"{folder} holds a scene that this script didn't make. Move it away first.")
-        if assets.exists():
-            shutil.rmtree(assets)
-        assets.mkdir(parents=True)
+        assets.mkdir(parents=True, exist_ok=True)
         table = {}
         for asset, mesh in self.meshes.items():
             write_glb(assets / f"{asset}.glb", lean(mesh, asset in self.mapped, asset in self.lit))
+            self._same(asset, assets / f"{asset}.glb")
             table[asset] = {"source": {"mesh": "glb"}}
         for asset, path in self.files.items():
             shutil.copyfile(path, assets / f"{asset}{path.suffix}")
+            self._same(asset, assets / f"{asset}{path.suffix}")
             if asset in self.textures:
                 table[asset] = {"source": {"texture": {"raster": self.textures[asset]}}, "texture_encoding": path.suffix[1:]}
         custom = []
         for asset, name, source, vertex, definition in self.shaders:
             place = assets / "materials" / name
-            place.mkdir(parents=True)
+            place.mkdir(parents=True, exist_ok=True)
             (place / "material.json").write_text(json.dumps(definition, indent=1))
             (place / "material.wgsl").write_text(source)
             if vertex is not None:
                 (place / "material.vertex.wgsl").write_text(vertex)
+            self._same(asset, place / "material.wgsl")
             custom.append({"id": asset, "name": name, "folder": f"assets/materials/{name}"})
         text = toml({
             "name": self.name, "active_camera": make_id("node camera"), **self.settings,
             "assets": table, "custom_materials": custom, "nodes": self.nodes,
         })
         scene.write_text(MADE_BY + text + "\n")
+        # What no scene uses any more goes.
+        used = "".join(s.read_text() for s in folder.glob("*.toml"))
+        for old in assets.iterdir():
+            if old.is_file() and old.stem not in used:
+                old.unlink()
+        for old in (assets / "materials").iterdir():
+            if f'"assets/materials/{old.name}"' not in used:
+                shutil.rmtree(old)
         pack = pathlib.Path(__file__).parent / "pack/Cargo.toml"
-        subprocess.run(["cargo", "run", "--release", "--quiet", "--manifest-path", pack, "--", assets, *sorted(self.moving)], check=True)
-        size = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
+        subprocess.run(["cargo", "run", "--release", "--quiet", "--manifest-path", pack, "--", scene, *sorted(self.moving)], check=True)
+        size = sum(f.stat().st_size for f in assets.iterdir() if f.stem in self.meshes or f.stem in self.files)
         print(f"{self.name}: {len(self.meshes)} meshes, {len(self.textures)} textures, {size / 1e6:.2f} MB")

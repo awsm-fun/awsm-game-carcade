@@ -217,6 +217,16 @@ What a car can do is a list of numbers in `cars.c`. The `drive` test measures th
 The arena is written down once, in `tools/art/`. From that come the shapes the match
 collides with, as C data in the build, and the meshes that are drawn.
 
+Each arena has a scene file of its own, next to the others in `media/live/bundle/`. They
+share one `assets/` folder, so the cars and effects are downloaded once. The page starts
+with `scene.toml`, the Boardwalk. Another arena is only downloaded when someone plays in
+it: the game asks the renderer for that scene, waits, and then starts the match. If it
+doesn't arrive, the page says why and the game goes back to the Boardwalk.
+
+To add an arena: its shapes (`tools/art/<name>.py`), an `ARENA_*` with its numbers in
+`arena.c`, its scene's name in `game.c`, what moves in it in `view.c`, and a line in
+`ARENAS` in `dom/settings.js` so that players can choose it.
+
 ## Controls
 
 Keys, gamepad buttons and touches all end up as the same few actions, so the game never

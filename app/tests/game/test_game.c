@@ -194,6 +194,120 @@ static void test_screens(void) {
     fixture_free(f);
 }
 
+// Which scene the renderer was told to load, and its answer: `loads`, or none.
+static void answer(fixture *f, const char *asked, const char *loads) {
+    CHECK(strcmp(f->outbox.last_scene, asked) == 0);
+    CHECK(!runtime_scene_ready(&f->runtime));
+    headless_scene_begin(f->bridge, false, loads);
+    headless_scene_ready(f->bridge, 0);
+    run(f, 0.1f);
+}
+
+static void test_another_arena(void) {
+    fixture *f = fixture_new();
+    // Choosing loads nothing yet: the title goes on where it is.
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_PROVING);
+    headless_menu(f->bridge, GAME_MENU_TITLE, 0);
+    run(f, 0.1f);
+    CHECK(f->outbox.reloads == 0 && sim_get()->arena == ARENA_BOARDWALK);
+
+    // Playing does, and the match starts when the scene is there.
+    headless_menu(f->bridge, GAME_MENU_PLAY, 3);
+    run(f, 0.1f);
+    CHECK(f->outbox.reloads == 1);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 3); // impatient
+    run(f, 0.5f);
+    CHECK(f->outbox.reloads == 1);
+    answer(f, "proving", "proving");
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY);
+    CHECK(sim_get()->arena == ARENA_PROVING && sim_get()->cars[3].bot.skill == 3);
+    CHECK(!runtime_get_slot(&f->runtime, SLOT_WHEEL)->active); // it stays on the pier
+
+    // Again, and the title behind it: the same arena, and nothing to load.
+    headless_menu(f->bridge, GAME_MENU_RESTART, 0);
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_PROVING);
+    headless_menu(f->bridge, GAME_MENU_TITLE, 0);
+    run(f, 0.1f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE && sim_get()->arena == ARENA_PROVING);
+    CHECK(f->outbox.reloads == 1);
+
+    // And back.
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_BOARDWALK);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "scene", "scene");
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_BOARDWALK);
+    CHECK(runtime_get_slot(&f->runtime, SLOT_WHEEL)->active);
+    fixture_free(f);
+}
+
+// The network can fail in the middle.
+static void test_an_arena_that_does_not_load(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_PROVING);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "proving", nullptr);
+    answer(f, "scene", "scene"); // back to the first one, and its title
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE && sim_get()->arena == ARENA_BOARDWALK);
+    fixture_free(f);
+}
+
+// Nor does the first one: two tries, and no more. With each scene that begins, the page
+// sends its settings again.
+static void test_no_arena_loads(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_PROVING);
+    for (uint32_t play = 1; play <= 2; ++play) {
+        headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+        run(f, 0.1f);
+        headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_PROVING);
+        answer(f, "proving", nullptr);
+        headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_PROVING);
+        answer(f, "scene", nullptr);
+        run(f, 1.0f);
+        CHECK(f->outbox.reloads == 2 * play);
+        CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE);
+    }
+    // Online again: Play tries once more, and this time it works.
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "proving", "proving");
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_PROVING);
+    fixture_free(f);
+}
+
+// The first one alone, when it is the one that was chosen.
+static void test_the_first_arena_does_not_load(void) {
+    fixture *f = calloc(1, sizeof *f);
+    f->bridge = bridge_create((float)APP_STEP_HZ);
+    runtime_init(&f->runtime, f->bridge);
+    headless_scene_begin(f->bridge, false, nullptr);
+    headless_scene_ready(f->bridge, 0);
+    run(f, 0.5f);
+    CHECK(f->outbox.reloads == 0 && (int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "scene", nullptr);
+    run(f, 1.0f);
+    CHECK(f->outbox.reloads == 1 && (int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE);
+    fixture_free(f);
+}
+
+// A new build of the game, put into a page that shows another arena.
+static void test_a_new_app_stays_in_the_arena(void) {
+    fixture *f = calloc(1, sizeof *f);
+    f->bridge = bridge_create((float)APP_STEP_HZ);
+    runtime_init(&f->runtime, f->bridge);
+    headless_scene_begin(f->bridge, true, "proving");
+    headless_scene_ready(f->bridge, 0);
+    run(f, 0.1f);
+    answer(f, "", "proving");
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE && sim_get()->arena == ARENA_PROVING);
+    fixture_free(f);
+}
+
 static void test_shooting(void) {
     fixture *f = fixture_driving();
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
@@ -589,6 +703,11 @@ int main(void) {
     test_keys_and_sticks_drive();
     test_the_camera_follows();
     test_screens();
+    test_another_arena();
+    test_an_arena_that_does_not_load();
+    test_no_arena_loads();
+    test_the_first_arena_does_not_load();
+    test_a_new_app_stays_in_the_arena();
     test_shooting();
     test_marks_over_rivals();
     test_sound_hears_the_car();
