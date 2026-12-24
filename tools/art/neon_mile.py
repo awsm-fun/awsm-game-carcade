@@ -10,7 +10,7 @@ from layout import CONCRETE, METAL, WOOD, Layout
 
 WEST, EAST, EDGE_Z = -74, 88, 58  # the walls around it all
 DEEP = -10.4  # how far down the quays go
-SKY = 80  # and how far up nobody gets out
+SKY = 350  # and how far up nobody gets out: higher than the fastest car could ever fly
 WATER = -5.2
 CANAL = (40.5, 51)  # from x to x
 STRIP = 13  # half its width

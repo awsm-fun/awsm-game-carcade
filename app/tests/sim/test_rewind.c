@@ -25,7 +25,7 @@ static const struct {
     {ARENA_BOARDWALK, {0}, 0xe1b756a46cf77b88ull},
     // And with one of each car.
     {ARENA_BOARDWALK, {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, 0x482fc1cf6547f6b5ull},
-    {ARENA_NEON_MILE, {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, 0x862d528e8676ee19ull},
+    {ARENA_NEON_MILE, {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET}, 0x9317b909868ef9efull},
 };
 
 enum {

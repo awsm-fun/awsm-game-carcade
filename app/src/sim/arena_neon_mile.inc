@@ -17,10 +17,10 @@ static const arena_piece NEON_MILE_PIECES[] = {
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-75.0f, -0.7f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 9.7f, 58.0f}},
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {89.0f, -0.7f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 9.7f, 58.0f}},
     // sky
-    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {7.0f, 44.5f, -59.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {83.0f, 35.5f, 1.0f}},
-    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {7.0f, 44.5f, 59.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {83.0f, 35.5f, 1.0f}},
-    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-75.0f, 44.5f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 35.5f, 58.0f}},
-    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {89.0f, 44.5f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 35.5f, 58.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {7.0f, 179.5f, -59.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {83.0f, 170.5f, 1.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {7.0f, 179.5f, 59.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {83.0f, 170.5f, 1.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {-75.0f, 179.5f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 170.5f, 58.0f}},
+    {ARENA_BOX, ARENA_SURFACE_CONCRETE, {89.0f, 179.5f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 170.5f, 58.0f}},
     // parapet
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {40.2f, 0.5f, -16.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 0.5f, 3.5f}},
     {ARENA_BOX, ARENA_SURFACE_CONCRETE, {40.2f, 0.5f, 18.5f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.25f, 0.5f, 5.5f}},
