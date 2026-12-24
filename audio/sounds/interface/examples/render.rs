@@ -8,16 +8,16 @@ fn main() {
     heading();
     let kinds = [
         "count", "go", "points", "wrecked", "hot", "low", "threat", "move", "choose", "back",
-        "won", "lost", "tick", "lead",
+        "won", "lost", "tick", "lead", "reels", "moon", "swap", "turbo", "arsenal", "tilt",
     ];
     for (kind, name) in kinds.iter().enumerate() {
         save(
             &folder,
             &format!("interface-{name}"),
-            &run::<Interface>(2.0, |t, v| {
+            &run::<Interface>(2.6, |t, v| {
                 v[param::<Interface>("trigger")] = if t > 0.02 { 1.0 } else { 0.0 };
                 v[param::<Interface>("kind")] = kind as f32;
-                v[param::<Interface>("power")] = 3.0;
+                v[param::<Interface>("power")] = if *name == "reels" { 110.0 / 60.0 } else { 3.0 };
             }),
         );
     }

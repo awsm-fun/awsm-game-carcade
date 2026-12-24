@@ -36,6 +36,13 @@ fn main() {
         "clamp",
         "volley",
         "stars",
+        "harpoon",
+        "bite",
+        "part",
+        "pips",
+        "chain",
+        "clang",
+        "ignite",
     ];
     for (kind, name) in kinds.iter().enumerate() {
         match *name {
@@ -60,7 +67,13 @@ fn main() {
             "stars" => {
                 save(&folder, "weapon-stars", &fire(kind, 4.0, 1.0, 3.0));
             }
-            "splat" | "clamp" | "zap" => {
+            "clang" => {
+                for speed in [6, 15, 25] {
+                    let name = format!("weapon-clang-{speed:02}");
+                    save(&folder, &name, &fire(kind, speed as f32 / 25.0, 1.0, 2.0));
+                }
+            }
+            "splat" | "clamp" | "zap" | "bite" | "part" => {
                 for n in 0..2 {
                     let name = format!("weapon-{name}-{n}");
                     save(&folder, &name, &fire(kind, n as f32, 1.0, 2.0));
