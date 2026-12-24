@@ -1430,7 +1430,8 @@ static void test_sound_hears_a_car_fall_into_the_sea(void) {
     fixture_free(f);
 }
 
-// The dock is dry: a car that falls into it blows up, and nothing splashes.
+// The dock is dry: a car that falls into it blows up and burns, and nothing splashes, to
+// the ear or to the eye.
 static void test_no_splash_in_the_dry_dock(void) {
     fixture *f = fixture_new();
     headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_DRYDOCK);
@@ -1442,11 +1443,26 @@ static void test_no_splash_in_the_dry_dock(void) {
         run(f, 0.1f);
     }
     car_place(&match->cars[0], (b3Vec3){-30.0f, -7.0f, 10.0f}, b3Quat_identity);
+    bridge_ring *drawn = bridge_get_ring(f->bridge, BRIDGE_RING_APP_TO_RENDERER);
+    int blasts = 0, splashes = 0, fires = 0;
     for (int i = 0; i < 180; ++i) {
-        run(f, 1.0f / 60.0f);
+        runtime_step(&f->runtime, 1.0f / (float)APP_STEP_HZ);
+        bridge_record rec;
+        while (bridge_ring_pop(drawn, &rec)) {
+            if (rec.type != BRIDGE_CMD_SPAWN) {
+                continue;
+            }
+            // The rivals may blow each other up, but not down there.
+            bool deep = runtime_get_slot(&f->runtime, rec.u[0])->position.y < -5.0f;
+            blasts += deep && rec.u[1] == bridge_hash("fx_blast");
+            splashes += rec.u[1] == bridge_hash("fx_splash");
+            fires += rec.u[0] == SLOT_BURNS && rec.u[1] == bridge_hash("fx_fire");
+        }
+        headless_drain(f->bridge, &f->outbox);
         CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SUNK), 0.0, 0.0);
     }
     CHECK(me(f)->wrecked > 0 && me(f)->position.y < -9.0f);
+    CHECK(blasts == 1 && splashes == 0 && fires == 1);
     fixture_free(f);
 }
 

@@ -5,7 +5,7 @@ server is in [MULTIPLAYER.md](MULTIPLAYER.md), and why the game is the way it is
 [GAME.md](GAME.md). The runtime's finer points are in
 [TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
 
-The game is a match against three bots or three other people, with eight cars and two
+The game is a match against three bots or three other people, with eight cars and three
 arenas.
 
 ## The idea

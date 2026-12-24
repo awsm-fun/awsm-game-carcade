@@ -310,21 +310,41 @@ static bool mind_the_tram(const sim_match *m, int index, float *steer, float *dr
     return true;
 }
 
-// Off a mark that is lit, the shortest way.
+// Off a mark that is lit, whichever free way is the quickest from how it stands.
 static bool mind_the_crane(const sim_match *m, int index, float *steer, float *drive) {
+    constexpr float OFF = CRANE_WIDE + 1.5f; // m from the middle of the mark
+    constexpr float TURN = 5.0f;             // m of driving that a radian of turning is worth
+    constexpr float BACK = 2.0f;             // and backing up instead of driving on
+    static const float WAYS[8][2] = {{1.0f, 0.0f},   {0.7071f, 0.7071f},   {0.0f, 1.0f},
+                                     {-0.7071f, 0.7071f}, {-1.0f, 0.0f},   {-0.7071f, -0.7071f},
+                                     {0.0f, -1.0f},  {0.7071f, -0.7071f}};
     const sim_car *car = &m->cars[index];
     crane_now now;
     if (!crane_look(m, &now) || !now.warns || now.until > 0.6f + 0.5f * (float)car->bot.skill ||
         !crane_reaches(&now, car->position)) {
         return false;
     }
-    b3Vec3 out = b3Sub(car->position, now.from);
-    out.y = 0.0f;
-    b3Vec3 to = b3InvRotateVector(car->rotation, out);
-    bool behind = to.z < 0.0f;
-    *drive = behind ? -1.0f : 1.0f;
-    *steer = b3ClampFloat(b3Atan2(-to.x, b3AbsFloat(to.z)) * 2.2f, -1.0f, 1.0f);
-    return true;
+    b3Vec3 at = b3Sub(car->position, now.from);
+    float least = 1e9f;
+    for (int i = 0; i < 8; ++i) {
+        float x = WAYS[i][0], z = WAYS[i][1];
+        float far_x = b3AbsFloat(x) > 0.1f ? (OFF - at.x * (x > 0.0f ? 1.0f : -1.0f)) / b3AbsFloat(x)
+                                           : 1e9f;
+        float far_z = b3AbsFloat(z) > 0.1f ? (OFF - at.z * (z > 0.0f ? 1.0f : -1.0f)) / b3AbsFloat(z)
+                                           : 1e9f;
+        float far = b3MinFloat(far_x, far_z);
+        b3Vec3 to = b3InvRotateVector(car->rotation, (b3Vec3){x, 0.0f, z});
+        bool behind = to.z < 0.0f;
+        float right = b3Atan2(-to.x, b3AbsFloat(to.z));
+        float worth = far + TURN * b3AbsFloat(right) + (behind ? BACK : 0.0f);
+        b3Vec3 there = b3MulAdd(car->position, far, (b3Vec3){x, 0.0f, z});
+        if (worth < least && nav_straight(car->position, there)) {
+            least = worth;
+            *drive = behind ? -1.0f : 1.0f;
+            *steer = b3ClampFloat(right * 2.2f, -1.0f, 1.0f);
+        }
+    }
+    return least < 1e9f;
 }
 
 sim_input bots_drive(sim_match *m, int index) {
@@ -420,8 +440,11 @@ sim_input bots_drive(sim_match *m, int index) {
         }
     }
 
-    if (mind_the_tram(m, index, &steer, &drive) || mind_the_crane(m, index, &steer, &drive)) {
-        bot->stuck = 0; // it waits
+    bool waits = mind_the_tram(m, index, &steer, &drive);
+    if (waits) {
+        bot->stuck = 0;
+    }
+    if (waits || (bot->back == 0 && mind_the_crane(m, index, &steer, &drive))) {
         input.buttons &= (uint16_t)~SIM_BUTTON_HANDBRAKE;
         off = 1.0f; // no turbo
     }

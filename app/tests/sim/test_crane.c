@@ -388,21 +388,33 @@ static void test_it_rewinds(void) {
     }
 }
 
+// Wherever they stand on it, and whatever is beside it. Without minding the crane they are
+// often still there, looking for a way around what stands south of the first mark.
 static void test_bots_leave_a_lit_mark(void) {
-    int bots = 0;
-    for (int skill = 1; skill <= 3; ++skill) {
-        int caught = 0;
-        for (int turn = 0; turn < 12; ++turn) {
-            begin(turn, turn % CAR_KINDS, (uint8_t)skill);
-            match()->tick -= 60;
-            put_on_mark(turn, 0, -1.0f, 0.5f, 0.7f * (float)turn);
-            run(145);
-            caught += crane_holds(match(), 0);
+    enum { STARTS = 48 };
+    int caught = 0, stayed[4] = {0};
+    for (uint8_t skill = 1; skill <= 3; ++skill) {
+        int mine = 0;
+        for (int i = 0; i < STARTS; ++i) {
+            begin(i, i % CAR_KINDS, skill);
+            match()->tick = (uint32_t)i * CRANE_EVERY + 300; // three seconds before
+            put_on_mark(i, 0, 1.1f * (float)(i * 5 % 7 - 3), 1.1f * (float)(i * 3 % 7 - 3),
+                        0.7f * (float)i);
+            crane_now now;
+            while (crane_look(match(), &now) && now.until > 0.0f) {
+                stayed[skill] += crane_reaches(&now, car(0)->position);
+                run(1);
+            }
+            run(2);
+            mine += crane_holds(match(), 0);
         }
-        printf("skill %d: the crane caught %d of 12 bots that stood on its mark\n", skill, caught);
-        bots += caught;
+        printf("skill %d: the crane caught %d of %d bots that stood on its mark; they left after "
+               "%.2f s\n",
+               skill, mine, STARTS, (double)stayed[skill] / (double)(STARTS * SIM_HZ));
+        caught += mine;
     }
-    CHECK(bots < 9);
+    CHECK(caught < 15); // about 30 if they don't mind it
+    CHECK(stayed[3] < stayed[2] && stayed[2] < stayed[1]);
 }
 
 int main(void) {
