@@ -284,10 +284,14 @@ impl Director {
         let get = |i: u32| hud[i as usize];
         if get(game_hud::MATCH) != self.match_ {
             self.match_ = get(game_hud::MATCH);
-            // When you started it is as good as dice.
-            self.tune = (self.match_ * 7919.0 + now * 1000.0)
-                .floor()
-                .rem_euclid(1.0e6);
+            // Only what is played gets another tune. The title counts a new match for every car
+            // one looks at.
+            if get(game_hud::SCREEN) as u32 == game_screen::PLAY || self.tune == 0.0 {
+                // When you started it is as good as dice.
+                self.tune = (self.match_ * 7919.0 + now * 1000.0)
+                    .floor()
+                    .rem_euclid(1.0e6);
+            }
             self.forget(stage);
             // What the interface said, it said of the old one.
             self.count = 0;
@@ -1235,7 +1239,18 @@ mod tests {
         h[game_hud::SCREEN as usize] = game_screen::PLAY as f32;
         d.frame(&mut s, &h, 9.0);
         assert_eq!((get(&s, "play"), get(&s, "seed")), (1.0, tune));
-        // Another match, another tune, also if it is the first one on this page again.
+        // Another match, another tune, also if it is the first one on this page again. But the
+        // title goes on, however many cars one looks at.
+        for screen in [game_screen::TITLE, game_screen::GARAGE] {
+            for _ in 0..3 {
+                h[game_hud::SCREEN as usize] = screen as f32;
+                h[game_hud::MATCH as usize] += 1.0;
+                d.frame(&mut s, &h, 9.5);
+                assert_eq!(get(&s, "seed"), tune, "{screen}");
+                assert_eq!(get(&s, "scene"), Scene::Title as u32 as f32);
+            }
+        }
+        h[game_hud::SCREEN as usize] = game_screen::PLAY as f32;
         h[game_hud::MATCH as usize] += 1.0;
         d.frame(&mut s, &h, 10.0);
         assert_ne!(get(&s, "seed"), tune);

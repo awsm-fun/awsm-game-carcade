@@ -276,7 +276,8 @@ impl Score {
         self.dice = dice;
     }
 
-    /// At a bar line. `left`: whole bars until this scene is over, if anybody knows.
+    /// At a bar line. `left`: whole bars until this scene is over, with the one that begins
+    /// now, if anybody knows.
     fn bar(&mut self, left: Option<u32>) {
         self.bar += 1;
         self.at += 1;
@@ -286,6 +287,8 @@ impl Score {
             (Scene::Wait, _) => Part::Break,
             (Scene::Over, _) if self.bar <= 3 => Part::End,
             (Scene::Match, Some(1..=4)) => Part::Build,
+            // The last minute is due, if the clock is a moment behind.
+            (Scene::Match, Some(0)) => Part::Still,
             _ if !first && self.at < 8 && self.part != Part::End => return,
             (Scene::Last, _) => Part::Race,
             (Scene::Title | Scene::Over, _) => match self.parts % 4 {

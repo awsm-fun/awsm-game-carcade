@@ -27,6 +27,7 @@ pub mod game_screen {
     pub const PLAY: u32 = 1;
     pub const PAUSED: u32 = 2;
     pub const RESULTS: u32 = 3;
+    pub const GARAGE: u32 = 4;
 }
 pub mod game_cue {
     pub const CAR: u32 = 0;

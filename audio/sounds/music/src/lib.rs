@@ -21,6 +21,8 @@
 use dsp::*;
 
 mod score;
+#[cfg(test)]
+use score::Part;
 pub use score::Scene;
 use score::{Chord, Score, Step};
 
@@ -110,6 +112,8 @@ pub struct Music {
     fresh: bool,
     /// It comes in softly, and stops softly for a pause.
     enter: f32,
+    /// It fades, and then something else begins.
+    leaves: bool,
     awake: f32,
     duck: f32,
     // Drums.
@@ -188,6 +192,7 @@ impl Processor for Music {
             way: 0.0,
             fresh: true,
             enter: 0.0,
+            leaves: false,
             awake: 0.0,
             duck: 0.0,
             kick: (9.0, 0.0, 0.0),
@@ -255,7 +260,13 @@ impl Processor for Music {
             silence(output);
             return;
         }
-        if scene != Scene::None && (scene != self.score.scene() || p(P::Seed) != self.seed) {
+        let another = scene != self.score.scene() || p(P::Seed) != self.seed;
+        // Back to the title the band breaks off, but not from one sample to the next. In a
+        // match every scene follows from the one before.
+        let was = self.score.scene();
+        let heard = was != Scene::None && self.awake > 0.0 && self.enter > 0.0;
+        self.leaves = another && scene == Scene::Title && heard;
+        if scene != Scene::None && another && !self.leaves {
             self.change(scene, p(P::Seed));
         }
         let frames = output.first().map_or(0, |c| c.len());
@@ -277,19 +288,11 @@ impl Processor for Music {
 
 impl Music {
     fn change(&mut self, scene: Scene, seed: f32) {
-        let was = self.score.scene();
         self.score = Score::new(scene, seed as u32);
         self.seed = seed;
         self.way = 0.0;
         self.fresh = true;
         self.rise = 0.0;
-        // From the match back to the title: the band has moved on, and starts over.
-        if scene == Scene::Title && was != Scene::None {
-            self.enter = 0.0;
-        }
-        if scene == Scene::Match || scene == Scene::Last {
-            self.enter = 1.0;
-        }
     }
 
     /// Time goes on, and at each sixteenth something may start.
@@ -311,7 +314,7 @@ impl Music {
             let ends = done + clock / bar;
             let late = ends - ends.round();
             hurry = 1.0 - (0.6 * late).clamp(-0.015, 0.015);
-            left = Some(ends.round().max(0.0) as u32);
+            left = Some((clock / bar).round() as u32);
         }
         // Swing: the second of two sixteenths comes a little late.
         let odd = self.score.step_of_bar() % 2 == 1; // the one we wait for
@@ -434,7 +437,8 @@ impl Music {
 
         // ── How loud all of it is ──
         let before = self.enter.powi(2) * self.awake * (1.0 - 0.68 * self.duck);
-        self.enter = (self.enter + dt / 3.0).min(1.0);
+        let enters = if self.leaves { -dt / 0.4 } else { dt / 3.0 };
+        self.enter = (self.enter + enters).clamp(0.0, 1.0);
         self.awake = (self.awake + if plays { dt / 0.03 } else { -dt / 0.004 }).clamp(0.0, 1.0);
         let quick = if duck > self.duck { 0.03 } else { 0.5 };
         self.duck = settle(self.duck + (duck - self.duck) * toward(quick, n, sr));
@@ -708,6 +712,75 @@ mod tests {
             let at = (i as f32 + music.way) / 16.0;
             let off = (at - at.round()).abs();
             assert!(off < 0.03, "{away} s: {off} of a bar");
+        }
+    }
+
+    /// The way the game runs it, by its clock: 108 bars, and the last four build up.
+    #[test]
+    fn the_build_up_is_four_bars_and_ends_in_a_breath() {
+        for (seed, late) in [(1.0, 0.0), (2.0, 0.6), (3.0, 1.0)] {
+            let mut music = Music::new(SR);
+            music.change(Scene::Match, seed);
+            let mut bars: Vec<(Part, [bool; 16])> = Vec::new();
+            let mut clock = 240.0f32;
+            while clock > 0.02 {
+                let before = music.score.step_of_bar();
+                music.snare_body.1 = 9.0;
+                music.beat(SLICE, clock);
+                clock -= SLICE as f32 / SR * (1.0 - late / 240.0);
+                if music.score.step_of_bar() == before {
+                    continue;
+                }
+                if before == 0 {
+                    bars.push((music.score.part, [false; 16]));
+                }
+                bars.last_mut().unwrap().1[before] = music.snare_body.1 == 0.0;
+            }
+            // The band may be a moment early: then it waits for the last minute in silence.
+            if let Some((Part::Still, _)) = bars.last() {
+                assert!(clock < 0.05 && bars.last().unwrap().1 == [false; 16]);
+                bars.pop();
+            }
+            assert_eq!(bars.len(), 108, "{seed}");
+            for (bar, (part, _)) in bars.iter().enumerate() {
+                assert_eq!(*part == Part::Build, bar >= 104, "{seed}: bar {bar}");
+            }
+            // The snare gets denser, and the last eighth is silent.
+            let snares = |bar: usize| bars[bar].1.iter().filter(|x| **x).count();
+            assert_eq!([104, 105, 106, 107].map(snares), [4, 4, 8, 14], "{seed}");
+            assert_eq!(bars[107].1[14..], [false; 2], "{seed}");
+        }
+    }
+
+    /// The biggest step from one sample to the next.
+    fn jump(s: &[[f32; 2]]) -> f32 {
+        let steps = s.windows(2).map(|w| (w[1][0] - w[0][0]).abs());
+        steps.fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn it_never_breaks_off_from_one_sample_to_the_next() {
+        // From the results, out of a match, and from one title to another.
+        for (from, seed) in [(5.0, 4.0), (3.0, 4.0), (1.0, 5.0)] {
+            let of = |changes: bool| {
+                play(12.0, move |t| {
+                    if changes && t >= 6.13 {
+                        vec![("scene", 1.0), ("seed", 4.0)]
+                    } else {
+                        vec![("scene", from), ("seed", seed)]
+                    }
+                })
+            };
+            let (plain, s) = (of(false), of(true));
+            let usual = jump(part(&plain, 4.0, 8.0));
+            let there = jump(part(&s, 6.0, 7.0));
+            assert!(there <= 1.05 * usual, "{from}: {there}, usually {usual}");
+            // It is soon gone, and the new one comes in softly.
+            assert!(
+                level(&s, 6.5, 6.8) < level(&plain, 5.0, 6.0) - 15.0,
+                "{from}"
+            );
+            assert!(level(&s, 9.5, 12.0) > level(&s, 6.5, 7.0) + 12.0, "{from}");
         }
     }
 
