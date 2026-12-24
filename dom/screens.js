@@ -9,6 +9,13 @@ import { addScore, readScores } from './scores.js';
 import { ARENAS } from './settings.js';
 
 const SKILLS = ['Easy', 'Normal', 'Hard'];
+// By CAR_* (app/src/sim/cars.h): the name, and what whoever drives it has to say.
+const CARS = [
+  { name: 'Marlin', line: 'Lovely evening for a crash.' },
+  { name: 'Zest', line: 'Small car. Enormous grudge.' },
+  { name: 'Repo', line: 'Park anywhere. I will find you.' },
+  { name: 'Comet', line: 'Too fast to say sorry.' },
+];
 const CAMERAS = ['Near', 'Far', 'Bonnet', 'Overview'];
 
 function button(label, action, className = '') {
@@ -51,6 +58,7 @@ export class Screens {
   #hudOf;
   #pad = '';
   #sound;
+  #garageShows = -1; // the car that is described
 
   // `settings`: settings.js. `keys`: keys.js. `best()`: the best thing you did in the match.
   // `sound(which)` makes a button heard (audio.js, BUTTON).
@@ -77,11 +85,12 @@ export class Screens {
   update(hud) {
     this.#hud = hud;
     this.#screen = hud[HUD.SCREEN];
-    const wanted = { [SCREEN.TITLE]: 'title', [SCREEN.PAUSED]: 'pause', [SCREEN.RESULTS]: 'results' }[this.#screen] ?? null;
+    const wanted = { [SCREEN.TITLE]: 'title', [SCREEN.PAUSED]: 'pause', [SCREEN.RESULTS]: 'results', [SCREEN.GARAGE]: 'garage' }[this.#screen] ?? null;
     // The settings lie over the title or the pause until they are left.
     const over = ['settings', 'controls', 'sound'].includes(this.#open);
     if (over && (wanted === 'title' || wanted === 'pause')) return;
     if (this.#open !== wanted) this.#show(wanted);
+    if (wanted === 'garage') this.#describe(hud);
   }
 
   #show(name) {
@@ -96,7 +105,7 @@ export class Screens {
       return;
     }
     this[`_${name}`]();
-    this.#root.querySelector('button, input')?.focus({ preventScroll: true });
+    (this.#root.querySelector('.main') ?? this.#root.querySelector('button, input'))?.focus({ preventScroll: true });
   }
 
   #add(tag, className, text = '') {
@@ -128,6 +137,7 @@ export class Screens {
     const list = this.#add('nav', 'choices');
     list.append(
       button('Play', () => this.#play(), 'main'),
+      this.#garageButton(),
       ...this.#arena(),
       this.#skill(),
       button('Settings', () => this.#show('settings')),
@@ -152,6 +162,53 @@ export class Screens {
         .catch(() => {});
     }
     this.#send(MENU.PLAY, this.#settings.get('skill'));
+  }
+
+  #garageButton() {
+    const element = button('Garage', () => this.#send(MENU.GARAGE));
+    element.append(Object.assign(document.createElement('b'), { textContent: CARS[this.#settings.get('car')]?.name ?? '' }));
+    return element;
+  }
+
+  // The car itself turns behind this. #describe() fills in what depends on which it is.
+  _garage() {
+    this.#garageShows = -1;
+    const pick = this.#add('div', 'pick');
+    pick.append(
+      button('‹', () => this.#nextCar(-1), 'small'),
+      Object.assign(document.createElement('h2'), { className: 'heading' }),
+      button('›', () => this.#nextCar(1), 'small'),
+    );
+    pick.firstChild.ariaLabel = 'Previous car';
+    pick.lastChild.ariaLabel = 'Next car';
+    pick.children[1].setAttribute('aria-live', 'polite');
+    this.#add('p', 'tag');
+    this.#add('div', 'marks');
+    const list = this.#add('nav', 'choices');
+    list.append(
+      button('Drive it', () => this.#play(), 'main'),
+      button('Back', () => this.#send(MENU.TITLE), 'back'),
+    );
+  }
+
+  #nextCar(by) {
+    this.#settings.set('car', (this.#settings.get('car') + by + CARS.length) % CARS.length);
+  }
+
+  // Which car it is, and how good at what, as the game says.
+  #describe(hud) {
+    const kind = car(hud, hud[HUD.ME], CAR.KIND);
+    if (kind === this.#garageShows) return;
+    this.#garageShows = kind;
+    this.#root.querySelector('.heading').textContent = CARS[kind].name;
+    this.#root.querySelector('.tag').textContent = CARS[kind].line;
+    const marks = [['Speed', HUD.SPEED_MARKS], ['Armour', HUD.ARMOUR_MARKS], ['Grip', HUD.GRIP_MARKS]];
+    this.#root.querySelector('.marks').innerHTML = marks
+      .map(([name, at]) => {
+        const steps = [1, 2, 3, 4, 5].map((i) => `<i class="${i <= hud[at] ? 'on' : ''}"></i>`).join('');
+        return `<div role="img" aria-label="${name}: ${hud[at]} of 5"><span>${name}</span>${steps}</div>`;
+      })
+      .join('');
   }
 
   _pause() {
@@ -332,6 +389,7 @@ export class Screens {
     if (this.#open === 'sound' || this.#open === 'controls') this.#show('settings');
     else if (this.#open === 'settings') this.#back();
     else if (this.#open === 'pause') this.#send(MENU.RESUME);
+    else if (this.#open === 'garage') this.#send(MENU.TITLE);
   }
 
   #move(by) {
@@ -354,19 +412,31 @@ export class Screens {
     } else if (event.key === 'ArrowUp' || (event.code === 'KeyW' && !typing)) {
       event.preventDefault();
       this.#move(-1);
+    } else if (this.#open === 'garage' && ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD'].includes(event.code)) {
+      event.preventDefault();
+      this.#nextCar(event.code === 'ArrowLeft' || event.code === 'KeyA' ? -1 : 1);
+      this.#sound(BUTTON.MOVE);
     } else if (event.code === 'KeyF' && !typing) {
       return; // fullscreen
     }
     event.stopPropagation();
   }
 
-  // A gamepad: up and down, A to choose, B to go back. Once a frame.
+  // A gamepad: up and down, A to choose, B to go back, and in the garage left and right.
+  // Once a frame.
   pad(pads) {
     const pad = [...pads].find((p) => p?.connected && p.mapping === 'standard');
     if (!pad) return;
-    const y = pad.axes[1] ?? 0;
+    const [x = 0, y = 0] = pad.axes;
     const down = (i) => pad.buttons[i]?.pressed;
-    const now = down(12) || y < -0.6 ? 'up' : down(13) || y > 0.6 ? 'down' : down(0) ? 'choose' : down(1) ? 'back' : '';
+    const now =
+      down(12) || y < -0.6 ? 'up'
+      : down(13) || y > 0.6 ? 'down'
+      : down(14) || x < -0.6 ? 'left'
+      : down(15) || x > 0.6 ? 'right'
+      : down(0) ? 'choose'
+      : down(1) ? 'back'
+      : '';
     const pressed = pad.buttons.findIndex((b) => b?.pressed);
     if (this.#waits) {
       // The press that picked the row has to end first.
@@ -380,7 +450,10 @@ export class Screens {
     if (this.#open === null || now === before || windowOpen()) return;
     if (now === 'up') this.#move(-1);
     else if (now === 'down') this.#move(1);
-    else if (now === 'choose') document.activeElement?.closest?.('.screen button')?.click();
+    else if (this.#open === 'garage' && (now === 'left' || now === 'right')) {
+      this.#nextCar(now === 'left' ? -1 : 1);
+      this.#sound(BUTTON.MOVE);
+    } else if (now === 'choose') document.activeElement?.closest?.('.screen button')?.click();
     else if (now === 'back') this.#escape();
   }
 }

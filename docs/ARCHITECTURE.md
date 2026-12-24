@@ -199,12 +199,14 @@ away from where it is comes back somewhere else, like one that fell in the sea.
   temper.
 
 `test_bots` plays twelve whole matches and fails if the bots stop wrecking each other,
-stand around, or drive into the sea by themselves too often.
+stand around, or drive into the sea by themselves too often. Each bot drives another car,
+and the test also fails if one of the cars wins far too often or never. `test_bots 200`
+plays enough of them to balance the cars by: no car should win more than 35%.
 
 ## Between the game and the page
 
-The screens belong to the game: it knows whether this is the title, a match, a pause or
-the results, and the page only shows it. Each step the game writes about a hundred
+The screens belong to the game: it knows whether this is the title, the garage, a match, a pause
+or the results, and the page only shows it. Each step the game writes about a hundred
 numbers into the bridge (health, scores, where to draw the marks on rivals), and the page
 turns them into the HUD. What happened goes over as cues, one for each event of the match.
 Buttons go the other way, as a menu action and a number.

@@ -3,12 +3,13 @@
 Four ridiculous cars, big weapons, and no game server: a car combat game for the
 browser, played straight between the players.
 
-**It is early.** So far it is you against three bots, all in the same car, for five
-minutes on a pier at golden hour. There is a machine gun, seven weapons to pick up, and
-the sea to push each other into. You hear it, but there is no music and no other player
-yet. Under it is what the rest needs: C game code, WebGPU drawing in a thread of
-its own, sound made while you play, and physics that every browser computes the same way
-and can rewind.
+**It is early.** So far it is you against three bots, for five minutes on a pier at
+golden hour. There are four cars: the Marlin, a muscle car; Zest, a furious city car; Repo,
+a rusty tow truck; and Comet, a supercar with a rocket at its back. There is a machine gun,
+seven weapons to pick up, and the sea to push each other into. You hear it, but there is no
+music and no other player yet. Under it is what the rest needs: C game code, WebGPU drawing
+in a thread of its own, sound made while you play, and physics that every browser computes
+the same way and can rewind.
 
 | Read | About |
 | --- | --- |
@@ -46,18 +47,20 @@ flowchart LR
 - `app/src/sim/`: the match. Everything that decides who wins, and nothing else:
   `sim.h` is how to use it, `cars.c` and `tuning.h` are the numbers to play with.
 - `app/src/game/`: the game around the match: input, camera, what is drawn where.
-- `app/tests/`: tests without a browser. `test_drive` prints how each car handles.
+- `app/tests/`: tests without a browser. `test_drive` prints how each car handles,
+  `test_bots 200` how often each one wins.
 - `tools/art/`: scripts that make the arena, for the match and for the drawing alike.
   `python3 tools/art/boardwalk.py` writes the shapes the match uses. `task media:scene`
-  builds everything one sees, with Blender: `pier.py` the Boardwalk, `marlin.py` the car,
-  `things.py` props and effects, `shaders.py` what glows, burns and shimmers.
+  builds everything one sees, with Blender: `pier.py` the Boardwalk, `marlin.py`,
+  `zest.py`, `repo.py` and `comet.py` the cars, `coach.py` what they share, `things.py`
+  props and effects, `shaders.py` what glows, burns and shimmers.
 - `audio/`: the sound. `sounds/` has a crate for each kind (engine, tyres, blows, weapons),
   `mixer/` decides what is heard and from where: how loud everything is stands at the top
   of `director.rs`. `task audio:render` writes every sound to a file, `task audio:mix` a
   whole match, with levels and costs.
 - `dom/`: the page. `keys.js` says which key and button does what, `touch.js` is for two
-  thumbs, `hud.js` draws what lies over the match, `screens.js` the title, pause, settings
-  and results, `game.css` their look, `audio.js` starts the sound.
+  thumbs, `hud.js` draws what lies over the match, `screens.js` the title, garage, pause,
+  settings and results, `game.css` their look, `audio.js` starts the sound.
 - `media/live/bundle/`: what the renderer loads: a scene file for each arena, and
   `assets/`. What it is made from is in `media/original/`. Media is too big for git, so
   all of `media/` is ignored. Without a scene the tests run, but the game doesn't: copy `media/live/`

@@ -16,6 +16,7 @@ typedef enum game_screen {
     GAME_SCREEN_PLAY,
     GAME_SCREEN_PAUSED,
     GAME_SCREEN_RESULTS,
+    GAME_SCREEN_GARAGE, // my car turns, to look at
 } game_screen;
 
 // BRIDGE_EV_MENU: what a button of the page asks for.
@@ -25,11 +26,13 @@ enum {
     GAME_MENU_RESUME = 3,
     GAME_MENU_RESTART = 4,
     GAME_MENU_TITLE = 5,
+    GAME_MENU_GARAGE = 6,
     // Settings.
     GAME_MENU_SHAKE = 16,  // value: percent
     GAME_MENU_CAMERA = 17, // value: follow_mode
     GAME_MENU_WIDE = 18,   // value: field of view, percent
     GAME_MENU_ARENA = 19,  // value: ARENA_*, for the next match
+    GAME_MENU_CAR = 20,    // value: CAR_*, for me
 };
 
 // The numbers of the HUD, by place.
@@ -54,8 +57,11 @@ enum {
     GAME_HUD_SPEED,                               // m/s
     GAME_HUD_CHAIN,                               // wrecks in quick succession
     GAME_HUD_THREAT,                              // 1: something flies at me
-    GAME_HUD_THREAT_AT, // from where, radians to the right of where the camera looks
-    GAME_HUD_CARS,      // GAME_HUD_CAR_* of the first car
+    GAME_HUD_THREAT_AT,   // from where, radians to the right of where the camera looks
+    GAME_HUD_SPEED_MARKS, // my car in short, 1 .. 5
+    GAME_HUD_ARMOUR_MARKS,
+    GAME_HUD_GRIP_MARKS,
+    GAME_HUD_CARS, // GAME_HUD_CAR_* of the first car
 };
 
 // For each car.
@@ -70,6 +76,7 @@ enum {
     GAME_HUD_CAR_ANGLE, // radians to the right of where the camera looks
     GAME_HUD_CAR_FAR,   // metres
     GAME_HUD_CAR_TEMPER,
+    GAME_HUD_CAR_KIND, // CAR_*
     GAME_HUD_CAR_SIZE,
 };
 

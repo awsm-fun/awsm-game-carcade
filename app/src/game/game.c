@@ -44,6 +44,7 @@ void game_scene_begin(runtime_state *runtime, game_state *game) {
         .arena = game->arena,
         .asked = game->asked,
         .plays = game->plays,
+        .kind = game->kind,
         .wide = game->wide,
         .shake = game->shake,
         .killer = -1,
@@ -64,8 +65,8 @@ static void begin_drawing(runtime_state *runtime, game_state *game, game_screen 
     game->killer = -1;
     game->watched = game->me;
     game->follow.settled = false;
-    view_begin(runtime, game);
     open_screen(runtime, game, screen);
+    view_begin(runtime, game);
 }
 
 // The arena whose scene is loaded, or -1.
@@ -84,26 +85,38 @@ static void load_arena(runtime_state *runtime, game_state *game, int arena, bool
     runtime_load_scene(runtime, SCENES[arena]);
 }
 
-// A match against three bots, or on the title four of them without an end. The title
-// takes the arena that is there; a match may have to wait for its own.
-static void start_match(runtime_state *runtime, game_state *game, bool title) {
+// A match against three bots, on the title four of them without an end, and in the
+// garage nobody drives. The bots take the cars that I didn't. Only a match has to wait
+// for its own arena; the others take the one that is there.
+static void start_match(runtime_state *runtime, game_state *game, game_screen screen) {
     int there = arena_on_screen(runtime);
     online_stop();
     game->me = 0;
-    if (!title && there != game->arena) {
+    if (screen == GAME_SCREEN_PLAY && there != game->arena) {
         load_arena(runtime, game, game->arena, true);
         return;
     }
     game->plays = false;
     uint8_t skill = (uint8_t)game->skill;
-    sim_start(&(sim_setup){
+    sim_setup setup = {
         .arena = (uint8_t)(there >= 0 ? there : ARENA_BOARDWALK),
         // How long the page has been open makes it a different match every time.
         .seed = (runtime->step + 1u) * 2654435761u,
-        .bots = {title ? 2 : 0, skill, skill, skill},
-        .length = title ? 0 : MATCH_TICKS,
-    });
-    begin_drawing(runtime, game, title ? GAME_SCREEN_TITLE : GAME_SCREEN_PLAY);
+        .bots = {0, skill, skill, skill},
+        .length = MATCH_TICKS,
+    };
+    if (screen == GAME_SCREEN_TITLE) {
+        setup.bots[0] = 2;
+        setup.length = 0;
+    } else if (screen == GAME_SCREEN_GARAGE) {
+        memset(setup.bots, 0, sizeof setup.bots);
+        setup.length = 0;
+    }
+    for (int c = 0; c < SIM_CARS; ++c) {
+        setup.cars[c] = (uint8_t)((game->kind + c) % CAR_KINDS);
+    }
+    sim_start(&setup);
+    begin_drawing(runtime, game, screen);
 }
 
 // A match with others goes on whatever is on the screen. Its arena may have to be loaded
@@ -129,7 +142,7 @@ void game_scene_ready(runtime_state *runtime, game_state *game) {
         load_arena(runtime, game, ARENA_BOARDWALK, false);
         return;
     }
-    start_match(runtime, game, !came || !game->plays);
+    start_match(runtime, game, came && game->plays ? GAME_SCREEN_PLAY : GAME_SCREEN_TITLE);
 }
 
 // ── A match with others ────────────────────────────────────────────────────
@@ -175,6 +188,18 @@ void game_menu(runtime_state *runtime, game_state *game, uint32_t action, uint32
     case GAME_MENU_ARENA:
         game->arena = value < ARENA_COUNT ? (int)value : game->arena;
         return;
+    case GAME_MENU_CAR: {
+        int kind = (int)(value % CAR_KINDS);
+        // Where one looks at it, it is there at once.
+        bool shown = game->screen == GAME_SCREEN_TITLE || game->screen == GAME_SCREEN_GARAGE;
+        if (kind != game->kind) {
+            game->kind = kind;
+            if (shown && runtime_scene_ready(runtime)) {
+                start_match(runtime, game, (game_screen)game->screen);
+            }
+        }
+        return;
+    }
     default:
         break;
     }
@@ -184,7 +209,7 @@ void game_menu(runtime_state *runtime, game_state *game, uint32_t action, uint32
     switch (action) {
     case GAME_MENU_PLAY:
         game->skill = value >= 1 && value <= 3 ? (int)value : game->skill;
-        start_match(runtime, game, false);
+        start_match(runtime, game, GAME_SCREEN_PLAY);
         break;
     case GAME_MENU_PAUSE:
         // Nothing pauses a match with others, looking away neither.
@@ -198,10 +223,13 @@ void game_menu(runtime_state *runtime, game_state *game, uint32_t action, uint32
         }
         break;
     case GAME_MENU_RESTART:
-        start_match(runtime, game, false);
+        start_match(runtime, game, GAME_SCREEN_PLAY);
         break;
     case GAME_MENU_TITLE:
-        start_match(runtime, game, true);
+        start_match(runtime, game, GAME_SCREEN_TITLE);
+        break;
+    case GAME_MENU_GARAGE:
+        start_match(runtime, game, GAME_SCREEN_GARAGE);
         break;
     default:
         break;
@@ -308,6 +336,24 @@ static int whom_to_watch(const game_state *game) {
     return look && game->killer >= 0 ? game->killer : game->me;
 }
 
+// In the garage the car turns and the camera stands still, a little to the left of it,
+// because the page writes there. It looks from the sun's side, with the town behind the car.
+static void garage_camera(view_camera *camera, const sim_car *car) {
+    constexpr float FROM = 1.35f; // rad
+    // Every car fits, and a small one still looks small.
+    float room = 0.5f + 0.5f * car_get_spec(car->kind)->half_length / 2.35f;
+    vec3 at = {car->position.x, car->position.y, car->position.z};
+    vec3 back = {sinf(FROM), 0.0f, cosf(FROM)};
+    vec3 left = {-back.z, 0.0f, back.x};
+    vec3 aside = vec3_scale(left, 1.55f * room);
+    *camera = camera_default();
+    camera->eye = vec3_add(vec3_add(at, aside), vec3_scale(back, 7.6f * room));
+    camera->eye.y += 1.85f;
+    camera->target = vec3_add(at, aside);
+    camera->target.y += 0.85f;
+    camera->fov_y = 0.72f;
+}
+
 // After the match went on by `dt` seconds and view_step() has drawn it: the screens
 // and the camera. `drawn` says how a car is drawn, if that isn't where it really is.
 static void look_on(runtime_state *runtime, game_state *game, sim_car (*drawn)(int car), float dt) {
@@ -318,6 +364,10 @@ static void look_on(runtime_state *runtime, game_state *game, sim_car (*drawn)(i
         }
     }
 
+    if (game->screen == GAME_SCREEN_GARAGE) {
+        garage_camera(runtime_get_camera(runtime), &sim_get()->cars[game->me]);
+        return;
+    }
     int watched = whom_to_watch(game);
     if (watched != game->watched) {
         game->watched = watched;
@@ -358,7 +408,7 @@ double game_advance(runtime_state *runtime, game_state *game, double now_ms) {
     }
     double moment = online_step(now_ms, input);
     if (replay_failed()) {
-        start_match(runtime, game, true);
+        start_match(runtime, game, GAME_SCREEN_TITLE);
         return -1.0;
     }
     return moment;

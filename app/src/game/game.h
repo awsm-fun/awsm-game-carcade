@@ -72,6 +72,7 @@ typedef struct game_state {
     int asked;   // the arena whose scene was last asked for
     bool plays;  // a match starts as soon as that is there
     int me;      // which car is mine
+    int kind;    // and what I drive, CAR_*
     float over;  // seconds since the match ended
     int killer;  // who wrecked me last, or -1
     int watched; // whom the camera follows

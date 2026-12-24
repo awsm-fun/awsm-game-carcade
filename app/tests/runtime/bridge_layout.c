@@ -272,6 +272,7 @@ int main(void) {
     entry("play", GAME_SCREEN_PLAY);
     entry("paused", GAME_SCREEN_PAUSED);
     entry("results", GAME_SCREEN_RESULTS);
+    entry("garage", GAME_SCREEN_GARAGE);
 
     group("game_menu");
     entry("play", GAME_MENU_PLAY);
@@ -279,10 +280,12 @@ int main(void) {
     entry("resume", GAME_MENU_RESUME);
     entry("restart", GAME_MENU_RESTART);
     entry("title", GAME_MENU_TITLE);
+    entry("garage", GAME_MENU_GARAGE);
     entry("shake", GAME_MENU_SHAKE);
     entry("camera", GAME_MENU_CAMERA);
     entry("wide", GAME_MENU_WIDE);
     entry("arena", GAME_MENU_ARENA);
+    entry("car", GAME_MENU_CAR);
 
     group("arena");
     entry("boardwalk", ARENA_BOARDWALK);
@@ -310,6 +313,9 @@ int main(void) {
     entry("chain", GAME_HUD_CHAIN);
     entry("threat", GAME_HUD_THREAT);
     entry("threat_at", GAME_HUD_THREAT_AT);
+    entry("speed_marks", GAME_HUD_SPEED_MARKS);
+    entry("armour_marks", GAME_HUD_ARMOUR_MARKS);
+    entry("grip_marks", GAME_HUD_GRIP_MARKS);
     entry("cars", GAME_HUD_CARS);
     entry("sound", GAME_HUD_SOUND);
 
@@ -324,6 +330,7 @@ int main(void) {
     entry("angle", GAME_HUD_CAR_ANGLE);
     entry("far", GAME_HUD_CAR_FAR);
     entry("temper", GAME_HUD_CAR_TEMPER);
+    entry("kind", GAME_HUD_CAR_KIND);
     entry("size", GAME_HUD_CAR_SIZE);
 
     group("game_cue");

@@ -91,7 +91,10 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
     float top = car_get_spec(car->kind)->speed;
     float pace = clampf(speed / top, 0.0f, 1.5f);
     bool far = follow->mode == FOLLOW_FAR;
-    float distance = (far ? 9.4f : 6.6f) + pace * 1.1f + (car->boosting ? 1.0f : 0.0f);
+    // A long car would fill the picture. A short one may look small: it is.
+    float longer = fmaxf(0.0f, car_get_spec(car->kind)->half_length - 2.35f);
+    float distance =
+        longer * 1.6f + (far ? 9.4f : 6.6f) + pace * 1.1f + (car->boosting ? 1.0f : 0.0f);
     float height = far ? 4.6f : 2.9f;
     float fov = 0.98f + 0.16f * pace + (car->boosting ? 0.13f : 0.0f);
     float lean = -car->steer * pace * 0.9f; // the way it turns comes into view

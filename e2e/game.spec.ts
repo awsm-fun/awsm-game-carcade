@@ -347,3 +347,43 @@ test('another arena is loaded when a match in it starts', async ({ page }) => {
   await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
   expect(errors).toEqual([]);
 });
+
+// Choosing a car with the keys and with the mouse, driving it, and finding it again later.
+test('the garage: another car, and it is remembered', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
+  page.on('pageerror', (e) => problems.push(e.message));
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  const name = page.locator('.screen .heading');
+
+  await page.goto(GAME);
+  await screen('title');
+  await page.getByRole('button', { name: 'Garage Marlin' }).click();
+  await screen('garage');
+  await expect(name).toHaveText('Marlin');
+  await expect(page.getByRole('img', { name: 'Armour: 3 of 5' })).toBeVisible();
+  await page.keyboard.press('ArrowLeft'); // round to the last one
+  await expect(name).toHaveText('Comet');
+  await page.keyboard.press('KeyD');
+  await expect(name).toHaveText('Marlin');
+  await page.getByRole('button', { name: 'Next car' }).click();
+  await expect(name).toHaveText('Zest');
+  await expect(page.getByRole('img', { name: 'Armour: 1 of 5' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await screen('title');
+
+  await page.reload();
+  await screen('title');
+  await page.getByRole('button', { name: 'Garage Zest' }).click();
+  await screen('garage');
+  await expect(name).toHaveText('Zest');
+  await page.keyboard.press('Enter'); // drive it
+  await screen('play');
+  const mine = await page.evaluate(async (path) => {
+    const { HUD, CAR } = await import(path);
+    const { hud } = (window as any).__awsm;
+    return hud[HUD.CARS + hud[HUD.ME] * CAR.SIZE + CAR.KIND] as number;
+  }, './layout.js');
+  expect(mine).toBe(1);
+  expect(problems).toEqual([]);
+});

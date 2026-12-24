@@ -2,9 +2,9 @@
 // compares the two (tools/check-bridge.mjs), so they can't drift apart.
 export const LAYOUT = {
   // game_screen
-  game_screen: { TITLE: 0, PLAY: 1, PAUSED: 2, RESULTS: 3 },
+  game_screen: { TITLE: 0, PLAY: 1, PAUSED: 2, RESULTS: 3, GARAGE: 4 },
   // GAME_MENU_*
-  game_menu: { PLAY: 1, PAUSE: 2, RESUME: 3, RESTART: 4, TITLE: 5, SHAKE: 16, CAMERA: 17, WIDE: 18, ARENA: 19 },
+  game_menu: { PLAY: 1, PAUSE: 2, RESUME: 3, RESTART: 4, TITLE: 5, GARAGE: 6, SHAKE: 16, CAMERA: 17, WIDE: 18, ARENA: 19, CAR: 20 },
   // ARENA_*
   arena: { BOARDWALK: 0, PROVING: 1 },
   // GAME_HUD_*: where each number is
@@ -30,8 +30,11 @@ export const LAYOUT = {
     CHAIN: 24,
     THREAT: 25,
     THREAT_AT: 26,
-    CARS: 27,
-    SOUND: 67, // for audio/mixer/src/layout.rs
+    SPEED_MARKS: 27,
+    ARMOUR_MARKS: 28,
+    GRIP_MARKS: 29,
+    CARS: 30,
+    SOUND: 74, // for audio/mixer/src/layout.rs
   },
   // GAME_HUD_CAR_*: the same for each car
   game_hud_car: {
@@ -45,7 +48,8 @@ export const LAYOUT = {
     ANGLE: 7,
     FAR: 8,
     TEMPER: 9,
-    SIZE: 10,
+    KIND: 10,
+    SIZE: 11,
   },
   // GAME_CUE_*: what follows a cue's place
   game_cue: { CAR: 0, OTHER: 1, NORMAL: 2, MADE_OF: 5 },
