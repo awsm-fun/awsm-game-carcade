@@ -456,6 +456,25 @@ test('sound that does not load is only missing', async ({ page }) => {
   expect(said).toEqual([expect.stringContaining('No sound: CompileError')]);
 });
 
+test('the Drydock comes after Neon Mile, and can be played', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
+  page.on('pageerror', (e) => problems.push(e.message));
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  const arena = page.getByRole('button', { name: /^Arena/ });
+
+  await page.goto(GAME);
+  await screen('title');
+  await arena.click();
+  await arena.click();
+  await expect(arena).toContainText('The Drydock');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.locator('#loading .subtitle')).toHaveText('The Drydock');
+  await screen('play');
+  await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
+  expect(problems).toEqual([]);
+});
+
 // Choosing a car with the keys and with the mouse, driving it, and finding it again later.
 test('the garage: another car, and it is remembered', async ({ page }) => {
   const problems: string[] = [];
