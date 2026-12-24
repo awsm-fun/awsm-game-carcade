@@ -35,8 +35,11 @@ static void begin(void) {
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
     for (int c = 0; c < SIM_CARS; ++c) {
         match->cars[c].health = 25.0f; // so that there are wrecks
+        // Everyone has three kinds, and all kinds are there.
         match->cars[c].weapon = SIM_WEAPON_ROCKET;
-        match->cars[c].ammo[SIM_WEAPON_ROCKET] = 9;
+        match->cars[c].ammo[SIM_WEAPON_ROCKET] = 3;
+        match->cars[c].ammo[c % 2 == 0 ? SIM_WEAPON_GUM : SIM_WEAPON_SKYROCKET] = 5;
+        match->cars[c].ammo[c < 2 ? SIM_WEAPON_ZAPPER : SIM_WEAPON_REMOTE] = 5;
     }
 }
 
@@ -250,7 +253,7 @@ static void test_wrong_guesses(network net) {
     // ...and everything else that happened was said, too. A little more than that
     // was: what was guessed wrong can't be taken back.
     int extra = 0;
-    for (uint32_t type = 0; type <= SIM_EVENT_PHASE; ++type) {
+    for (uint32_t type = 0; type <= SIM_EVENT_SNAP; ++type) {
         for (int car = -1; car < SIM_CARS; ++car) {
             int happened = 0, said = 0;
             for (int i = 0; i < event_count; ++i) {
@@ -416,6 +419,19 @@ static float beside(const fixture *f, int car) {
     return b3Distance((b3Vec3){at.x, at.y, at.z}, is);
 }
 
+static sim_shot bomb_on(int car) {
+    b3Vec3 place = {0.0f, 0.8f, 0.0f};
+    return (sim_shot){.live = true,
+                      .kind = SIM_WEAPON_REMOTE,
+                      .owner = 3,
+                      .target = -1,
+                      .stuck = true,
+                      .on = (int8_t)car,
+                      .age = 30,
+                      .normal = place,
+                      .position = b3Add(sim_get()->cars[car].position, place)};
+}
+
 static void test_a_correction_glides(void) {
     fixture *f = fixture_new();
     sim_input guess[SIM_CARS] = {0}, right[SIM_CARS] = {0};
@@ -441,6 +457,9 @@ static void test_a_correction_glides(void) {
     CHECK(wrong > 0.3f && wrong < 4.0f);
     // The picture didn't move backwards, and doesn't jump with the next tick...
     CHECK(replay_show(&f->runtime, &f->runtime.game, 0) == 0);
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->cars[1].gummed = 60;
+    match->shots[0] = bomb_on(1);
     replay_step(&f->runtime, right);
     CHECK(replay_show(&f->runtime, &f->runtime.game, 0) == 1);
     CHECK(beside(f, 1) > 0.4f * wrong && beside(f, 1) < wrong);
@@ -450,6 +469,14 @@ static void test_a_correction_glides(void) {
     vec3 wheel = runtime_get_slot(&f->runtime, SLOT_WHEELS + SIM_WHEELS)->position;
     CHECK(vec3_length(vec3_sub(car, wheel)) < 2.5f);
     CHECK_NEAR(replay_car(1).position.x, car.x, 1e-4);
+    // ...and so does what sticks to it...
+    vec3 gum = runtime_get_slot(&f->runtime, SLOT_GUMMED + 1)->position;
+    CHECK(runtime_get_slot(&f->runtime, SLOT_GUMMED + 1)->active);
+    CHECK(vec3_length(vec3_sub(car, gum)) < 0.01f);
+    vec3 bomb = runtime_get_slot(&f->runtime, SLOT_SHOTS)->position;
+    CHECK(match->shots[0].live && match->shots[0].on == 1);
+    CHECK_NEAR(vec3_length(vec3_sub(bomb, car)),
+               b3Distance(match->shots[0].position, sim_get()->cars[1].position), 0.01);
     // ...and a tenth of a second later it is where it belongs.
     for (int t = 0; t < 6; ++t) {
         replay_step(&f->runtime, right);
@@ -514,6 +541,30 @@ static void test_shots_dont_change_places(void) {
     fixture_free(f);
 }
 
+// A bomb on a fast car goes along smoothly, also when there are fewer pictures than
+// ticks.
+static void test_a_bomb_rides_along(void) {
+    fixture *f = fixture_new();
+    sim_input drive[SIM_CARS] = {{.drive = 127}};
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    b3Body_SetLinearVelocity(match->cars[0].body,
+                             b3RotateVector(match->cars[0].rotation, (b3Vec3){0.0f, 0.0f, 35.0f}));
+    match->shots[0] = bomb_on(0);
+    for (int i = 0; i < 8; ++i) {
+        vec3 was = runtime_get_slot(&f->runtime, SLOT_SHOTS)->position;
+        shown(f);
+        replay_step(&f->runtime, drive);
+        replay_step(&f->runtime, drive);
+        replay_show(&f->runtime, &f->runtime.game, 0);
+        const runtime_slot *bomb = runtime_get_slot(&f->runtime, SLOT_SHOTS);
+        if (i > 0) { // the first time it is new
+            CHECK(vec3_length(vec3_sub(bomb->position, was)) > 1.0f);
+            CHECK(!bomb->teleported);
+        }
+    }
+    fixture_free(f);
+}
+
 // A whole match of four busy cars fits, with room to spare.
 static void test_saves_fit(void) {
     size_t most = 0;
@@ -538,6 +589,7 @@ int main(void) {
     test_a_correction_glides();
     test_a_leap_doesnt_glide();
     test_shots_dont_change_places();
+    test_a_bomb_rides_along();
     test_saves_fit();
     return check_report();
 }

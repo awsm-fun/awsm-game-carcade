@@ -98,8 +98,18 @@ void smooth_draw(smooth_state *smooth, runtime_state *runtime, float dt) {
             body->turn = b3Quat_identity;
         }
         if (i < SIM_CARS) {
-            move_slot(runtime, (uint32_t)(SLOT_CARS + i), body, body->was);
-            move_slot(runtime, (uint32_t)(SLOT_SHIELDS + i), body, body->was);
+            // The car, and all that is on it.
+            static const int ON_A_CAR[] = {SLOT_CARS, SLOT_SHIELDS, SLOT_BURNS, SLOT_TURBOS,
+                                           SLOT_GUMMED};
+            for (size_t s = 0; s < sizeof ON_A_CAR / sizeof ON_A_CAR[0]; ++s) {
+                move_slot(runtime, (uint32_t)(ON_A_CAR[s] + i), body, body->was);
+            }
+            for (int s = 0; s < SIM_SHOTS; ++s) {
+                const sim_shot *shot = &sim_get()->shots[s];
+                if (shot->live && shot->stuck && shot->on == i) {
+                    move_slot(runtime, (uint32_t)(SLOT_SHOTS + s), body, body->was);
+                }
+            }
             for (int w = 0; w < SIM_WHEELS; ++w) {
                 move_slot(runtime, (uint32_t)(SLOT_WHEELS + i * SIM_WHEELS + w), body, body->was);
             }

@@ -81,6 +81,9 @@ uint32_t replay_waiting(void) {
 static void cut_shots(runtime_state *runtime, const vec3 before[SIM_SHOTS], uint32_t ticks) {
     for (int i = 0; i < SIM_SHOTS; ++i) {
         const sim_shot *shot = &sim_get()->shots[i];
+        if (shot->stuck && (shot->on >= 0 || shot->age <= ticks)) {
+            continue; // it goes where the car goes, or has just come to rest
+        }
         const runtime_slot *slot = runtime_get_slot(runtime, (uint32_t)(SLOT_SHOTS + i));
         float flown = b3Length(shot->velocity) * (float)ticks / (float)SIM_HZ;
         float moved = vec3_length(vec3_sub(slot->position, before[i]));
