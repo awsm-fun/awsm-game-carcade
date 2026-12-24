@@ -254,15 +254,29 @@ def drydock():
     scene = Scene("drydock", white_haze.settings())
     white_haze.light(scene)
     shader = shaders.add(scene)
-    art = port.build()
+    art, far = port.build(), port.far_away()
     shaded(art)
-    for name, mesh in solid(art).items():
-        scene.mesh(f"dock_{name}", mesh, roughness=0.85)
+    near, distant = solid(art), solid(far)
+
+    # Damp from the haze: the asphalt mirrors the white sky.
+    scene.mesh("dock_asphalt", near["asphalt"], **{**surface(scene, "asphalt", 6.0, 0.55), "roughness": 0.85})
+    scene.mesh("dock_concrete", near["concrete"], **surface(scene, "concrete", 5.0, 0.8))
+    scene.mesh("dock_boxes", near["ribbed"], **surface(scene, "ribbed", port.BOX, 1.0, worn=False))
+    scene.mesh("dock_steel", near["steel"], **surface(scene, "paint", 3.0, 0.5, worn=False))
+    scene.mesh("dock_paint", near["paint"], **surface(scene, "paint", 3.0, 0.3, worn=False))
+    scene.mesh("dock_metal", near["metal"], metallic=1.0, roughness=0.4)
+    scene.mesh("dock_glass", near["glass"], roughness=0.08)
+    scene.mesh("dock_matte", together(near, MATTE), roughness=0.9)
+    scene.mesh("dock_glow", art["glow"].add(near["lit"]), **glowing(shader, 1.6))
+    scene.mesh("dock_rubber", port.old_rubber(), shader=shader["skid"], uniforms={"age": ("f32", 0.35)}, shadow=False)
+    scene.mesh("harbour", together(distant, distant), roughness=1.0, shadow=False)
 
     for name, part in (("crane_bridge", port.bridge()), ("crane_trolley", port.trolley()), ("crane_magnet", port.magnet())):
         scene.group(name, template=True)
-        for surface_name, mesh in part.surfaces.items():
-            scene.mesh(surface_name, mesh, group=name, roughness=0.5)
+        for kind, mesh in part.surfaces.items():
+            look = {"steel": surface(scene, "paint", 3.0, 0.5, worn=False), "paint": {"roughness": 0.5}, "glass": {"roughness": 0.08},
+                    "glow": glowing(shader, 5.0)}[kind]
+            scene.mesh(kind, mesh, group=name, **look)
     scene.mesh("crane_cables", port.cables(), template=True, shader=shader["rope"], uniforms={"whole": ("f32", port.CABLE), "long": ("f32", port.CABLE)})
     scene.mesh("crane_mark", port.mark(), template=True, **glowing(shader))
 

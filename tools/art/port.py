@@ -5,92 +5,679 @@ of reach.
 """
 
 import math
+import random
 
 import drydock
 from bundle import Mesh
-from drydock import DEEP, DOCK, EAST, LOW, NORTH, SOUTH, WEST
-from kit import Art, beam, lathe, shade, tube
+from drydock import BOX, DECK, DEEP, DOCK, EAST, HOLD, LEDGE, LOW, NORTH, ROW_A, ROW_B, ROW_C, SHIP, SOUTH, TOWER, WEST
+from kit import Art, beam, grid, lathe, shade, text, tube, width
 from layout import quat
-from pier import DARK, STEEL, WHITE
+from pier import DARK, STEEL, WHITE, quad, ribbon
 
-CONCRETE, HULL, DECKS, YELLOW = (0.62, 0.63, 0.62), (0.30, 0.055, 0.040), (0.20, 0.29, 0.27), (0.86, 0.55, 0.04)
-STACKS = ((0.36, 0.13, 0.09), (0.13, 0.23, 0.32), (0.42, 0.38, 0.30), (0.17, 0.28, 0.23), (0.45, 0.27, 0.12))
-RAIL_Z = 58.0  # the crane's bridge reaches from one rail to the other
+# Quiet colours, one for each block of containers. What shouts here are cars and pickups.
+BRICK, SLATE, SAND, MOSS, OCHRE, CHALK, PLUM = ((0.36, 0.125, 0.085), (0.115, 0.205, 0.290), (0.46, 0.40, 0.30), (0.150, 0.250, 0.200),
+                                                (0.44, 0.27, 0.11), (0.58, 0.58, 0.54), (0.22, 0.13, 0.17))
+STACKS = (SLATE, BRICK, MOSS, SAND, SLATE, OCHRE, CHALK, BRICK, PLUM, MOSS)
+CONCRETE, WET = (0.92, 0.93, 0.92), (1.0, 1.0, 1.0)
+HULL, RED_LEAD, DECKS, IVORY = (0.075, 0.115, 0.150), (0.33, 0.095, 0.065), (0.20, 0.265, 0.245), (0.78, 0.77, 0.72)
+YELLOW, FADED = (0.80, 0.50, 0.04), (0.62, 0.60, 0.54)
+OCHRE_PAINT = (0.52, 0.34, 0.07)
+INK = (0.030, 0.034, 0.040)
+
+LONG, WIDE = 12.2, 2.5  # a container
 BEAM = 27.0  # as CRANE_BEAM in app/src/game/view.c
 CABLE = 12.0  # m, as long as its mesh is
 MARK = 4.0  # half as wide as a mark, CRANE_WIDE
 
-LOOKS = {
-    "quay": CONCRETE, "low_road": CONCRETE, "low_ramp": CONCRETE, "dock_floor": shade(CONCRETE, 0.6), "bank": CONCRETE, "edge": shade(CONCRETE, 0.8),
-    "kerb": WHITE, "hull": HULL, "hold": HULL, "bulwark": WHITE, "tower": WHITE, "kicker": DECKS,
-}
+
+# ── Containers ─────────────────────────────────────────────────────────────
 
 
-def stripes(art, x0, x1, z0, z1, y, out):
+def sheet(art, surface, origin, along, up, color, step=2.45, uv=None):
+    """A flat face from `origin`, seen from along x up, in pieces so that shade can vary."""
+    la, lu = math.hypot(*along), math.hypot(*up)
+    nu, nv = max(1, round(la / step)), max(1, round(lu / 1.5))
+    ax, ux = [c / la for c in along], [c / lu for c in up]
+    dot = lambda p, q: sum((p[i] - origin[i]) * q[i] for i in range(3))
+    place = uv or (lambda a, b: (a, lu - b))
+    art[surface].add(grid(origin, along, up, nu, nv, color, lambda p: place(dot(p, ax), dot(p, ux))))
+
+
+def bar(art, x0, x1, y0, y1, z0, z1, color, faces="xXyYzZ", surface="steel"):
+    half = ((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2)
+    art.put(surface, beam(half, 0, color, faces=faces), ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+
+
+def side(art, x0, x1, y0, z, out, color):
+    """The long side of a container, looking along `out` (+1: +Z)."""
+    y1, frame = y0 + BOX, shade(color, 0.78)
+    a, b = (x0, x1) if out > 0 else (x1, x0)
+    inner = z - out * 0.06
+    sheet(art, "ribbed", (a, y0 + 0.14, inner), (b - a, 0, 0), (0, BOX - 0.24, 0), color, uv=lambda p, q: (p + x0 * 0.37 + y0, BOX - 0.1 - q))
+    face = "zZ"[out > 0]
+    lo, hi = sorted((inner - out * 0.02, z))
+    bar(art, x0, x1, y0, y0 + 0.16, lo, hi, frame, face + "Y")
+    bar(art, x0, x1, y1 - 0.12, y1, lo, hi, frame, face + "y")
+    for x in (x0, x1 - 0.16):
+        bar(art, x, x + 0.16, y0 + 0.16, y1 - 0.12, lo, hi, frame, face + "xX")
+
+
+def end(art, x, out, y0, z0, z1, color, doors=True):
+    """Its short side, looking along X: doors with their bars, or nothing but ribs."""
+    y1, frame, inner = y0 + BOX, shade(color, 0.78), x - out * 0.06
+    a, b = (z1, z0) if out > 0 else (z0, z1)
+    face = "xX"[out > 0]
+    lo, hi = sorted((inner - out * 0.02, x))
+    sheet(art, "steel" if doors else "ribbed", (inner, y0 + 0.14, a), (0, 0, b - a), (0, BOX - 0.24, 0), shade(color, 0.96), 1.3)
+    bar(art, lo, hi, y0, y0 + 0.16, z0, z1, frame, face + "Y")
+    bar(art, lo, hi, y1 - 0.12, y1, z0, z1, frame, face + "y")
+    for z in (z0, z1 - 0.13):
+        bar(art, lo, hi, y0 + 0.16, y1 - 0.12, z, z + 0.13, frame, face + "zZ")
+    if doors:
+        middle = (z0 + z1) / 2
+        bar(art, lo, hi, y0 + 0.16, y1 - 0.12, middle - 0.02, middle + 0.02, INK, face)
+        for z in (-0.85, -0.38, 0.38, 0.85):
+            bar(art, lo, hi, y0 + 0.2, y1 - 0.15, middle + z - 0.022, middle + z + 0.022, shade(STEEL, 0.9), face + "zZ")
+
+
+def roof(art, x0, x1, y, z0, z1, color):
+    """What one drives on: flush with the piece."""
+    sheet(art, "ribbed", (x0, y, z1), (x1 - x0, 0, 0), (0, 0, z0 - z1), shade(color, 0.95), uv=lambda p, q: (p + z0, 0.25 + q * 0.94))
+    for z in (z0, z1 - 0.10):
+        bar(art, x0, x1, y, y + 0.004, z, z + 0.10, shade(color, 0.7), "Y")
+    for x in (x0, x1 - 0.12):
+        bar(art, x, x + 0.12, y, y + 0.005, z0, z1, shade(color, 0.7), "Y")
+
+
+def tint(r, color):
+    return shade(color, r.uniform(0.82, 1.14))
+
+
+def cut(a, b):
+    """Where one container ends and the next begins."""
+    whole = max(1, round((b - a) / LONG)) if b - a > 9 else 1
+    return [a + (b - a) * i / whole for i in range(whole + 1)]
+
+
+def stack(art, piece, index):
+    (x, y, z), (hx, hy, hz) = piece.position, piece.half
+    x0, x1, top, z0, z1 = x - hx, x + hx, y + hy, z - hz, z + hz
+    r = random.Random(index * 7 + 1)
+    high, joints = round(top / BOX), cut(x0, x1)
+    family = STACKS[index % len(STACKS)], STACKS[(index * 3 + 4) % len(STACKS)]
+    for level in range(high):
+        y0 = level * BOX
+        for i, (a, b) in enumerate(zip(joints, joints[1:])):
+            colors = [tint(r, family[0] if r.random() < 0.72 else family[1]) for _ in range(3)]
+            side(art, a, b, y0, z0, -1, colors[0])
+            side(art, a, b, y0, z1, 1, colors[2])
+            for lane, color in enumerate(colors):
+                w0, w1 = z0 + lane * (z1 - z0) / 3, z0 + (lane + 1) * (z1 - z0) / 3
+                if i == 0:
+                    end(art, a, -1, y0, w0 + 0.01, w1 - 0.01, color, r.random() < 0.7)
+                if i == len(joints) - 2:
+                    end(art, b, 1, y0, w0 + 0.01, w1 - 0.01, color, r.random() < 0.7)
+                if level == high - 1:
+                    roof(art, a, b, top, w0 + 0.01, w1 - 0.01, color)
+
+
+def tunnel(art):
+    """Open containers one can drive through, their doors folded back."""
+    z0, z1 = ROW_B
+    x0, x1 = -7.6, 16.8
+    for i, (a, b) in enumerate(zip(cut(x0, x1), cut(x0, x1)[1:])):
+        color = (OCHRE, BRICK)[i]
+        side(art, a, b, 0, z0, -1, color)
+        side(art, a, b, 0, z1, 1, color)
+        inside = shade(color, 0.55)
+        sheet(art, "ribbed", (b, 0, z0 + 0.3), (a - b, 0, 0), (0, BOX - 0.25, 0), inside)
+        sheet(art, "ribbed", (a, 0, z1 - 0.3), (b - a, 0, 0), (0, BOX - 0.25, 0), inside)
+        sheet(art, "ribbed", (a, BOX - 0.25, z0 + 0.3), (b - a, 0, 0), (0, 0, z1 - z0 - 0.6), shade(color, 0.5))
+        for lane in range(3):
+            w = z0 + lane * (z1 - z0) / 3
+            roof(art, a, b, BOX, w + 0.01, w + (z1 - z0) / 3 - 0.01, tint(random.Random(lane + i), color))
+    for x, out in ((x0, -1), (x1, 1)):  # a frame around each mouth
+        lo, hi = sorted((x, x - out * 0.4))
+        for z in ((z0, z0 + 0.3), (z1 - 0.3, z1)):
+            bar(art, lo - 0.001, hi + 0.001, 0, BOX - 0.25, *z, CHALK, "xXzZ")
+        bar(art, lo - 0.001, hi + 0.001, BOX - 0.25, BOX, z0, z1, CHALK, "xXy")
+
+
+def plate(art, piece, color=(0.40, 0.41, 0.40)):
+    """Steel laid across a gap, with a painted rim."""
+    x, y, z = piece.half
+    art.put("steel", beam((x, y, z), 0.02, color, step=2.5), frame=piece)
+    for s in (-1, 1):
+        art.put("steel", beam((x, 0.004, 0.12), 0, FADED, faces="Y"), (0, y + 0.004, s * (z - 0.14)), frame=piece)
+
+
+def slope(art, piece, color, surface="steel", lines=FADED, open_under=False):
+    """A wedge to drive up, with lines across that show how steep it is."""
+    x, y, z = piece.half
+    far = 2 * math.hypot(y, z)
+    n = max(2, round(far / 1.5))
+    art.put(surface, grid((-x, y, z), (2 * x, 0, 0), (0, -2 * y, -2 * z), max(1, round(x / 1.2)), n, color,
+                          lambda p: ((p[2] + z) / (2 * z) * far, p[0])), frame=piece)
+    for s in (-1, 1):
+        corners = [(s * x, -y, z), (s * x, -y, -z), (s * x, y, z)]
+        mesh = Mesh()
+        mesh.face(corners if s > 0 else corners[::-1], shade(color, 0.7), uvs=[(p[2], p[1]) for p in (corners if s > 0 else corners[::-1])])
+        art.put(surface, mesh, frame=piece)
+    back = Mesh()
+    back.face([(-x, -y, z), (x, -y, z), (x, y, z), (-x, y, z)], shade(color, 0.6))
+    art.put(surface, back, frame=piece)
+    angle = math.degrees(math.atan2(y, z))
+    for s in (-1, 1):
+        art.put("steel", beam((0.09, 0.004, far / 2), 0, lines, faces="Y"), (s * (x - 0.16), 0.006, 0), quat(0, angle), piece)
+    for i in range(1, round(far / 2.2)):  # treads
+        t = -1 + 2 * i / round(far / 2.2)
+        art.put("steel", beam((x - 0.4, 0.004, 0.05), 0, shade(color, 1.35), faces="Y"), (0, t * y + 0.006, t * z), quat(0, angle), piece)
+
+
+# ── Quays ──────────────────────────────────────────────────────────────────
+
+
+def yard(x, z):
+    """Where the ground is asphalt instead of concrete."""
+    return z < -8 or x < DOCK[0] - 8 and z < 56 or x > DOCK[1] + 7
+
+
+def ground(art, piece):
+    x0, x1 = piece.position[0] - piece.half[0], piece.position[0] + piece.half[0]
+    z0, z1 = piece.position[2] - piece.half[2], piece.position[2] + piece.half[2]
+    y, size, r = piece.position[1] + piece.half[1], 2.5, random.Random(int(x0 * 7 + z0))
+    nx, nz = math.ceil((x1 - x0) / size - 1e-6), math.ceil((z1 - z0) / size - 1e-6)
+    for i in range(nx):
+        for k in range(nz):
+            a, c = x0 + i * size, z0 + k * size
+            b, d = min(a + size, x1), min(c + size, z1)
+            dark = piece.tag == "quay" and yard((a + b) / 2, (c + d) / 2)
+            tone = r.uniform(0.94, 1.04) if dark else r.uniform(0.80, 1.05) * (0.8 if r.random() < 0.07 else 1.0)
+            color = shade(WET if dark else CONCRETE, tone * (0.62 if piece.tag == "dock_floor" else 1.0))
+            art["asphalt" if dark else "concrete"].face([(a, y, d), (b, y, d), (b, y, c), (a, y, c)], color,
+                                                        uvs=[(p, q) for p, q in ((a, d), (b, d), (b, c), (a, c))])
+
+
+def wall_down(art, x0, z0, x1, z1, top, bottom, color=CONCRETE):
+    """The dock's side, seen from its left as one goes from 0 to 1: steps of old concrete, and
+    dark where the water stood."""
+    along, high = (x1 - x0, 0, z1 - z0), top - bottom
+    n = max(1, round(math.hypot(x1 - x0, z1 - z0) / 5))
+    for a, b, dark in ((0, 0.22, 0.9), (0.22, 0.5, 0.62), (0.5, 1, 0.40)):
+        art["concrete"].add(grid((x0, top - b * high, z0), along, (0, (b - a) * high, 0), n, 1, shade(color, dark),
+                                 lambda p: (p[0] + p[2], p[1])))
+
+
+def quays(art):
+    x0, x1, z0, z1 = DOCK
+    floor = DEEP + 1
+    # Down to the low roads, and from these to the dock's floor.
+    for z, way in ((z0, 1), (z1, -1)):
+        a, b = (x0, x1) if way > 0 else (x1, x0)
+        wall_down(art, a, z, b, z, 0, LOW)
+        inner = z + way * LEDGE
+        wall_down(art, a, inner, b, inner, LOW, floor)
+    wall_down(art, x0, z1 - LEDGE, x0, z0 + LEDGE, 0, floor)
+    wall_down(art, x1, z0 + LEDGE, x1, z1 - LEDGE, 0, floor)
+
+
+def stripes(art, x0, x1, z0, z1, y):
     """Yellow and black beside an edge, on the ground: here it goes down."""
-    along = x1 - x0 > z1 - z0
-    count = round(max(x1 - x0, z1 - z0) / 1.5)
+    long_x = x1 - x0 > z1 - z0
+    count = max(1, round(max(x1 - x0, z1 - z0) / 1.2))
     for i in range(count):
-        color = YELLOW if i % 2 == 0 else DARK
-        a, b = i / count, (i + 1) / count
-        if along:
-            box = (x0 + (x1 - x0) * a, x0 + (x1 - x0) * b, z0, z1)
+        a, b, color = i / count, (i + 1) / count, YELLOW if i % 2 == 0 else INK
+        lean = 0.5
+        if long_x:
+            p, q = x0 + (x1 - x0) * a, x0 + (x1 - x0) * b
+            corners = [(p, z1), (q, z1), (min(q + lean, x1), z0), (min(p + lean, x1), z0)]
         else:
-            box = (x0, x1, z0 + (z1 - z0) * a, z0 + (z1 - z0) * b)
-        half = ((box[1] - box[0]) / 2, 0.006, (box[3] - box[2]) / 2)
-        art.put("plain", beam(half, 0, color, faces="Y"), ((box[0] + box[1]) / 2, y + 0.006, (box[2] + box[3]) / 2))
+            p, q = z0 + (z1 - z0) * a, z0 + (z1 - z0) * b
+            corners = [(x0, q), (x1, min(q + lean, z1)), (x1, min(p + lean, z1)), (x0, p)]
+        flat(art, corners, color, y + 0.012, "paint")
+
+
+def flat(art, corners, color, y=0.012, surface="paint"):
+    """Paint on the ground: corners (x, z), either way round."""
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(corners, corners[1:] + corners[:1]))
+    mesh = Mesh()
+    mesh.face([(x, y, z) for x, z in (corners if area < 0 else corners[::-1])], color)
+    art.put(surface, mesh)
 
 
 def edges(art):
     x0, x1, z0, z1 = DOCK
-    ledge = drydock.LEDGE
-    stripes(art, x0, x1, z0 - 1.6, z0 - 0.3, 0, -1)
-    stripes(art, x0, x1, z1 + 0.3, z1 + 1.6, 0, 1)
-    for x in ((x0 - 2.0, x0 - 0.7), (x1 + 0.7, x1 + 2.0)):
-        stripes(art, *x, z0 + ledge, z1 - ledge, 0, 0)
-    for z in ((z0 + ledge - 1.8, z0 + ledge - 0.5), (z1 - ledge + 0.5, z1 - ledge + 1.8)):
-        stripes(art, x0 + 20, x1 - 20, *z, LOW, 0)
+    stripes(art, x0, x1, z0 - 1.7, z0 - 0.6, 0)
+    stripes(art, x0, x1, z1 + 0.6, z1 + 1.7, 0)
+    for x in ((x0 - 2.0, x0 - 0.9), (x1 + 0.9, x1 + 2.0)):
+        stripes(art, *x, z0 + LEDGE, z1 - LEDGE, 0)
+    for z in ((z0 + LEDGE - 1.7, z0 + LEDGE - 0.6), (z1 - LEDGE + 0.6, z1 - LEDGE + 1.7)):
+        stripes(art, x0 + 20, HOLD[0], *z, LOW)
+        stripes(art, HOLD[1], x1 - 20, *z, LOW)
+
+
+def kerb(art, piece):
+    """Old concrete, its top painted white once."""
+    x, y, z = piece.half
+    art.put("concrete", beam((x, y, z), 0.05, shade(CONCRETE, 0.95), step=2.5), frame=piece)
+    art.put("paint", beam((max(x - 0.05, 0.02), 0.004, max(z - 0.05, 0.02)), 0, IVORY, faces="Y"), (0, y + 0.004, 0), frame=piece)
+
+
+def dashes(art, a, b, wide, color=FADED, dash=2.0, gap=2.6, y=0.012):
+    (ax, az), (bx, bz) = a, b
+    far = math.hypot(bx - ax, bz - az)
+    dx, dz = (bx - ax) / far, (bz - az) / far
+    at = 0.0
+    while at < far:
+        to = min(at + dash, far)
+        corners = [(ax + dx * t - dz * s, az + dz * t + dx * s) for t, s in ((at, -wide), (to, -wide), (to, wide), (at, wide))]
+        flat(art, corners, color, y)
+        at = to + gap
+
+
+def lying(art, words, size, x, z, yaw, color=FADED, y=0.014, surface="paint"):
+    """Letters on the ground, read by who drives along `yaw`."""
+    art.put(surface, text(words, size, 0.0, color), (x, y, z), quat(yaw + 180, 90))
+
+
+def markings(art):
+    lanes = ((-4.0, WEST + 6, EAST - 6), ((ROW_A[0] + ROW_B[1]) / 2, WEST + 14, EAST - 14), ((ROW_B[0] + ROW_C[1]) / 2, WEST + 24, EAST - 24), (-54.5, WEST + 6, EAST - 6))
+    for z, a, b in lanes:
+        dashes(art, (a, z), (b, z), 0.09)
+    dashes(art, (-68, -50), (-68, 58), 0.09)
+    dashes(art, (77, -50), (77, 58), 0.09)
+    dashes(art, (DOCK[0] + 4, 56), (DOCK[1] - 4, 56), 0.09)
+    for x, z, words in ((-66, -8, "A"), (-66, -29.7, "B"), (-66, -40, "C")):
+        lying(art, words, 4.2, x, z, 90)
+    for x, z, words in ((70, -20, "A"), (64, -35, "B")):
+        lying(art, words, 4.2, x, z, -90)
+    lying(art, "SLOW", 2.4, -72, 8, 0)
+    lying(art, "SLOWER", 2.0, 77, 14, 180)
+    # The old rails of a smaller crane, sunk into the quay.
+    for z in (DOCK[2] - 4.6, DOCK[3] + 4.0):
+        for s in (-0.10, 0.10):
+            flat(art, [(DOCK[0] - 6, z + s - 0.03), (DOCK[1] + 6, z + s - 0.03), (DOCK[1] + 6, z + s + 0.03), (DOCK[0] - 6, z + s + 0.03)], shade(STEEL, 0.8), 0.010, "metal")
+
+
+def squares(art):
+    """Where the crane takes things from, and where it sets them down: old paint, which
+    says it all the time. The light that comes before it grabs is crane_mark."""
+    layout = drydock.build()
+    for x, y, z in layout.marks:
+        corner(art, x, y + 0.014, z, MARK, (0.60, 0.20, 0.06), 0.22, 1.7)
+    for x, y, z in layout.drops:
+        if (x, z) in ((-40.5, 25), (65, 25)):
+            continue
+        corner(art, x, y + 0.014, z, 3.2, FADED, 0.12, 0.9)
+        for turn in (45, -45):
+            art.put("paint", beam((1.1, 0.003, 0.10), 0, FADED, faces="Y"), (x, y + 0.014, z), quat(turn))
+
+
+def corner(art, x, y, z, far, color, wide, long):
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            for w, d in ((long / 2, wide / 2), (wide / 2, long / 2)):
+                art.put("paint", beam((w, 0.003, d), 0, color, faces="Y"), (x + sx * (far - w), y, z + sz * (far - d)))
+
+
+# ── The walls around it ────────────────────────────────────────────────────
+
+
+def walls(art):
+    r = random.Random(12)
+    # West and east: containers, three high.
+    for x, out in ((WEST, 1), (EAST, -1)):
+        joints = [SOUTH + (NORTH - SOUTH) * i / 10 for i in range(11)]
+        bar(art, *sorted((x, x - out * 0.6)), 0, 0.3, SOUTH, NORTH, CONCRETE, "xXY", "concrete")
+        for level in range(3):
+            y0 = 0.3 + level * BOX
+            for i, (a, b) in enumerate(zip(joints, joints[1:])):
+                color = tint(r, STACKS[(i * 7 + level * 2 + (out > 0) * 3) % len(STACKS)] if r.random() < 0.8 else CHALK)
+                side_x(art, x, out, y0, a, b, color)
+    sheds(art)
+    sea_wall(art)
+
+
+def side_x(art, x, out, y0, z0, z1, color):
+    """Like `side`, for a wall that looks along X."""
+    part = Art(1)
+    side(part, -(z1 - z0) / 2, (z1 - z0) / 2, y0, 0.0, 1, color)
+    for name, mesh in part.surfaces.items():
+        art[name].add(mesh, (x, 0, (z0 + z1) / 2), quat(90 * out))
+
+
+def sheds(art):
+    """South: the workshops, their gates closed."""
+    r, z = random.Random(3), SOUTH
+    wide = (EAST - WEST) / 6
+    for i in range(6):
+        a, b = WEST + i * wide, WEST + (i + 1) * wide
+        color = (CHALK, SLATE, SAND, CHALK, MOSS, SAND)[i]
+        sheet(art, "ribbed", (a, 0.9, z - 0.05), (b - a, 0, 0), (0, 8.1, 0), color, 3.5, lambda p, q: (p, 2.7 - q * 0.31))
+        bar(art, a, b, 0, 0.9, z - 0.3, z, CONCRETE, "ZY", "concrete")
+        for s in (a, b - 0.3):
+            bar(art, s, s + 0.3, 0, 9, z - 0.2, z - 0.0, shade(color, 0.6), "ZxX")
+        # A gate, with a number over it.
+        middle, w = (a + b) / 2 + (-3 if i % 2 else 3), 4.2
+        sheet(art, "steel", (middle - w, 0, z - 0.02), (2 * w, 0, 0), (0, 6.0, 0), shade(color, 0.62), 2.1)
+        for k in range(1, 12):
+            bar(art, middle - w, middle + w, k * 0.5, k * 0.5 + 0.03, z - 0.02, z - 0.005, shade(color, 0.42), "Z")
+        for s in (-1, 1):
+            bar(art, middle + s * w - 0.15, middle + s * w + 0.15, 0, 6.2, z - 0.1, z, IVORY, "ZxX")
+        bar(art, middle - w - 0.15, middle + w + 0.15, 6.0, 6.3, z - 0.1, z, IVORY, "Zy")
+        art.put("paint", text(str(i + 1), 1.6, 0.0, IVORY), (middle, 7.4, z - 0.02))
+        # Windows under the roof, a few of them lit.
+        far = middle - w - 1.0 - a if i % 2 == 0 else b - (middle + w + 1.0)
+        start = a + 0.8 if i % 2 == 0 else middle + w + 1.2
+        for k in range(int((far - 0.6) / 2.0)):
+            px = start + k * 2.0
+            on = r.random() < 0.3
+            bar(art, px, px + 1.6, 5.4, 7.0, z - 0.04, z - 0.01, (0.62, 0.47, 0.28) if on else (0.10, 0.13, 0.15), "Z", "lit" if on else "glass")
+            bar(art, px - 0.08, px + 1.68, 5.3, 5.4, z - 0.05, z, IVORY, "ZY")
+    # Roofs like the teeth of a saw, behind the wall's top.
+    for i in range(14):
+        a = WEST + i * (EAST - WEST) / 14
+        mesh, w, high = Mesh(), (EAST - WEST) / 14, 3.4
+        mesh.face([(a, 9, z - 0.2), (a + w, 9, z - 0.2), (a + w, 9 + high, z - 0.2)], shade(CHALK, 0.8))
+        mesh.face([(a, 9, z - 0.2), (a + w, 9 + high, z - 0.2), (a + w, 9 + high, z - 14), (a, 9, z - 14)], shade(SLATE, 0.9))
+        mesh.face([(a + w, 9, z - 14), (a + w, 9 + high, z - 14), (a + w, 9 + high, z - 0.2), (a + w, 9, z - 0.2)], (0.30, 0.36, 0.40))
+        art.put("plain", mesh)
+
+
+def sea_wall(art):
+    """North: concrete against the sea, and the dock's name on it."""
+    z, n = NORTH, 14
+    for i in range(n):
+        a, b = WEST + (EAST - WEST) * i / n, WEST + (EAST - WEST) * (i + 1) / n
+        tone = 0.92 if i % 2 else 0.84
+        art["concrete"].add(grid((b, 0, z), (a - b, 0, 0), (0, 8.4, 0), 4, 4, shade(CONCRETE, tone), lambda p: (p[0], p[1])))
+        bar(art, b - 0.35, b + 0.35, 0, 8.4, z - 0.0, z + 0.2, shade(CONCRETE, 0.7), "z", "concrete")
+    bar(art, WEST, EAST, 8.4, 9.0, z - 0.02, z + 1.6, shade(CONCRETE, 1.05), "zyY", "concrete")
+    bar(art, WEST, EAST, 1.1, 1.5, z - 0.01, z, IVORY, "z", "paint")
+    for x, words in ((40, "DRYDOCK 7"), (-48, "DRYDOCK 7")):
+        art.put("paint", text(words, 3.4, 0.0, (0.16, 0.22, 0.27)), (x, 5.0, z - 0.03), quat(180))
+
+
+# ── The ship ───────────────────────────────────────────────────────────────
+
+
+def ship(art):
+    x0, x1, z0, z1 = SHIP
+    hx0, hx1, ceiling = HOLD
+    line = -0.4  # below it she is red
+    floor = LOW - 0.4
+
+    def plating(a, b, z, out, low, high, color):
+        p, q = (a, b) if out > 0 else (b, a)
+        n = max(1, round((high - low) / 1.7))
+        for i in range(n):
+            y0, y1 = low + (high - low) * i / n, low + (high - low) * (i + 1) / n
+            tone = 0.94 if i % 2 else 1.04
+            art["steel"].add(grid((p, y0, z), (q - p, 0, 0), (0, y1 - y0, 0), max(1, round((b - a) / 3)), 1, shade(color, tone), lambda v: (v[0], v[1])))
+
+    for z, out in ((z0, -1), (z1, 1)):
+        for a, b in ((x0, hx0), (hx1, x1)):
+            plating(a, b, z, out, floor, line, RED_LEAD)
+            plating(a, b, z, out, line + 0.35, DECK, HULL)
+            plating(a, b, z, out, line, line + 0.35, IVORY)
+        plating(hx0, hx1, z, out, ceiling, DECK, HULL)
+        # Down there she gets narrower. Only who falls comes near.
+        steps = ((LOW - 0.4, 0.0), (-7.5, 1.0), (-10.5, 3.2), (-12.0, 6.4))
+        for (ya, ina), (yb, inb) in zip(steps, steps[1:]):
+            za, zb = z - out * ina, z - out * inb
+            p, q = (x0, x1) if out > 0 else (x1, x0)
+            art["steel"].add(grid((p, yb, zb), (q - p, 0, 0), (0, ya - yb, za - zb), 24, 1, shade(RED_LEAD, 0.72), lambda v: (v[0], v[1])))
+    for x, out in ((x0, -1), (x1, 1)):
+        a, b = (z0, z1) if out < 0 else (z1, z0)
+        for low, high, color in ((-12.0, line, RED_LEAD), (line, line + 0.35, IVORY), (line + 0.35, DECK, HULL)):
+            art["steel"].add(grid((x, low, a), (0, 0, b - a), (0, high - low, 0), 8, max(1, round((high - low) / 2)), color, lambda v: (v[2], v[1])))
+    # Ribs of the plating, and anchors.
+    for x in range(int(x0) + 6, int(x1), 9):
+        if hx0 - 1 < x < hx1 + 1:
+            continue
+        for z, out in ((z0, -1), (z1, 1)):
+            bar(art, x - 0.05, x + 0.05, floor, DECK, *sorted((z, z + out * 0.012)), shade(HULL, 0.6), "zZ")
+    # The name, at the bow on both sides and on the stern.
+    for z, out in ((z0, -1), (z1, 1)):
+        art.put("paint", text("PATIENCE", 2.3, 0.0, IVORY), (x0 + 13.5, 3.6, z + out * 0.02), quat(0 if out > 0 else 180))
+    art.put("paint", text("PATIENCE", 2.0, 0.0, IVORY), (x1 + 0.02, 3.8, 25), quat(90))
+    art.put("paint", text("PATIENCE", 2.0, 0.0, IVORY), (x0 - 0.02, 3.8, 25), quat(-90))
+    # Her deck.
+    for i in range(12):
+        for k in range(3):
+            a, b = x0 + (x1 - x0) * i / 12, x0 + (x1 - x0) * (i + 1) / 12
+            c, d = z0 + (z1 - z0) * k / 3, z0 + (z1 - z0) * (k + 1) / 3
+            art["steel"].add(grid((a, DECK, d), (b - a, 0, 0), (0, 0, c - d), 3, 3, shade(DECKS, 0.92 + 0.12 * ((i * 5 + k * 3) % 4) / 3), lambda v: (v[2], v[0])))
+    for a, b in ((-24.0, -8.5), (-1.5, 8.5), (19.5, 36.0)):  # hatches, flush with it
+        for c, d in ((19.6, 19.85), (30.15, 30.4)):
+            bar(art, a, b, DECK, DECK + 0.008, c, d, IVORY, "Y", "paint")
+        for c in (a, b - 0.25):
+            bar(art, c, c + 0.25, DECK, DECK + 0.008, 19.6, 30.4, IVORY, "Y", "paint")
+    # Through her hold.
+    inside = (0.34, 0.36, 0.34)
+    sheet(art, "steel", (hx0, LOW, z1), (hx1 - hx0, 0, 0), (0, 0, z0 - z1), shade(DECKS, 0.8))
+    sheet(art, "steel", (hx0, ceiling, z0), (hx1 - hx0, 0, 0), (0, 0, z1 - z0), shade(inside, 0.7))
+    sheet(art, "steel", (hx0, LOW, z1), (0, 0, z0 - z1), (0, ceiling - LOW, 0), inside)
+    sheet(art, "steel", (hx1, LOW, z0), (0, 0, z1 - z0), (0, ceiling - LOW, 0), inside)
+    for i in range(6):
+        z = z0 + 1.2 + i * 3.3
+        for x, w in ((hx0, 1), (hx1, -1)):
+            bar(art, *sorted((x, x + w * 0.03)), LOW, ceiling, z, z + 0.25, shade(RED_LEAD, 1.2), "xXzZ")
+        bar(art, hx0 + 3, hx1 - 3, ceiling - 0.05, ceiling - 0.02, z + 0.8, z + 1.0, (1.0, 0.86, 0.62), "y", "glow")
+    for x0_, x1_ in ((hx0 - 0.35, hx0), (hx1, hx1 + 0.35)):  # a bright frame says that one can drive in
+        for z, out in ((z0, -1), (z1, 1)):
+            bar(art, x0_, x1_, LOW, ceiling + 0.35, *sorted((z, z + out * 0.015)), IVORY, "zZ", "paint")
+    for z, out in ((z0, -1), (z1, 1)):
+        bar(art, hx0, hx1, ceiling, ceiling + 0.35, *sorted((z, z + out * 0.015)), IVORY, "zZ", "paint")
+    # What she stands on.
+    for i in range(18):
+        x = x0 + 3 + i * (x1 - x0 - 6) / 17
+        for z in (22.2, 25, 27.8):
+            bar(art, x - 0.6, x + 0.6, DEEP + 1, -12.0, z - 0.8, z + 0.8, (0.26, 0.20, 0.14), "xXzZ", "plain")
+    house(art)
+
+
+def house(art):
+    """The white house with the bridge on top. Below it is as wide as its piece."""
+    x0, x1, z0, z1, top = TOWER
+    levels = 4
+    for i in range(levels):
+        y0, y1 = DECK + (top - DECK) * i / levels, DECK + (top - DECK) * (i + 1) / levels
+        for (ax, az), (bx, bz) in (((x0, z0), (x0, z1)), ((x0, z1), (x1, z1)), ((x1, z1), (x1, z0)), ((x1, z0), (x0, z0))):
+            along = (bx - ax, 0, bz - az)
+            far = math.hypot(along[0], along[2])
+            art["steel"].add(grid((ax, y0, az), along, (0, y1 - y0, 0), 4, 2, shade(IVORY, 1.0 - 0.03 * (i % 2)), lambda v: (v[0] + v[2], v[1])))
+            nx, nz = -(bz - az) / far, (bx - ax) / far
+            count = int(far / (1.9 if i == levels - 1 else 2.4))
+            for k in range(count):
+                t = (k + 0.5) / count
+                w, h, up = (0.78, 0.62, 1.45) if i == levels - 1 else (0.34, 0.34, 1.35)
+                yaw = math.degrees(math.atan2(nx, nz))
+                at = (ax + along[0] * t + nx * 0.02, y0 + up, az + along[2] * t + nz * 0.02)
+                art.put("glass", beam((w, h, 0.012), 0, (0.07, 0.10, 0.12), faces="Z"), at, quat(yaw))
+                art.put("steel", beam((w + 0.08, 0.05, 0.03), 0, shade(IVORY, 0.7), faces="yYZ"), (at[0], y0 + up - h - 0.05, at[2]), quat(yaw))
+    # Over everybody's head: the roof, a funnel, a mast.
+    bar(art, x0 - 0.6, x1 + 0.6, top, top + 0.25, z0 - 2.6, z1 + 2.6, IVORY)
+    art.put("steel", lathe([(1.9, 0), (1.75, 4.6), (1.6, 4.7), (0, 4.7)], (0.33, 0.10, 0.07), 20), (x1 - 3.4, top + 0.25, 25))
+    art.put("steel", lathe([(1.90, 2.2), (1.86, 3.4)], IVORY, 20), (x1 - 3.4, top + 0.25, 25))
+    art.put("steel", tube([(x0 + 3, top, 25), (x0 + 3, top + 7.5, 25)], 0.16, IVORY, 8))
+    for y, w in ((top + 4.6, 2.0), (top + 6.2, 1.1)):
+        bar(art, x0 + 2.92, x0 + 3.08, y, y + 0.14, 25 - w, 25 + w, IVORY)
+    bar(art, x0 + 2.7, x0 + 3.3, top + 3.0, top + 3.25, 23.4, 26.6, IVORY)
+
+
+def bulwark(art, piece):
+    x, y, z = piece.half
+    art.put("steel", beam((x, y, z), 0.04, IVORY, step=2.5), frame=piece)
+
+
+def gangway(art, piece):
+    x, y, z = piece.half
+    art.put("steel", beam((x, y, z), 0.03, (0.34, 0.36, 0.35), step=2.4), frame=piece)
+    for s in (-1, 1):  # light along its sides
+        art.put("steel", beam((0.12, 0.004, z), 0, IVORY, faces="Y"), (s * (x - 0.16), y + 0.004, 0), frame=piece)
+    for i in range(int(z / 0.6)):
+        art.put("steel", beam((x - 0.4, 0.004, 0.04), 0, (0.52, 0.53, 0.50), faces="Y"), (0, y + 0.004, -z + 0.6 + i * 1.2), frame=piece)
+
+
+def post(art, piece):
+    x, y, z = piece.half
+    art.put("steel", beam((x, y, z), 0.03, shade(HULL, 1.6), step=2.0), frame=piece)
+
+
+# ── Far away, nearly lost in the haze ──────────────────────────────────────
+
+
+def far_crane(art, x, z, yaw, size=1.0, color=(0.30, 0.34, 0.37), up=0.0):
+    """A ship-to-shore crane, its arm raised or out over the water."""
+    part, s = Art(2), size
+    leg = lambda a, b, w: part.put("plain", tube([tuple(c * s for c in a), tuple(c * s for c in b)], w * s, color, 4))
+    for px in (-9, 9):
+        for pz in (-9, 9):
+            leg((px, 0, pz), (px * 0.8, 40, pz), 0.9)
+        leg((px, 14, -9), (px, 14, 9), 0.7)
+        leg((px, 14, -9), (px * 0.8, 40, 9), 0.4)
+    for px in (-7, 7):
+        leg((px, 40, -9), (px, 40, 9), 0.9)
+    for px in (-2.5, 2.5):
+        leg((px, 41, -26), (px, 41, 12), 0.9)
+        far = 52
+        a = math.radians(up)
+        leg((px, 41, 12), (px, 41 + far * math.sin(a), 12 + far * math.cos(a)), 0.8)
+        leg((px, 58, 6), (px, 41 + 0.7 * far * math.sin(a), 12 + 0.7 * far * math.cos(a)), 0.25)
+        leg((px, 58, 6), (px, 41, -24), 0.25)
+        leg((px, 41, 9), (px, 58, 6), 0.7)
+    part.put("plain", beam((3 * s, 2.2 * s, 5 * s), 0, shade(color, 0.9)), (0, 43.5 * s, -18 * s))
+    for name, mesh in part.surfaces.items():
+        art[name].add(mesh, (x, 0, z), quat(yaw))
+
+
+def far_away():
+    art, r = Art(9), random.Random(4)
+    far_crane(art, 150, 120, -60, 1.0)
+    far_crane(art, 195, 40, -75, 1.05, up=72)
+    far_crane(art, 60, 160, 0, 0.95, up=74)
+    far_crane(art, -20, 175, 0, 1.0)
+    far_crane(art, -140, 130, 40, 1.0, up=70)
+    far_crane(art, -165, -20, 90, 0.9)
+    # A freighter at anchor, high with containers, and sheds behind the wall.
+    for x, z, yaw, size in ((-90, 210, 80, 1.0), (170, 190, 100, 1.2)):
+        part = Art(3)
+        part.put("plain", beam((9 * size, 8 * size, 60 * size), 0, (0.16, 0.20, 0.24)), (0, 6 * size, 0))
+        part.put("plain", beam((8 * size, 13 * size, 6 * size), 0, (0.62, 0.62, 0.60)), (0, 24 * size, -42 * size))
+        for i in range(9):
+            high = r.choice((3, 4, 5, 6))
+            part.put("plain", beam((8 * size, high * 1.3 * size, 4.6 * size), 0, shade(r.choice(STACKS), 1.1)), (0, (14 + high * 1.3) * size, (-28 + i * 10.4) * size))
+        for name, mesh in part.surfaces.items():
+            art[name].add(mesh, (x, 0, z), quat(yaw))
+    for i in range(16):
+        x = -230 + i * 30
+        w, h = r.uniform(10, 18), r.uniform(9, 22)
+        art.put("plain", beam((w, h, 12), 0, shade((0.36, 0.38, 0.40), r.uniform(0.8, 1.1))), (x, h - 4, -130 - r.uniform(0, 60)))
+    for x, z in ((-120, -110), (128, -96), (30, -150)):  # chimneys, tanks
+        art.put("plain", lathe([(3.0, 0), (2.2, 58), (0, 58)], (0.46, 0.44, 0.42), 12), (x, 0, z))
+    # Water all round it, which the haze swallows.
+    art.put("plain", grid((-900, -3, 900), (1800, 0, 0), (0, 0, -1800), 1, 1, (0.16, 0.19, 0.20)))
+    return art
+
+
+# ── All of it ──────────────────────────────────────────────────────────────
+
+
+def old_rubber():
+    """Where tyres have turned and braked before."""
+    r, mesh = random.Random(21), Mesh()
+    curves = [((-72, -20), (-70, -4), (-52, -4)), ((60, -4), (76, -2), (77, 18)), ((-60, -22), (-40, -21), (-10, -23)), ((74, 30), (76, 50), (56, 57)),
+              ((-70, 30), (-68, 54), (-44, 56)), ((66, -37), (76, -40), (75, -54)), ((-30, -3), (0, -5), (30, -3)), ((20, -55), (46, -53), (70, -56)),
+              ((-74, -40), (-72, -55), (-50, -55))]
+    for a, b, c in curves:
+        points = [tuple((1 - t) ** 2 * a[k] + 2 * t * (1 - t) * b[k] + t * t * c[k] for k in (0, 1)) for t in [i / 14 for i in range(15)]]
+        for s in (-0.75, 0.75):
+            moved = [(x + s * r.uniform(0.9, 1.1), z + s * 0.6) for x, z in points]
+            mesh.add(ribbon(moved, r.uniform(0.11, 0.15), 0.016))
+    return mesh
 
 
 def build():
     art = Art(5)
-    for i, piece in enumerate(drydock.build().pieces):
-        if piece.tag == "sky":
-            continue
-        color = LOOKS.get(piece.tag, STACKS[i % len(STACKS)])
-        if piece.shape == "WEDGE":
-            x, y, z = piece.half
-            mesh = Mesh()
-            mesh.face([(-x, -y, z), (x, -y, z), (x, y, z), (-x, y, z)], shade(color, 0.7))
-            mesh.face([(-x, -y, -z), (-x, y, z), (x, y, z), (x, -y, -z)], color)
-            for s in (-1, 1):
-                side = [(s * x, -y, z), (s * x, -y, -z), (s * x, y, z)]
-                mesh.face(side if s > 0 else side[::-1], shade(color, 0.8))
-            art.put("plain", mesh, frame=piece)
-        else:
-            art.put("plain", beam(piece.half, 0.04, color), frame=piece)
+    count = 0
+    for piece in drydock.build().pieces:
+        tag = piece.tag
+        if tag in ("quay", "low_road", "dock_floor"):
+            ground(art, piece)
+        elif tag == "stack":
+            stack(art, piece, count)
+            count += 1
+        elif tag == "plank":
+            plate(art, piece)
+        elif tag == "box_ramp":
+            slope(art, piece, (0.36, 0.37, 0.36))
+        elif tag == "kicker":
+            slope(art, piece, (0.30, 0.36, 0.38), lines=(0.70, 0.30, 0.08))
+        elif tag == "ramp_foot":
+            slope(art, piece, shade(HULL, 1.8))
+        elif tag == "low_ramp":
+            slope(art, piece, shade(CONCRETE, 0.92), "concrete")
+        elif tag == "bank":
+            slope(art, piece, shade(CONCRETE, 0.98), "concrete", IVORY)
+        elif tag == "kerb":
+            kerb(art, piece)
+        elif tag in ("bulwark", "scaffold_rail"):
+            bulwark(art, piece)
+        elif tag in ("gangway", "scaffold"):
+            gangway(art, piece)
+        elif tag == "post":
+            post(art, piece)
+    quays(art)
     edges(art)
+    tunnel(art)
+    ship(art)
+    walls(art)
+    markings(art)
+    squares(art)
     return art
-
-
 # ── The crane: its bridge runs along the dock, the trolley across it ───────
 
 
 def bridge():
+    """Two girders of steel, with the legs on the walls, where nobody drives."""
     art = Art(6)
-    for x in (-2.2, 2.2):
-        art.put("paint", beam((0.45, 0.9, RAIL_Z + 4), 0.05, YELLOW), (x, BEAM + 1.6, 1))
-    for z, y in ((SOUTH - 1, 9), (NORTH + 1, 9)):  # its legs stand on the walls
-        for x in (-5, 5):
-            art.put("paint", beam((0.5, (BEAM + 0.7 - y) / 2, 0.5), 0.05, YELLOW), (x, (BEAM + 0.7 + y) / 2, z))
-        art.put("paint", beam((6.2, 0.5, 0.6), 0.05, YELLOW), (0, y + 0.5, z))
-        art.put("paint", beam((6.2, 0.6, 0.5), 0.05, YELLOW), (0, BEAM + 0.6, z))
+    z0, z1, high = SOUTH - 3, NORTH + 3, 2.6
+    count = 22
+    step = (z1 - z0) / count
+    for x in (-2.3, 2.3):
+        for y in (BEAM + 0.8, BEAM + 0.8 + high):
+            art.put("steel", beam((0.32, 0.24, (z1 - z0) / 2), 0.03, OCHRE_PAINT), (x, y, (z0 + z1) / 2))
+        for i in range(count):
+            a, b = z0 + i * step, z0 + (i + 1) * step
+            lo, hi = (BEAM + 0.8, BEAM + 0.8 + high) if i % 2 == 0 else (BEAM + 0.8 + high, BEAM + 0.8)
+            art.put("steel", tube([(x, lo, a), (x, hi, b)], 0.13, shade(OCHRE_PAINT, 0.9), 5, caps=False))
+    for i in range(0, count + 1, 2):
+        art.put("steel", beam((2.0, 0.12, 0.12), 0, shade(OCHRE_PAINT, 0.85)), (0, BEAM + 0.8 + high, z0 + i * step))
+    for z in (SOUTH - 1, NORTH + 1):
+        for x in (-5.5, 5.5):
+            foot, head = (x, 9.6, z), (x * 0.45, BEAM + 0.8, z)
+            art.put("steel", tube([foot, head], 0.42, OCHRE_PAINT, 4))
+            art.put("steel", beam((1.1, 0.35, 0.45), 0.04, INK), (x, 9.35, z))
+        art.put("steel", beam((5.6, 0.32, 0.36), 0.03, OCHRE_PAINT), (0, 10.4, z))
+        art.put("steel", beam((3.6, 0.22, 0.26), 0.03, OCHRE_PAINT), (0, 19.0, z))
+        for s in (-1, 1):
+            art.put("steel", tube([(s * 5.2, 10.4, z), (-s * 3.4, 19.0, z)], 0.14, shade(OCHRE_PAINT, 0.9), 5, caps=False))
+    art.put("glow", beam((0.14, 0.14, 0.14), 0, (1.0, 0.10, 0.03)), (2.3, BEAM + 0.9 + high + 0.3, z0 + 2))
+    art.put("glow", beam((0.14, 0.14, 0.14), 0, (1.0, 0.10, 0.03)), (2.3, BEAM + 0.9 + high + 0.3, z1 - 2))
     return art
 
 
 def trolley():
+    """What runs along it: a winch, and a cabin with someone in it whom one never sees."""
     art = Art(7)
-    art.put("paint", beam((3.0, 0.5, 1.7), 0.06, shade(YELLOW, 0.8)), (0, 0.5, 0))
+    art.put("steel", beam((2.9, 0.28, 1.8), 0.05, shade(OCHRE_PAINT, 0.7)), (0, 0.35, 0))
+    for z in (-0.9, 0.9):
+        art.put("steel", tube([(-1.6, 1.0, z), (1.6, 1.0, z)], 0.42, (0.14, 0.14, 0.15), 12))
+    art.put("steel", beam((0.95, 1.0, 1.0), 0.06, IVORY), (0, -1.0, 2.9))
+    art.put("glass", beam((0.80, 0.55, 0.02), 0, (0.07, 0.10, 0.12)), (0, -1.05, 1.89))
+    for s in (-1, 1):
+        art.put("glass", beam((0.02, 0.55, 0.75), 0, (0.07, 0.10, 0.12)), (s * 0.96, -1.05, 2.8))
     return art
 
 
@@ -105,7 +692,7 @@ def cables():
 
 def magnet():
     art, r = Art(8), 1.4  # as PLATE in crane.c
-    art.put("paint", lathe([(0, 0), (r, 0), (r, 0.30), (r - 0.25, 0.5), (0, 0.5)][::-1], DARK, 28))
+    art.put("steel", lathe([(0, 0), (r, 0), (r, 0.30), (r - 0.25, 0.5), (0, 0.5)][::-1], DARK, 28))
     art.put("paint", lathe([(r + 0.02, 0.05), (r + 0.02, 0.24)], YELLOW, 28))
     art.put("paint", beam((1.1, 0.18, 1.1), 0.04, YELLOW), (0, 0.75, 0))
     return art
