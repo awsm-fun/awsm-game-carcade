@@ -124,7 +124,7 @@ tasks:
       - task: media:build
       # The release build includes the COOP/COEP shim unless COI=0 (see `vars`).
       - task: dom:build
-        vars: { COI: '{{if eq .COI "0"}}0{{else}}1{{end}}' }
+        vars: { COI: '{{if eq .COI "0"}}0{{else}}1{{end}}', PUBLIC: '1' }
       # Everything in dist/ is about to be public.
       - node tools/check-public.mjs --folder dist
 

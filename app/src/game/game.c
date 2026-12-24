@@ -4,9 +4,9 @@
 #include "game/game.h"
 
 #include <math.h>
-#include <stdio.h>
 #include <string.h>
 
+#include "game/connect.h"
 #include "game/follow.h"
 #include "game/hud.h"
 #include "game/online.h"
@@ -32,6 +32,7 @@ void game_init(runtime_state *runtime, game_state *game) {
     *game = (game_state){.skill = 2, .wide = 1.0f, .shake = 1.0f, .killer = -1};
     *runtime_get_camera(runtime) = camera_default();
     online_stop();
+    connect_init(runtime);
 }
 
 void game_scene_begin(runtime_state *runtime, game_state *game) {
@@ -162,26 +163,40 @@ void game_scene_ready(runtime_state *runtime, game_state *game) {
 // ── A match with others ────────────────────────────────────────────────────
 
 void game_message(runtime_state *runtime, game_state *game, const bridge_message *message,
-                  const uint8_t *bytes) {
-    if (message->type != ONLINE_START) {
-        online_message(message, bytes);
-        return;
+                  const uint8_t *bytes, double now_ms) {
+    (void)runtime;
+    (void)game;
+    connect_message(message, bytes, now_ms);
+}
+
+bool game_awake(void) {
+    return connect_awake();
+}
+
+void game_tend(runtime_state *runtime, game_state *game, double now_ms) {
+    (void)runtime;
+    (void)game;
+    connect_step(now_ms);
+}
+
+bool game_join(runtime_state *runtime, const online_setup *setup, const agree_host *host) {
+    game_state *game = &runtime->game;
+    if (!online_start(runtime, setup, host)) {
+        return false;
     }
-    online_setup setup;
-    if (message->length != sizeof setup) {
-        fprintf(stderr, "app: a match's setup has the wrong size\n");
-        return;
-    }
-    memcpy(&setup, bytes, sizeof setup);
-    if (!online_start(runtime, &setup)) {
-        fprintf(stderr, "app: a match's setup makes no sense\n");
-        return;
-    }
-    game->me = (int)setup.me;
+    game->me = (int)setup->me;
     game->screen = GAME_SCREEN_PLAY;
     if (runtime_scene_ready(runtime)) { // or else game_scene_ready() draws it
         game->asked = -1;
         draw_online(runtime, game);
+    }
+    return true;
+}
+
+void game_unjoin(runtime_state *runtime) {
+    online_stop();
+    if (runtime_scene_ready(runtime)) {
+        start_match(runtime, &runtime->game, GAME_SCREEN_TITLE);
     }
 }
 
@@ -219,6 +234,12 @@ void game_menu(runtime_state *runtime, game_state *game, uint32_t action, uint32
     }
     if (!runtime_scene_ready(runtime)) {
         return;
+    }
+    // Any of these starts something else instead.
+    bool leaves = action == GAME_MENU_PLAY || action == GAME_MENU_RESTART ||
+                  action == GAME_MENU_TITLE || action == GAME_MENU_GARAGE;
+    if (leaves && online_running()) {
+        connect_leave(NET_FINE);
     }
     switch (action) {
     case GAME_MENU_PLAY:
@@ -422,7 +443,10 @@ double game_advance(runtime_state *runtime, game_state *game, double now_ms) {
     }
     double moment = online_step(now_ms, input);
     if (replay_failed()) {
-        start_match(runtime, game, GAME_SCREEN_TITLE);
+        connect_leave(NET_ERROR_BROKEN);
+        if (online_running()) {
+            game_unjoin(runtime);
+        }
         return -1.0;
     }
     return moment;

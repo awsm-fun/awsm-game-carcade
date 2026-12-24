@@ -24,12 +24,13 @@ enum {
     LOBBY_PLAYERS = 1024,   // connected at once, playing or waiting
     LOBBY_PER_ADDRESS = 32, // of those, from one internet address
     LOBBY_MEMORY = 24,      // others a player's delay or refusal is remembered for
+    LOBBY_LEFT = 16,        // players a match remembers after their seat went to somebody else
 
     // Time limits, in ms
     LOBBY_LINK_TIME = 8000,       // to connect to each other and sign
     LOBBY_DRAW_TIME = 5000,       // to show the numbers under the seals
-    LOBBY_SEAT_TIME = 12000,      // for a newcomer to be voted in
     LOBBY_OPEN_TIME = 4000,       // a seat is open for this long after someone said so
+    LOBBY_SETTLE_TIME = 10000,    // for whoever got a seat, to connect and be counted by the others
     LOBBY_HELLO_TIME = 10000,     // to say hello after connecting
     LOBBY_SILENT_TIME = 90000,    // without a word, not even a ping
     LOBBY_NEW_WAIT = 10000,       // after this wait, a match may have several new accounts
@@ -110,8 +111,19 @@ typedef struct lobby_seat {
     // Finding somebody new for it
     uint8_t open_says; // bit i: seat i says it is open
     int64_t open_at;   // when somebody last said so
-    bool offered;      // `player` is a newcomer, not voted in yet
+    // Once it is offered to a newcomer, only the match decides: two say that they were
+    // voted in, or the time runs out. Until then nobody else gets it, also if the
+    // newcomer has gone or the owner is back. The vote may be over already, and we would
+    // give away what the match has given to somebody else.
+    bool offered;
     int64_t offered_at;
+    uint8_t offered_key[LOBBY_KEY_SIZE];
+    lobby_name offered_name;
+    // Whom seat i says the match has voted in, if bit i is set. Each voice for itself, so
+    // that a cheat can't take back what the others said.
+    uint8_t seated_says;
+    uint8_t seated_keys[LOBBY_SEATS][LOBBY_KEY_SIZE];
+    int64_t wanted_at;  // when the owner last asked for it meanwhile
     int64_t settled_at; // when somebody came to stay. The others may not know yet
 } lobby_seat;
 
@@ -123,6 +135,9 @@ struct lobby_match {
     uint8_t room[LOBBY_ROOM_SIZE];
     lobby_seat seats[LOBBY_SEATS];
     lobby_lineup lineup;
+    // Whose seat went to somebody else, by the first 8 bytes of their key.
+    uint64_t left[LOBBY_LEFT];
+    uint32_t left_next;
 };
 
 typedef struct lobby_state {

@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 
-export async function openTab(url: string) {
+// `script` runs in the page before anything else.
+export async function openTab(url: string, script = '') {
   const profile = await mkdtemp(join(tmpdir(), 'carcade-e2e-'));
   const browser = spawn(
     chromium.executablePath(),
@@ -52,8 +53,13 @@ export async function openTab(url: string) {
       return answer.result;
     };
 
-    const { targetId } = await send('Target.createTarget', { url });
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+    if (script) {
+      await send('Page.enable', {}, sessionId);
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: script }, sessionId);
+    }
+    await send('Page.navigate', { url }, sessionId);
     // Runs a function in the page, like Playwright's page.evaluate.
     const evaluate = async <T, A>(work: (argument: A) => T | Promise<T>, argument?: A): Promise<T> => {
       const expression = `(${work})(${JSON.stringify(argument)})`;

@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- A player without a picture, for browsers and computers that can't draw the game:
+     the real app and the real network code, and somebody who presses keys at random.
+     match.ts serves it beside the built game. -->
+<meta charset="utf-8" />
+<title>a player</title>
+<script type="module">
+  import { STORAGE_PREFIX } from './game.js';
+  import { Net } from './net.js';
+  import { Online } from './online.js';
+  import { Bridge, KEY } from './runtime/bridge.js';
+
+  let bridge = null;
+  const page = {
+    storage: {
+      get: (key) => localStorage.getItem(STORAGE_PREFIX + key),
+      set: (key, text) => localStorage.setItem(STORAGE_PREFIX + key, text),
+    },
+    sendMessage: (...message) => bridge?.sendMessage(...message) ?? false,
+  };
+  page.online = new Online(page.storage);
+  page.online.name ||= `Player ${Math.floor(Math.random() * 1000)}`;
+  new Net(page);
+  window.watchPlayer(page);
+
+  const worker = new Worker('./app/worker.js', { type: 'module' });
+  worker.onmessage = ({ data }) => {
+    if (data.type === 'ready') {
+      bridge = new Bridge(data.memory, data.bridgePtr);
+      page.onApp(data.build);
+      document.body.dataset.ready = 'yes';
+    } else if (data.type === 'messages') {
+      bridge.readMessages((...message) => page.onMessage(...message));
+    } else {
+      window.seen.errors.push(data.message);
+    }
+  };
+
+  const keys = [KEY.FORWARD, KEY.LEFT, KEY.RIGHT, KEY.HOP, KEY.FIRE, KEY.TURBO];
+  const chances = [0.85, 0.25, 0.25, 0.15, 0.4, 0.2];
+  setInterval(() => {
+    if (!bridge) return;
+    keys.forEach((key, i) => bridge.sendKey(key, Math.random() < chances[i]));
+    bridge.markFrame((performance.timeOrigin + performance.now()) * 1000);
+  }, 250);
+</script>
+<body></body>

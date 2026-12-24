@@ -8,11 +8,8 @@
 #include "game/replay.h"
 #include "sim/tuning.h"
 
-static_assert(sizeof(online_setup) == 200 && offsetof(online_setup, me) == 176,
-              "sent as it is by the page");
 static_assert(sizeof(sim_input) == AGREE_INPUT_BYTES && SIM_CARS == AGREE_PLAYERS);
 static_assert((int)REPLAY_SAVES == AGREE_SAVES && (int)SIM_HZ == AGREE_TICKS_PER_SECOND);
-static_assert(AGREE_PACKET_BYTES <= BRIDGE_MESSAGE_MAX);
 
 static constexpr uint32_t MATCH_TICKS = 5 * 60 * SIM_HZ;
 // The match goes on for three seconds after its end, to see how it ended.
@@ -59,27 +56,14 @@ static bool legal(const agree_input *input) {
     return is.steer >= -127 && is.drive >= -127 && is.buttons < SIM_BUTTON_HORN << 1;
 }
 
-// ── And of the page ────────────────────────────────────────────────────────
-
-static void send(void *context, uint32_t to, const uint8_t *bytes, uint32_t length) {
-    (void)context;
-    runtime_send_message(online.runtime,
-                         &(bridge_message){.length = length, .type = ONLINE_SEND, .u = {to}}, bytes,
-                         true);
-}
-
-static void sign(void *context, uint32_t ticket, uint32_t block, const uint8_t *bytes,
-                 uint32_t length) {
-    (void)context;
-    runtime_send_message(
-        online.runtime,
-        &(bridge_message){.length = length, .type = ONLINE_SIGN, .u = {ticket, block}}, bytes,
-        false);
-}
-
 // ── The match ──────────────────────────────────────────────────────────────
 
-bool online_start(runtime_state *runtime, const online_setup *setup) {
+uint32_t online_arena(uint32_t drawn) {
+    const uint32_t arena = drawn % (ARENA_COUNT - 1);
+    return arena < ARENA_PROVING ? arena : arena + 1; // nobody wants to play there
+}
+
+bool online_start(runtime_state *runtime, const online_setup *setup, const agree_host *host) {
     bool sound = setup->me < SIM_CARS && setup->arena < ARENA_COUNT;
     for (int c = 0; c < SIM_CARS; ++c) {
         sound = sound && setup->cars[c] < CAR_KINDS;
@@ -98,11 +82,11 @@ bool online_start(runtime_state *runtime, const online_setup *setup) {
 
     agree_setup is = {
         .me = setup->me,
-        .late = setup->late != 0,
+        .late = setup->late,
         .signed_before = setup->signed_before,
         .last_tick = LAST_TICK,
         .game = {.step = step, .save = save, .restore = restore, .hash = hash, .legal = legal},
-        .host = {.send = send, .sign = sign, .verify = agree_verify_ed25519},
+        .host = *host,
     };
     memcpy(is.match, setup->match, sizeof is.match);
     memcpy(is.keys, setup->keys, sizeof is.keys);
@@ -120,27 +104,36 @@ bool online_running(void) {
     return online.agree != nullptr;
 }
 
-void online_message(const bridge_message *message, const uint8_t *bytes) {
-    if (online.agree == nullptr) {
-        return; // for a match that is over
+void online_receive(uint32_t from, const uint8_t *bytes, uint32_t length) {
+    if (online.agree != nullptr) {
+        agree_receive(online.agree, from, bytes, length);
     }
-    switch (message->type) {
-    case ONLINE_PACKET:
-        agree_receive(online.agree, message->u[0], bytes, message->length);
-        break;
-    case ONLINE_SIGNED:
-        if (message->length == AGREE_SIGNATURE_BYTES) {
-            agree_signed(online.agree, message->u[0], bytes);
-        }
-        break;
-    case ONLINE_CONNECTED:
-        if (message->u[0] < AGREE_PLAYERS) {
-            agree_connected(online.agree, message->u[0]);
-        }
-        break;
-    default:
-        break;
+}
+
+void online_signed(uint32_t ticket, const uint8_t signature[AGREE_SIGNATURE_BYTES]) {
+    if (online.agree != nullptr) {
+        agree_signed(online.agree, ticket, signature);
     }
+}
+
+void online_connected(uint32_t player) {
+    if (online.agree != nullptr && player < AGREE_PLAYERS) {
+        agree_connected(online.agree, player);
+    }
+}
+
+void online_invite(uint32_t player, const uint8_t key[AGREE_KEY_BYTES]) {
+    if (online.agree != nullptr) {
+        agree_invite(online.agree, player, key);
+    }
+}
+
+const uint8_t *online_key(uint32_t player) {
+    return agree_seat_key(online.agree, player);
+}
+
+const uint8_t *online_newest_key(uint32_t player) {
+    return agree_newest_seat_key(online.agree, player);
 }
 
 double online_step(double now_ms, sim_input pressed) {

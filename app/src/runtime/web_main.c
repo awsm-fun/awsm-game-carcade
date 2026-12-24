@@ -44,6 +44,8 @@ EM_JS(void, tell_page, (void), { postMessage({type : 'messages'}); })
 // How long a match with others sleeps at most, when neither a frame nor a packet
 // wakes it: a tick and a half.
 static constexpr double ONLINE_WAIT_MS = 25.0;
+// And while there is none yet, but game_awake().
+static constexpr double AWAKE_WAIT_MS = 50.0;
 
 static bridge_header *bridge;
 static runtime_state runtime;
@@ -117,7 +119,7 @@ void app_run(void) {
             frame_clock_frame(&clock, given ? frame_us : (uint32_t)own_us, own_us);
         }
         uint32_t steps = 0;
-        runtime_read_messages(&runtime);
+        runtime_read_messages(&runtime, (double)own_clock_us() / 1000.0);
         if (game_online()) {
             follow_the_match(&clock, frame);
         } else if (frame) {
@@ -137,6 +139,12 @@ void app_run(void) {
             runtime.sent = false;
             tell_page();
         }
-        bridge_wait(bridge, wake, !game_online() ? -1.0 : game_busy() ? 0.0 : ONLINE_WAIT_MS);
+        double wait_ms = -1.0; // until there is a frame or a message
+        if (game_online()) {
+            wait_ms = game_busy() ? 0.0 : ONLINE_WAIT_MS;
+        } else if (game_awake()) {
+            wait_ms = AWAKE_WAIT_MS;
+        }
+        bridge_wait(bridge, wake, wait_ms);
     }
 }

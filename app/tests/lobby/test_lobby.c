@@ -198,6 +198,14 @@ static void about_seat(const browser *b, lobby_kind kind, const lobby_lineup *li
     send(b->socket, &message);
 }
 
+static void say_seated(const browser *b, const lobby_lineup *lineup, uint32_t seat,
+                       const browser *newcomer) {
+    lobby_message message = {.kind = LOBBY_SEATED, .seated.seat = (uint8_t)seat};
+    memcpy(message.seated.match, lineup->match, LOBBY_MATCH_SIZE);
+    memcpy(message.seated.key, newcomer->key.open, LOBBY_KEY_SIZE);
+    send(b->socket, &message);
+}
+
 // The first two say that this seat is open, and the lobby looks for somebody.
 static void call_open(const browser four[4], const lobby_lineup *lineup, uint32_t seat) {
     about_seat(&four[0], LOBBY_OPEN, lineup, seat);
@@ -554,7 +562,7 @@ static void open_seats(void) {
 
     // Until voted in, the newcomer has no say: not about their own seat, nor
     // about anyone else's.
-    about_seat(&five, LOBBY_SEATED, &lineup, gone);
+    say_seated(&five, &lineup, gone, &five);
     CHECK(last(&five, LOBBY_PASS) == nullptr);
     browser six = arrive(6, 0);
     now += LOBBY_NEW_WAIT; // so that six would fit any free seat
@@ -563,7 +571,13 @@ static void open_seats(void) {
     lobby_tick(&lobby, now);
     CHECK(last(&four[2], LOBBY_OUT) == nullptr && last(&six, LOBBY_JOIN) == nullptr);
 
-    about_seat(&four[1], LOBBY_SEATED, &lineup, gone);
+    // And it takes two again to say that somebody was voted in.
+    say_seated(&four[1], &lineup, gone, &five);
+    say_seated(&four[1], &lineup, gone, &five);
+    CHECK(last(&five, LOBBY_PASS) == nullptr);
+    say_seated(&four[2], &lineup, gone, &six); // that isn't who was asked
+    CHECK(last(&five, LOBBY_PASS) == nullptr && last(&six, LOBBY_PASS) == nullptr);
+    say_seated(&four[2], &lineup, gone, &five);
     CHECK(last(&five, LOBBY_PASS) != nullptr);
     CHECK(memcmp(stored_key[4], five.key.open, LOBBY_KEY_SIZE) == 0);
     const lobby_pass pass = last(&five, LOBBY_PASS)->pass.pass;
@@ -886,23 +900,115 @@ static void nobody_opens_their_own_seat(void) {
     CHECK(last(&four[3], LOBBY_OUT) && last(&four[3], LOBBY_OUT)->out.why == LOBBY_OUT_REMOVED);
 }
 
-static void owners_come_before_newcomers(void) {
+// Whose seat it was is back while the others decide about somebody new. The vote may be
+// over already, so only its result, or the time, says who gets the seat.
+static void owners_wait_for_the_vote(void) {
+    for (int voted = 0; voted < 2; voted++) {
+        browser four[4];
+        const lobby_lineup lineup = one_seat_open(four, 0);
+        const uint32_t seat = seat_of(&four[3]);
+        browser five = arrive(5, 0);
+        now += LOBBY_NEW_WAIT;
+        const browser six = arrive(6, 0);
+        call_open(four, &lineup, seat);
+        CHECK(offered(&five));
+
+        say_hello(&four[3], &lineup, nullptr);
+        CHECK(last(&four[3], LOBBY_JOIN) == nullptr);
+        CHECK(last(&four[3], LOBBY_OUT) && last(&four[3], LOBBY_OUT)->out.why == LOBBY_OUT_OFFERED);
+        CHECK(last(&five, LOBBY_OFF) == nullptr);
+        lobby_leave(&lobby, five.socket, now); // that doesn't change it: they may be voted in
+        say_hello(&four[3], &lineup, nullptr);
+        CHECK(last(&four[3], LOBBY_JOIN) == nullptr);
+
+        if (voted == 1) {
+            say_seated(&four[0], &lineup, seat, &five);
+            say_seated(&four[1], &lineup, seat, &five);
+            say_hello(&four[3], &lineup, nullptr);
+            CHECK(last(&four[3], LOBBY_JOIN) == nullptr);
+            CHECK(last(&four[3], LOBBY_OUT)->out.why == LOBBY_OUT_NO_MATCH);
+            continue;
+        }
+        // Nobody was voted in. The owner comes before the next in the queue.
+        now += LOBBY_SEAT_TIME - LOBBY_ASK_AGAIN;
+        say_hello(&four[3], &lineup, nullptr);
+        CHECK(last(&four[3], LOBBY_JOIN) == nullptr);
+        now += LOBBY_ASK_AGAIN;
+        lobby_tick(&lobby, now);
+        call_open(four, &lineup, seat);
+        CHECK(!offered(&six));
+        say_hello(&four[3], &lineup, nullptr);
+        CHECK(last(&four[3], LOBBY_JOIN) && last(&four[3], LOBBY_JOIN)->join.seat == seat);
+    }
+}
+
+// A newcomer loses the lobby during the vote and calls again. Nothing is decided yet, and
+// when they aren't voted in, the next one gets the seat at once.
+static void newcomers_wait_for_the_vote(void) {
     browser four[4];
     const lobby_lineup lineup = one_seat_open(four, 0);
-    const browser five = arrive(5, 0);
-    now += LOBBY_NEW_WAIT;
-    call_open(four, &lineup, seat_of(&four[3]));
-    CHECK(offered(&five));
-    free(heard[five.socket][LOBBY_WAIT]);
-    heard[five.socket][LOBBY_WAIT] = nullptr;
-
     const uint32_t seat = seat_of(&four[3]);
-    say_hello(&four[3], &lineup, nullptr); // back before the vote
-    CHECK(last(&four[3], LOBBY_JOIN) && last(&four[3], LOBBY_JOIN)->join.seat == seat);
-    CHECK(last(&five, LOBBY_OFF) && last(&five, LOBBY_OFF)->off.why == LOBBY_OFF_SEAT_TAKEN);
-    CHECK(last(&five, LOBBY_WAIT) && last(&five, LOBBY_OUT) == nullptr);
-    about_seat(&four[0], LOBBY_SEATED, &lineup, seat); // too late for that
-    CHECK(last(&five, LOBBY_PASS) == nullptr && last(&four[3], LOBBY_PASS) == nullptr);
+    browser five = arrive(5, 0);
+    now += LOBBY_NEW_WAIT;
+    call_open(four, &lineup, seat);
+    CHECK(offered(&five));
+    const browser six = arrive(6, 0);
+    lobby_leave(&lobby, five.socket, now);
+    now += LOBBY_SEAT_TIME - 1000;
+    say_hello(&five, &lineup, nullptr);
+    CHECK(last(&five, LOBBY_OUT) && last(&five, LOBBY_OUT)->out.why == LOBBY_OUT_OFFERED);
+    now += 1000;
+    lobby_tick(&lobby, now);
+    call_open(four, &lineup, seat);
+    lobby_tick(&lobby, now);
+    CHECK(offered(&six));
+}
+
+// The lobby restarts while a seat is on offer, and forgets the offer. Whom two of the
+// others name has the seat all the same.
+static void the_vote_counts_without_an_offer(void) {
+    browser four[4];
+    const lobby_lineup lineup = one_seat_open(four, 0);
+    const uint32_t seat = seat_of(&four[3]);
+    browser five = arrive(5, 0), six = arrive(6, 0);
+    now += LOBBY_NEW_WAIT;
+    call_open(four, &lineup, seat);
+    CHECK(offered(&five) != offered(&six));
+    browser *in = offered(&five) ? &five : &six, *other = offered(&five) ? &six : &five;
+    say_seated(&four[0], &lineup, seat, other); // somebody else isn't being voted on
+    say_seated(&four[1], &lineup, seat, other);
+    CHECK(last(in, LOBBY_OUT) == nullptr);
+
+    restart();
+    for (int i = 0; i < 4; i++)
+        say_hello(&four[i], &lineup, nullptr);
+    CHECK(last(&four[3], LOBBY_JOIN) != nullptr); // it is still theirs, as far as we know
+    say_hello(in, &lineup, nullptr);
+    CHECK(last(in, LOBBY_OUT) && last(in, LOBBY_OUT)->out.why == LOBBY_OUT_NO_MATCH);
+
+    say_seated(&four[0], &lineup, seat, in);
+    say_seated(&four[0], &lineup, seat, in);
+    say_seated(&four[3], &lineup, seat, in); // nobody has a say about their own seat
+    CHECK(last(&four[3], LOBBY_OUT) == nullptr);
+    // A cheat who says something else each time can't take back what others said.
+    say_seated(&four[1], &lineup, seat, other);
+    say_seated(&four[1], &lineup, seat, &four[2]);
+    CHECK(last(&four[3], LOBBY_OUT) == nullptr);
+    say_seated(&four[2], &lineup, seat, in);
+    CHECK(last(&four[3], LOBBY_OUT) && last(&four[3], LOBBY_OUT)->out.why == LOBBY_OUT_REMOVED);
+    say_hello(&four[3], &lineup, nullptr);
+    CHECK(last(&four[3], LOBBY_JOIN) == nullptr);
+    CHECK(last(&four[3], LOBBY_OUT)->out.why == LOBBY_OUT_NO_MATCH);
+
+    // They have no pass, but the seat is theirs. Now they get one, also for next time.
+    say_hello(in, &lineup, nullptr);
+    CHECK(last(in, LOBBY_JOIN) && last(in, LOBBY_JOIN)->join.seat == seat);
+    CHECK(last(in, LOBBY_PASS) != nullptr);
+    const lobby_pass pass = last(in, LOBBY_PASS)->pass.pass;
+    restart();
+    say_hello(&four[0], &lineup, nullptr);
+    say_hello(in, &lineup, &pass);
+    CHECK(last(in, LOBBY_JOIN) && last(in, LOBBY_JOIN)->join.seat == seat);
 }
 
 // Whatever comes in, in whatever state: no crash (the debug build watches the
@@ -960,7 +1066,9 @@ int main(void) {
     open_seats_and_new_accounts();
     end_frees_the_match();
     nobody_opens_their_own_seat();
-    owners_come_before_newcomers();
+    owners_wait_for_the_vote();
+    newcomers_wait_for_the_vote();
+    the_vote_counts_without_an_offer();
     noise();
     forget_heard();
     return check_report();

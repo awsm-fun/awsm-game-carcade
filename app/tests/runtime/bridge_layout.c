@@ -12,7 +12,7 @@
 #include <stdio.h>
 
 #include "game/hud.h"
-#include "game/online.h"
+#include "net/net.h"
 #include "runtime/bridge.h"
 #include "sim/arena.h"
 #include "sim/tuning.h"
@@ -393,25 +393,112 @@ int main(void) {
     entry("ball", GAME_SOUND_OF_PROP + ARENA_PROP_BALL);
     entry("bin", GAME_SOUND_OF_PROP + ARENA_PROP_BIN);
 
-    group("online");
-    entry("start", ONLINE_START);
-    entry("packet", ONLINE_PACKET);
-    entry("signed", ONLINE_SIGNED);
-    entry("connected", ONLINE_CONNECTED);
-    entry("send", ONLINE_SEND);
-    entry("sign", ONLINE_SIGN);
+    group("net");
+    entry("go", NET_GO);
+    entry("leave", NET_LEAVE);
+    entry("cheater", NET_CHEATER);
+    entry("lobby_opened", NET_LOBBY_OPENED);
+    entry("lobby_closed", NET_LOBBY_CLOSED);
+    entry("lobby_heard", NET_LOBBY_HEARD);
+    entry("link_opened", NET_LINK_OPENED);
+    entry("link_closed", NET_LINK_CLOSED);
+    entry("link_signal", NET_LINK_SIGNAL);
+    entry("link_heard", NET_LINK_HEARD);
+    entry("signed", NET_SIGNED);
+    entry("lobby_open", NET_LOBBY_OPEN);
+    entry("lobby_shut", NET_LOBBY_SHUT);
+    entry("lobby_say", NET_LOBBY_SAY);
+    entry("link_dial", NET_LINK_DIAL);
+    entry("link_shut", NET_LINK_SHUT);
+    entry("link_told", NET_LINK_TOLD);
+    entry("link_send", NET_LINK_SEND);
+    entry("sign", NET_SIGN);
+    entry("keep", NET_KEEP);
+    entry("caught", NET_CAUGHT);
+    entry("view", NET_VIEW);
+    entry("health", NET_HEALTH);
+    entry("no_block", NET_NO_BLOCK);
+    entry("no_delay", NET_NO_DELAY);
 
-    group("online_setup");
-    OFFSET(online_setup, match);
-    OFFSET(online_setup, keys);
-    OFFSET(online_setup, my_key);
-    OFFSET(online_setup, me);
-    OFFSET(online_setup, late);
-    OFFSET(online_setup, signed_before);
-    OFFSET(online_setup, seed);
-    OFFSET(online_setup, arena);
-    OFFSET(online_setup, cars);
-    entry("size", sizeof(online_setup));
+    group("net_stage");
+    entry("offline", NET_OFFLINE);
+    entry("waiting", NET_WAITING);
+    entry("meeting", NET_MEETING);
+    entry("returning", NET_RETURNING);
+    entry("playing", NET_PLAYING);
+    entry("short", NET_SHORT);
+    entry("paused", NET_PAUSED);
+    entry("over", NET_OVER);
+
+    group("net_error");
+    entry("fine", NET_FINE);
+    entry("old", NET_ERROR_OLD);
+    entry("full", NET_ERROR_FULL);
+    entry("refused", NET_ERROR_REFUSED);
+    entry("lost", NET_ERROR_LOST);
+    entry("slow", NET_ERROR_SLOW);
+    entry("replaced", NET_ERROR_REPLACED);
+    entry("gone", NET_ERROR_GONE);
+    entry("lineup", NET_ERROR_LINEUP);
+    entry("few", NET_ERROR_FEW);
+    entry("out", NET_ERROR_OUT);
+    entry("broken", NET_ERROR_BROKEN);
+    entry("sign", NET_ERROR_SIGN);
+
+    group("net_quality");
+    entry("no_link", NET_NO_LINK);
+    entry("poor", NET_POOR);
+    entry("fair", NET_FAIR);
+    entry("good", NET_GOOD);
+
+    group("net_seat");
+    entry("ready", NET_SEAT_READY);
+    entry("here", NET_SEAT_HERE);
+    entry("cheated", NET_SEAT_CHEATED);
+    entry("signed", NET_SEAT_SIGNED);
+
+    group("net_go");
+    OFFSET(net_go, key);
+    OFFSET(net_go, room);
+    OFFSET(net_go, build);
+    OFFSET(net_go, boot);
+    OFFSET(net_go, strict);
+    OFFSET(net_go, choice);
+    OFFSET(net_go, signed_before);
+    OFFSET(net_go, name_length);
+    OFFSET(net_go, name);
+    OFFSET(net_go, turn);
+    entry("size", sizeof(net_go));
+
+    group("net_view");
+    OFFSET(net_view, stage);
+    OFFSET(net_view, error);
+    OFFSET(net_view, waiting);
+    OFFSET(net_view, seconds);
+    OFFSET(net_view, me);
+    OFFSET(net_view, count);
+    OFFSET(net_view, room);
+    OFFSET(net_view, turn);
+    OFFSET(net_view, seats);
+    entry("size", sizeof(net_view));
+
+    group("net_health");
+    OFFSET(net_health, tick);
+    OFFSET(net_health, settled);
+    OFFSET(net_health, rewound);
+    OFFSET(net_health, waited);
+    OFFSET(net_health, repairs);
+    OFFSET(net_health, usual);
+    OFFSET(net_health, jump);
+    entry("size", sizeof(net_health));
+
+    group("net_view_seat");
+    entry("flags", offsetof(struct net_view_seat, flags));
+    entry("quality", offsetof(struct net_view_seat, quality));
+    entry("delay", offsetof(struct net_view_seat, delay));
+    entry("name_length", offsetof(struct net_view_seat, name_length));
+    entry("name", offsetof(struct net_view_seat, name));
+    entry("size", sizeof(struct net_view_seat));
 
     group("sim_points");
     entry("double_for", DOUBLE_POINTS / SIM_HZ);

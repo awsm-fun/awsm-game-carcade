@@ -25,6 +25,7 @@ typedef struct smooth_body {
 
 typedef struct smooth_state {
     uint32_t tick; // the newest one played
+    float moved;   // the most a correction has moved a car, in metres. replay_moved() resets it
     smooth_body bodies[SMOOTH_BODIES];
 } smooth_state;
 

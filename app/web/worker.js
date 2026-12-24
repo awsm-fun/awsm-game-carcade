@@ -5,7 +5,8 @@
 // block's address, and then hands this thread over to the C run loop for good.
 //
 // Messages to the page:
-//   {type: 'ready', memory: SharedArrayBuffer, bridgePtr: number}
+//   {type: 'ready', memory: SharedArrayBuffer, bridgePtr: number, build: Uint8Array}
+//       `build`: 16 bytes that are the same only for the very same app.wasm
 //   {type: 'messages'}   the app has written to its byte ring (web_main.c)
 //   {type: 'error', message: string}
 // Messages from the page: none. Once app_run() starts, this worker never
@@ -21,7 +22,13 @@ function fail(err) {
 }
 
 try {
+  const response = await fetch(new URL('app.wasm', import.meta.url));
+  if (!response.ok) throw new Error(`app.wasm: ${response.status}`);
+  const wasmBinary = await response.arrayBuffer();
+  const build = new Uint8Array(await crypto.subtle.digest('SHA-256', wasmBinary)).slice(0, 16);
+
   const app = await createApp({
+    wasmBinary,
     // C's stdout / stderr, one line per call. These are synchronous console
     // calls, so they keep working while the C loop below owns the thread.
     print: (line) => console.log('[app]', line),
@@ -39,7 +46,7 @@ try {
     throw new Error('the app memory is not shared; was it built with -pthread?');
   }
 
-  self.postMessage({ type: 'ready', memory, bridgePtr });
+  self.postMessage({ type: 'ready', memory, bridgePtr, build });
 
   // Blocks forever: wakes for every rendered frame, steps, sleeps again.
   // Returning (or throwing) means the app stopped.

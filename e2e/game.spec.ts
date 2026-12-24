@@ -1,5 +1,6 @@
 // The built game (dist/), in four browsers at once: each draws, at full speed.
 import { expect, test } from '@playwright/test';
+import { Match, fine, playing, theSame, watching } from './match.ts';
 import { GAME } from './playwright.config.ts';
 import { openTab } from './tab.ts';
 
@@ -78,8 +79,8 @@ test('a match against bots starts, pauses and goes on', async ({ page }) => {
 });
 
 // The game in a tab that can be hidden: then neither the page nor the renderer has frames.
-async function openGame() {
-  const tab = await openTab(GAME);
+async function openGame(script = '') {
+  const tab = await openTab(GAME, script);
   const screen = (name: string) =>
     expect.poll(() => tab.evaluate(() => document.body?.dataset.screen), { timeout: 45_000 }).toBe(name);
   const step = () => tab.evaluate(() => (window as any).__awsm.bridge.readStats().latestStep as number);
@@ -144,66 +145,121 @@ test('hidden, the mouse lets go', async () => {
   }
 });
 
-// A match starts in a hidden tab, with three others who never answer. Up to three
-// seconds of it can be played like that, and the talking goes on, without one frame.
-test('hidden, a match with others goes on', async () => {
-  const { tab, screen, hide } = await openGame();
+// A match with three others is found, starts and goes on in a hidden tab, without one
+// frame. And when the player looks again, it is there.
+test('hidden, a match with others goes on', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const match = new Match([browser]);
+  await match.start();
+  const { tab, screen, hide } = await openGame(watching(match.lobby));
   try {
     await screen('title');
     await hide();
-    const started = await tab.evaluate(async () => {
-      const path = './layout.js';
-      const { ONLINE, ONLINE_SETUP } = await import(path);
+    await tab.evaluate(() => {
       const { page } = (window as any).__awsm;
-      const me = 2;
-      const pairs = (await Promise.all(
-        [0, 1, 2, 3].map(() => crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify'])),
-      )) as CryptoKeyPair[];
-      const setup = new Uint8Array(ONLINE_SETUP.SIZE);
-      setup.fill(9, ONLINE_SETUP.MATCH, ONLINE_SETUP.KEYS);
-      for (const [seat, pair] of pairs.entries()) {
-        const key = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
-        setup.set(key, ONLINE_SETUP.KEYS + 32 * seat);
-        if (seat === me) setup.set(key, ONLINE_SETUP.MY_KEY);
-      }
-      new DataView(setup.buffer).setUint32(ONLINE_SETUP.ME, me, true);
-      const seen = ((window as any).seen = { sent: 0, blocks: 0, frames: 0 });
+      (window as any).frames = 0;
       const count = () => {
-        seen.frames++;
+        (window as any).frames++;
         requestAnimationFrame(count);
       };
       requestAnimationFrame(count);
-      page.onMessage = async (type: number, a: number, b: number, bytes: Uint8Array) => {
-        if (type === ONLINE.SEND) seen.sent++;
-        if (type !== ONLINE.SIGN) return;
-        const signature = await crypto.subtle.sign('Ed25519', pairs[me]!.privateKey, bytes.slice());
-        seen.blocks = Math.max(seen.blocks, b);
-        page.sendMessage(ONLINE.SIGNED, a, 0, new Uint8Array(signature));
-      };
-      return page.sendMessage(ONLINE.START, 0, 0, setup) as boolean;
+      page.online.name = 'Hidden';
+      return (window as any).watchPlayer(page).then(() => page.online.find());
     });
-    expect(started).toBe(true);
-    const seen = () => tab.evaluate(() => ({ ...(window as any).seen }) as { sent: number; blocks: number; frames: number });
-    // 180 ticks are 30 blocks: played, signed, and sent to three players.
-    await expect.poll(async () => (await seen()).blocks, { timeout: 15_000 }).toBeGreaterThanOrEqual(25);
-    const then = await seen();
-    expect(then.sent).toBeGreaterThan(100);
-    await expect.poll(async () => (await seen()).sent).toBeGreaterThan(then.sent + 5); // still asking
-    expect((await seen()).frames).toBe(0);
+    const others = await match.open(3);
+    await Promise.all(others.map((p) => p.find()));
+    await playing(others);
+    const signed = () => tab.evaluate(() => new Set(Object.keys((window as any).seen.blocks).map((key) => key.split('/')[0])).size);
+    await expect.poll(signed, { timeout: 20_000 }).toBeGreaterThan(20);
+    const before = await signed();
+    await new Promise((resolve) => setTimeout(resolve, 6000));
+    // Ten blocks a second, and it votes on all of them: the others don't wait for it.
+    expect((await signed()) - before).toBeGreaterThan(50);
+    expect(await tab.evaluate(() => (window as any).frames)).toBe(0);
+    for (const other of others) {
+      const { stage, seats } = await other.state();
+      expect(stage).toBe('playing');
+      expect(seats.find((seat) => seat.name === 'Hidden')).toMatchObject({ here: true, cheated: false, connection: 'good' });
+    }
 
     // Back in front it is there, seen from my car, and wasn't paused.
     await tab.show();
     await screen('play');
-    const { me, lost } = await tab.evaluate(async () => {
+    const { me, mine, lost } = await tab.evaluate(async () => {
       const path = './layout.js';
       const { HUD } = await import(path);
-      const { hud, bridge } = (window as any).__awsm;
-      return { me: hud[HUD.ME] as number, lost: bridge.lostMessages };
+      const { hud, bridge, page } = (window as any).__awsm;
+      return { me: hud[HUD.ME] as number, mine: page.online.state.seats.findIndex((seat: any) => seat.me), lost: bridge.lostMessages };
     });
-    expect(me).toBe(2);
+    expect(me).toBe(mine);
     expect(lost).toEqual({ dropped: 0, broken: 0 });
+
+    // Going to the garage leaves the match.
+    await tab.evaluate(async () => {
+      const path = './layout.js';
+      const { MENU } = await import(path);
+      (window as any).__awsm.page.sendMenu(MENU.GARAGE);
+    });
+    await screen('garage');
+    await expect.poll(() => tab.evaluate(() => (window as any).__awsm.page.online.state.stage)).toBe('offline');
   } finally {
     await tab.close();
+    await match.close();
+  }
+});
+
+// One of the four has the game itself in front of them, and drives.
+test('a match with others, with the picture', async ({ playwright, channel, browser }) => {
+  test.setTimeout(150_000);
+  const seeing = await playwright.chromium.launch({ channel });
+  const match = new Match([browser]);
+  try {
+    await match.start();
+    const ada = await match.openGame(seeing);
+    const problems: string[] = [];
+    ada.page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
+    const others = await match.open(3);
+    // Everyone brings a car of their own, the player with the picture the one from the garage.
+    const cars = new Map<string, number>();
+    for (const [car, player] of [...others, ada].entries()) {
+      const garage = player === ada;
+      const name = await player.page.evaluate(({ car, garage }) => {
+        const { online } = window as any;
+        if (!garage) online.car = car;
+        return (online.name = `Driver ${car}`) as string;
+      }, { car, garage });
+      cars.set(name, car);
+    }
+    await ada.page.getByRole('button', { name: /garage/i }).click();
+    for (let i = 0; i < cars.get('Driver 3')!; i++) await ada.page.getByRole('button', { name: 'Next car' }).click();
+    await Promise.all([ada, ...others].map((p) => p.find()));
+    await expect(ada.page.locator('body')).toHaveAttribute('data-screen', 'play', { timeout: 40_000 });
+    await playing([ada, ...others]);
+    const layout = './layout.js';
+    const HUD = await ada.page.evaluate(async (path) => (await import(path)).HUD as { SPEED: number; ME: number }, layout);
+    const number = (index: number) => ada.page.evaluate((i) => (window as any).__awsm.hud[i] as number, index);
+    await ada.page.keyboard.down('KeyW');
+    await expect.poll(() => number(HUD.SPEED), { timeout: 15_000 }).toBeGreaterThan(5);
+    expect((await ada.state()).seats[await number(HUD.ME)]).toMatchObject({ me: true });
+    const { seats } = await ada.state();
+    const kinds = await ada.page.evaluate(async (path) => {
+      const { CAR, HUD } = await import(path);
+      const { hud } = (window as any).__awsm;
+      return [0, 1, 2, 3].map((i) => hud[HUD.CARS + i * CAR.SIZE + CAR.KIND] as number);
+    }, layout);
+    expect(kinds).toEqual(seats.map((seat) => cars.get(seat.name)));
+    await ada.page.waitForTimeout(10_000);
+    if (process.env.SHOT) await ada.page.screenshot({ path: process.env.SHOT });
+    await ada.page.keyboard.up('KeyW');
+    console.log(`  with the picture: ${await theSame([ada, ...others])}; ${await fine([ada, ...others])}`);
+    // Leaving leads back to the title, and the others play on.
+    await ada.leave();
+    await expect(ada.page.locator('body')).toHaveAttribute('data-screen', 'title');
+    await expect.poll(async () => (await others[0]!.state()).stage, { timeout: 15_000 }).toBe('gone');
+    expect(problems).toEqual([]);
+  } finally {
+    await match.close();
+    await seeing.close();
   }
 });
 

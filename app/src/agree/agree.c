@@ -17,6 +17,7 @@ constexpr double LEAD_JUMP = 12.0;   // a lead that is this far off isn't noise:
 enum {
     STEP_TICKS_MAX = 8,     // ticks of the clock in one call; what is left waits for the next
     SIGN_TICKS = 15,        // no answer for this long: ask again
+    SIGN_TICKS_MAX = 60,    // and then twice as long each time, up to this
     LEAP_BEHIND = 9,        // this far behind the others, too
     LEAP_PAUSE = 90,        // but not again before the new clock has settled in
     READ_MAX = 256,         // messages read from one player in one step
@@ -42,11 +43,34 @@ bool agree_is_signed(agree *a, const uint8_t key[KEY_BYTES], const statement *s,
 
 static void ask_for(agree *a, request *r);
 
+// Whether nobody needs it any more.
+static bool is_too_late(const agree *a, const request *r) {
+    switch (r->is.kind) {
+    case STATEMENT_MOVES:
+    case STATEMENT_PROPOSAL:
+    case STATEMENT_VOTE:
+        return r->is.block < a->next;
+    case STATEMENT_STATE:
+        return (r->is.block + STATES_RING / 2) * CHECKPOINT_BLOCKS < a->next;
+    default:
+        return false;
+    }
+}
+
 void agree_ask_signature(agree *a, const statement *s, const proposal *p) {
+    // Never in the place of one that is still needed: nobody would ask for that again, and
+    // without a vote the match can stand still for good. There is room for all of them.
+    for (uint32_t i = 0; i < REQUESTS_MAX; ++i) {
+        const request *old = &a->requests[a->next_ticket % REQUESTS_MAX];
+        if (!old->here || is_too_late(a, old))
+            break;
+        a->next_ticket++;
+    }
     const uint32_t ticket = a->next_ticket++;
     request *r = &a->requests[ticket % REQUESTS_MAX];
     r->here = true;
     r->ticket = ticket;
+    r->wait = SIGN_TICKS;
     r->is = *s;
     if (p != nullptr)
         r->proposal = *p;
@@ -147,6 +171,34 @@ bool agree_request_fits(agree *a, uint32_t seat, const uint8_t key[KEY_BYTES], u
     return agree_seat_is_open(a, seat, block) && !key_is_known(a, key);
 }
 
+// My clock, with the time I was asleep.
+static uint32_t real_clock(const agree *a) {
+    return a->clock + a->slept;
+}
+
+static bool is_newest(const agree *a, uint32_t seat, const uint8_t key[KEY_BYTES]) {
+    return agree_without(a, WITHOUT_INVITE) ||
+           (a->has_invited[seat] && memcmp(a->invited[seat], key, KEY_BYTES) == 0);
+}
+
+// An invitation doesn't count for ever: whose seat it was may be back, and the next time they are
+// away, a cheat could propose the newcomer of long ago.
+bool agree_is_invited(const agree *a, uint32_t seat, const uint8_t key[KEY_BYTES], uint32_t ticks) {
+    return is_newest(a, seat, key) &&
+           (real_clock(a) - a->invited_at[seat] <= ticks || agree_without(a, WITHOUT_INVITE));
+}
+
+void agree_invite(agree *a, uint32_t seat, const uint8_t key[AGREE_KEY_BYTES]) {
+    if (seat >= PLAYERS)
+        return;
+    a->has_invited[seat] = true;
+    memcpy(a->invited[seat], key, KEY_BYTES);
+    a->invited_at[seat] = real_clock(a);
+    // Whoever came before them didn't get the seat in time.
+    if (a->has_asked[seat] && memcmp(a->asked[seat].key, key, KEY_BYTES) != 0)
+        a->has_asked[seat] = false;
+}
+
 // --- Cheats ------------------------------------------------------------------
 
 // A proof against somebody who is out already, or whose seat has gone to
@@ -198,7 +250,7 @@ static void hear_proof(agree *a, const proof *p) {
 static void hear_seat(agree *a, const seat_request *m) {
     // A request whose key has got a seat by now is done with.
     if ((a->has_asked[m->seat] && !key_is_known(a, a->asked[m->seat].key)) ||
-        key_is_known(a, m->key))
+        key_is_known(a, m->key) || !is_newest(a, m->seat, m->key))
         return;
     const statement s = agree_seat_statement(m->seat);
     if (!agree_is_signed(a, m->key, &s, m->signature))
@@ -355,18 +407,21 @@ static void moves_signed(agree *a, const statement *s, const uint8_t signature[S
 }
 
 // Where every vote is needed, one signature that never comes would stop the
-// match. Asking again is safe: it is for exactly the same bytes.
+// match. Asking again is safe: it is for exactly the same bytes. A page that is busy
+// for longer isn't flooded with it.
 static void ask_again(agree *a) {
-    for (uint32_t i = 0; i < REQUESTS_MAX; ++i) {
-        request *r = &a->requests[i];
-        if (!r->here || a->clock - r->clock <= SIGN_TICKS)
+    while (a->first_ticket != a->next_ticket && !a->requests[a->first_ticket % REQUESTS_MAX].here)
+        a->first_ticket++;
+    for (uint32_t ticket = a->first_ticket; ticket != a->next_ticket; ++ticket) {
+        request *r = &a->requests[ticket % REQUESTS_MAX];
+        if (!r->here || r->ticket != ticket || a->clock - r->clock <= r->wait)
             continue;
-        const bool about_block = r->is.kind == STATEMENT_MOVES ||
-                                 r->is.kind == STATEMENT_PROPOSAL || r->is.kind == STATEMENT_VOTE;
-        if (about_block && r->is.block < a->next)
-            r->here = false; // too late to matter
-        else
-            ask_for(a, r);
+        if (is_too_late(a, r)) {
+            r->here = false;
+            continue;
+        }
+        r->wait = r->wait * 2 < SIGN_TICKS_MAX ? r->wait * 2 : SIGN_TICKS_MAX;
+        ask_for(a, r);
     }
 }
 
@@ -696,6 +751,7 @@ void agree_step(agree *a, double now_ms, agree_input input) {
         // Asleep, or hidden. My own clock says for how long.
         if (!a->held && !a->joining)
             leap(a, a->tick + (uint32_t)(a->owed < 1e6 ? a->owed : 1e6) - 1);
+        a->slept += (uint32_t)(a->owed < 1e6 ? a->owed : 1e6) - 1;
         a->owed = 1.0;
         // What came in since then came in at some time during the gap: at the
         // latest now, so it isn't taken for having been in time.
@@ -759,8 +815,7 @@ agree_status agree_get_status(const agree *a) {
     s.settled_tick = a->next * BLOCK_TICKS;
     s.held = a->held && !a->joining && a->next < a->last_block;
     s.joining = a->joining;
-    s.seated =
-        memcmp(a->seats[a->me].is[a->seats[a->me].count - 1].key, a->setup.my_key, KEY_BYTES) == 0;
+    s.seated = memcmp(agree_newest_seat_key(a, a->me), a->setup.my_key, KEY_BYTES) == 0;
     // Working out who votes is remembered, but changes nothing.
     agree *b = (agree *)a;
     agree_voters_of(b, a->next, &s.voters);
@@ -784,6 +839,11 @@ agree_status agree_get_status(const agree *a) {
 
 const uint8_t *agree_seat_key(const agree *a, uint32_t seat) {
     return agree_seat_at(a, seat < PLAYERS ? seat : 0, a->next)->key;
+}
+
+const uint8_t *agree_newest_seat_key(const agree *a, uint32_t seat) {
+    const seat_history *seats = &a->seats[seat < PLAYERS ? seat : 0];
+    return seats->is[seats->count - 1].key;
 }
 
 bool agree_verify_ed25519([[maybe_unused]] void *context, const uint8_t key[AGREE_KEY_BYTES],

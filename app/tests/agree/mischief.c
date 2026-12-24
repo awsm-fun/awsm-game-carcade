@@ -415,6 +415,14 @@ static bool is_leaving(const player *p) {
 }
 
 void mischief_every_tick(player *p) {
+    if (p->evil.friend) {
+        const key_pair second = world_key(p->w, 98);
+        p->a->has_asked[1] = true;
+        p->a->asked[1].seat = 1;
+        memcpy(p->a->asked[1].key, second.open, KEY_BYTES);
+        const statement s = agree_seat_statement(1);
+        world_sign(p->w, &second, &s, p->a->asked[1].signature);
+    }
     if (p->evil.far) {
         // It doesn't believe what the others now say about its clock.
         p->a->leapt = true;

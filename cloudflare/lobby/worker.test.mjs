@@ -71,7 +71,7 @@ const HELLO = 16, LINK = 17, SHOW = 18;
 const HI = 32, REFUSED = 33, WAIT = 34, MEET = 35, DRAW = 36, GO = 37, OUT = 39, JOIN = 40, CAME = 41, GONE = 42;
 const REFUSED_PROTOCOL = 1, REFUSED_PROOF = 3, REFUSED_NONSENSE = 4;
 const OUT_NO_MATCH = 4;
-const PROTOCOL = 1;
+const PROTOCOL = 2;
 
 const u32 = (n) => Buffer.from(Uint32Array.of(n).buffer);
 const words = (purpose, ...parts) => Buffer.concat([Buffer.from(`${purpose}\0`), ...parts]);

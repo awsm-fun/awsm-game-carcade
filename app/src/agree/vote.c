@@ -198,8 +198,11 @@ static void build(agree *a, uint32_t block, proposal *p) {
         p->value.out = who;
         p->proof = a->proofs[who];
     }
+    if (a->clock < a->refused_clock)
+        return;
     for (uint8_t seat = 0; seat < PLAYERS && p->value.seat == NOBODY; ++seat) {
-        if (!a->has_asked[seat] || !agree_request_fits(a, seat, a->asked[seat].key, block))
+        if (!a->has_asked[seat] || !agree_request_fits(a, seat, a->asked[seat].key, block) ||
+            !agree_is_invited(a, seat, a->asked[seat].key, AGREE_INVITE_TICKS))
             continue;
         p->value.seat = seat;
         memcpy(p->value.key, a->asked[seat].key, KEY_BYTES);
@@ -236,6 +239,13 @@ static bool is_fair(agree *a, const voting *v, const value *is, bool vouched) {
         a->status.unfair++;
         return false;
     }
+    // Somebody new whom the lobby didn't pick, as far as I know, or too long ago. This can
+    // change while the vote goes on. That is no trap for whoever has locked on this list:
+    // it takes the votes of all others to fill a seat, so mine was among them, and with
+    // these votes to show for it the list doesn't get here again.
+    if (!vouched && is->seat != NOBODY &&
+        !agree_is_invited(a, is->seat, is->key, AGREE_ACCEPT_TICKS))
+        return false;
     // Only what can't change any more while the vote goes on. Others may have
     // locked on this list, and if it were right at first and wrong later, they
     // could neither get it nor let it go. Blocks beside this one may throw
@@ -254,6 +264,11 @@ static bool is_fair(agree *a, const voting *v, const value *is, bool vouched) {
 // --- Voting ------------------------------------------------------------------
 
 static void begin(agree *a, voting *v, uint32_t round) {
+    // Somebody who has lost the lobby doesn't know whom it picked, and refuses them.
+    // Go on without somebody new for a while, so that this can't hold up every block.
+    if (round > 0 && v->on && v->is[v->round].proposal.here &&
+        v->is[v->round].proposal.is.value.seat != NOBODY)
+        a->refused_clock = a->clock + REFUSED_TICKS;
     v->on = true;
     v->round = (uint8_t)round;
     v->step = STEP_PROPOSE;

@@ -448,13 +448,15 @@ static void test_a_correction_glides(void) {
     }
     shown(f);
     b3Vec3 guessed = sim_get()->cars[1].position;
-    CHECK(beside(f, 1) == 0.0f);
+    CHECK(beside(f, 1) == 0.0f && replay_moved() == 0.0f);
     replay_restore(3);
     for (int t = 0; t < 30; ++t) {
         replay_step(&f->runtime, right);
     }
     float wrong = b3Distance(guessed, sim_get()->cars[1].position);
     CHECK(wrong > 0.3f && wrong < 4.0f);
+    CHECK_NEAR(replay_moved(), wrong, 0.01);
+    CHECK(replay_moved() == 0.0f);
     // The picture didn't move backwards, and doesn't jump with the next tick...
     CHECK(replay_show(&f->runtime, &f->runtime.game, 0) == 0);
     sim_match *match = (sim_match *)(uintptr_t)sim_get();

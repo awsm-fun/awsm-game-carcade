@@ -61,6 +61,10 @@ void smooth_tick(smooth_state *smooth) {
         b3Quat rotation;
         pose_of(i, &position, &rotation);
         if (tick == smooth->tick) {
+            // A wreck that comes back does so somewhere else: that is no jump.
+            if (i < SIM_CARS && sim_get()->cars[i].wrecked == 0) {
+                smooth->moved = fmaxf(smooth->moved, b3Distance(body->was, position));
+            }
             keep_place(body, i < SIM_CARS ? CAR_FAR : PROP_FAR, position, rotation);
         }
         body->was = position;

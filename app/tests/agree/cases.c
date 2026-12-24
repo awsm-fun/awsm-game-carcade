@@ -187,20 +187,39 @@ static void each_swap(world *w) {
         world_join(w, 1, true);
 }
 
+// The lobby picks somebody, and they ask.
+static void world_pick(world *w, uint32_t seat, const key_pair *key) {
+    world_invite(w, seat, key);
+    world_ask(w, seat, key);
+}
+
 static void each_race(world *w) {
-    each_fill(w);
-    if (w->now != 300)
-        return;
-    // Somebody asks for the seat, and is never heard of again.
+    if (w->now == 200)
+        world_leave(w, 1);
+    // Somebody asks for the seat, gets it, and is never heard of again.
     const key_pair ghost = world_key(w, 99);
-    world_ask(w, 1, &ghost);
+    if (w->now == 300)
+        world_pick(w, 1, &ghost);
+    if (w->now == 700)
+        world_join(w, 1, true);
+}
+
+// The newcomer asks before the others hear from the lobby.
+static void each_hasty(world *w) {
+    const key_pair hasty = world_key(w, 99);
+    if (w->now == 200)
+        world_leave(w, 1);
+    if (w->now == 400)
+        world_ask(w, 1, &hasty);
+    if (w->now == 420)
+        world_join_as(w, 1, &hasty, 0);
 }
 
 // The cheat doesn't go away. It keeps talking until its seat has changed hands.
 static void each_stay(world *w) {
     const key_pair next = world_key(w, 99);
     if (w->now == 150)
-        world_ask(w, 1, &next);
+        world_pick(w, 1, &next);
     const agree *a = w->players[0]->a;
     if (w->connection[1] == 0 && a->seats[1].count > 1 &&
         a->tick >= a->seats[1].is[1].from * BLOCK_TICKS)
@@ -216,7 +235,15 @@ static void each_vacant(world *w) {
         w->players[1]->evil.two_moves = true;
     const key_pair ghost = world_key(w, 99);
     if (w->now == 1000)
-        world_ask(w, 1, &ghost);
+        world_pick(w, 1, &ghost);
+}
+
+// Long before anyone leaves, somebody asks for the seat whom the lobby never picked.
+static void each_stranger(world *w) {
+    const key_pair stranger = world_key(w, 99);
+    if (w->now >= 60 && w->now % 20 == 0)
+        world_ask(w, 1, &stranger);
+    each_fill(w);
 }
 
 // Somebody asks for two seats with the same key, and gets the first one that is
@@ -226,8 +253,8 @@ static void each_greedy(world *w) {
     if (w->now == 100)
         world_leave(w, 1);
     if (w->now == 120) {
-        world_ask(w, 1, &greedy);
-        world_ask(w, 3, &greedy);
+        world_pick(w, 1, &greedy);
+        world_pick(w, 3, &greedy);
     }
     const agree *a = w->players[0]->a;
     if (w->connection[1] == 0 && a->seats[1].count > 1 &&
@@ -314,6 +341,16 @@ static bool is_seated(const world *w, uint32_t seat) {
            (voters >> seat & 1) != 0 &&
            memcmp(a->seats[seat].is[a->seats[seat].count - 1].key, w->players[seat]->key.open,
                   KEY_BYTES) == 0;
+}
+
+// The lobby's pick has the seat, and nobody had it in between.
+static bool only_b_is_seated(const world *w) {
+    return is_seated(w, 1) && w->players[0]->a->seats[1].count == 2;
+}
+
+// Nobody new, and yet no pause.
+static bool nobody_is_seated(const world *w) {
+    return w->players[0]->a->seats[1].count == 1;
 }
 
 static bool b_is_seated(const world *w) {
@@ -495,6 +532,28 @@ const match_test CASES_PLAYERS[] = {
      .each = each_greedy,
      .expect = d_was_heard,
      .expectation = "everyone hears who wants the second one"},
+    {.id = "stranger",
+     .name = "Somebody whom the lobby didn't pick asks first",
+     .length = 1080,
+     .skip = {200, 700},
+     .each = each_stranger,
+     .expect = only_b_is_seated,
+     .expectation = "only the lobby's pick gets the seat"},
+    {.id = "hasty",
+     .name = "Somebody asks before the others know that the lobby picked them",
+     .length = 1080,
+     .skip = {200, 700},
+     .each = each_hasty,
+     .expect = only_b_is_seated,
+     .expectation = "the newcomer is in and voting"},
+    {.id = "lostlobby",
+     .name = "One player has lost the lobby, and doesn't know the newcomer",
+     .length = 1500,
+     .skip = {200, 500},
+     .lost_lobby = C,
+     .each = each_fill,
+     .expect = nobody_is_seated,
+     .expectation = "the seat stays empty, and the match goes on"},
     {.id = "allsleep",
      .name = "All four sleep at once, as on one computer",
      .length = 1200,
@@ -615,6 +674,16 @@ const match_test CASES_CHEATS[] = {
      .each = each_vacant,
      .expect = b_has_changed,
      .expectation = "the seat has changed hands"},
+    {.id = "friend",
+     .name = "A cheat proposes its own second key for the empty seat",
+     .length = 1080,
+     .skip = {200, 700},
+     .gap_ms = 700,
+     .bad = D,
+     .evil = {.friend = true},
+     .each = each_fill,
+     .expect = only_b_is_seated,
+     .expectation = "only the lobby's pick gets the seat"},
     {.id = "neighbours",
      .name = "Two blocks give the same seat away",
      .length = 1080,
