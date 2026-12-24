@@ -69,6 +69,7 @@ dependencies = [
  "music",
  "place",
  "road",
+ "tram",
  "weapon",
  "wheel",
 ]
@@ -91,6 +92,14 @@ dependencies = [
 
 [[package]]
 name = "road"
+version = "0.1.0"
+dependencies = [
+ "awsm-audio-worklet",
+ "dsp",
+]
+
+[[package]]
+name = "tram"
 version = "0.1.0"
 dependencies = [
  "awsm-audio-worklet",

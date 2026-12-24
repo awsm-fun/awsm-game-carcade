@@ -23,6 +23,7 @@ master.workspace = true
 music.workspace = true
 place.workspace = true
 road.workspace = true
+tram.workspace = true
 weapon.workspace = true
 wheel.workspace = true
 

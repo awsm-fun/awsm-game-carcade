@@ -1,4 +1,5 @@
-//! `cargo run --release --example place-render -- <folder>`: a minute on the pier.
+//! `cargo run --release --example place-render -- <folder>`: a minute on the pier, and one in the
+//! street at night.
 
 use dsp::measure::*;
 use place::Place;
@@ -16,6 +17,14 @@ fn main() {
         "place-pier",
         &run::<Place>(60.0, |t, v| {
             v[param::<Place>("sea")] = 0.5 + 0.5 * (t * 0.2).sin();
+            v[param::<Place>("turn")] = (t * 0.1).sin();
+        }),
+    );
+    save(
+        &folder,
+        "place-street",
+        &run::<Place>(60.0, |t, v| {
+            v[param::<Place>("street")] = 1.0;
             v[param::<Place>("turn")] = (t * 0.1).sin();
         }),
     );

@@ -60,6 +60,7 @@ fn make(family: Family, sr: f32) -> Box<dyn Runs> {
         Family::Interface => Box::new(interface::Interface::new(sr)),
         Family::Music => Box::new(music::Music::new(sr)),
         Family::Wheel => Box::new(wheel::Wheel::new(sr)),
+        Family::Tram => Box::new(tram::Tram::new(sr)),
     }
 }
 
@@ -318,7 +319,8 @@ fn silent(sides: &Sides) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::{game_cue, game_screen, game_sound_car, game_sound_shot};
+    use crate::layout::{game_cue, game_hud, game_screen, game_sound};
+    use crate::layout::{game_sound_car, game_sound_shot};
     use crate::layout::{sim_event, sim_shot, sim_weapon};
     use crate::scene::{busy, car_at, cue, cue_message, frame_message, hud, shot_at};
 
@@ -476,7 +478,7 @@ mod tests {
     const HEARD: f32 = 0.003;
 
     /// How many kinds of event the game has.
-    const EVENTS: usize = sim_event::WHEEL as usize + 1;
+    const EVENTS: usize = sim_event::TRAM as usize + 1;
 
     /// Three seconds in which everything there is happens.
     fn play(mixer: &mut Mixer) -> (f32, [f32; FAMILIES.len()]) {
@@ -658,6 +660,88 @@ mod tests {
         };
         let [on, paused] = [false, true].map(&mut lands);
         assert!(on > 0.05 && paused > 0.8 * on, "{paused} {on}");
+    }
+
+    /// Two ways to stop the world: the pause menu, and nobody looks at the page.
+    const STOPS: [&[f32]; 2] = [&[], &[message::FORGET as f32]];
+    fn stop(mixer: &mut Mixer, how: &[f32], hud: &[f32], blocks: usize) {
+        if how.is_empty() {
+            let mut paused = hud.to_vec();
+            paused[game_hud::SCREEN as usize] = game_screen::PAUSED as f32;
+            mixer.tell(&frame_message(&paused));
+        } else {
+            mixer.tell(how);
+        }
+        parts(mixer, blocks);
+    }
+
+    #[test]
+    fn nothing_starts_again_after_the_world_stood_still() {
+        let going = busy(game_screen::PLAY);
+        // For most of a second, 60 times a second, the loudest of each family.
+        let goes_on = |mixer: &mut Mixer| {
+            let mut most = [0.0f32; FAMILIES.len()];
+            for _ in 0..45 {
+                mixer.tell(&frame_message(&going));
+                let (_, each) = parts(mixer, 6);
+                most.iter_mut().zip(each).for_each(|(m, x)| *m = m.max(x));
+            }
+            most
+        };
+        for how in STOPS {
+            let mut mixer = Mixer::new(48_000.0);
+            play(&mut mixer);
+            goes_on(&mut mixer);
+            goes_on(&mut mixer);
+            let before = goes_on(&mut mixer);
+            stop(&mut mixer, how, &going, 20);
+            let after = goes_on(&mut mixer);
+            for (i, family) in FAMILIES.iter().enumerate() {
+                let (before, after) = (before[i], after[i]);
+                // The music starts a bar when it is told to.
+                assert!(
+                    family.family == Family::Music || after < 1.5 * before + 0.003,
+                    "{} {how:?}: {before} {after}",
+                    family.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_trams_horn_blows_once_also_if_the_world_stood_still() {
+        for how in STOPS {
+            let mut mixer = Mixer::new(48_000.0);
+            let mut hud = hud(game_screen::PLAY);
+            // How loud it is between 100 and 400 Hz, from so many seconds into its pass on.
+            let mut pass = |mixer: &mut Mixer, from: f32, seconds: f32| {
+                let mut heard: Vec<[f32; 2]> = Vec::new();
+                for frame in 0..(seconds * 62.5) as usize {
+                    let into = from + frame as f32 / 62.5;
+                    let nose = 60.0 - 24.0 * into;
+                    let tram = (game_hud::SOUND + game_sound::TRAM) as usize;
+                    hud[tram..tram + 5].copy_from_slice(&[60.0, nose, nose + 24.0, -into, -24.0]);
+                    mixer.tell(&frame_message(&hud));
+                    for _ in 0..6 {
+                        let [mut l, mut r] = [[0.0; BLOCK]; 2];
+                        mixer.run(&mut l, &mut r, |family, _, out| {
+                            if family == Family::Tram {
+                                heard.extend((0..BLOCK).map(|i| [out[0][i], out[1][i]]));
+                            }
+                        });
+                    }
+                }
+                let r = dsp::measure::report(&heard);
+                (r.rms + r.bands[1], hud.clone())
+            };
+            let horn = pass(&mut mixer, 0.0, 1.0).0;
+            pass(&mut mixer, 1.0, 1.0);
+            let (rolls, now) = pass(&mut mixer, 2.0, 1.0);
+            assert!(horn > rolls + 10.0, "{horn} {rolls}");
+            stop(&mut mixer, how, &now, 20);
+            let after = pass(&mut mixer, 3.0, 1.0).0;
+            assert!(after < rolls + 3.0, "{how:?}: {rolls} {after}");
+        }
     }
 
     #[test]

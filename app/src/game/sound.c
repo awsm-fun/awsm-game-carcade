@@ -6,6 +6,7 @@
 
 #include "sim/cars.h"
 #include "sim/special.h"
+#include "sim/tram.h"
 #include "sim/tuning.h"
 #include "sim/wheel.h"
 
@@ -153,6 +154,19 @@ static void put_wheel(float *out, const sim_match *match) {
     out[GAME_SOUND_WHEEL_ROLLS] = on_its_way && !in_the_air ? wheel->speed : 0.0f;
 }
 
+static void put_tram(float *out, const sim_match *match) {
+    tram_now now;
+    if (!tram_look(match, &now) || !now.announced) {
+        return;
+    }
+    const arena_tram *tram = &arena_get_spec(match->arena)->tram;
+    out[GAME_SOUND_TRAM_GATE] = now.way > 0.0f ? tram->from : tram->to;
+    out[GAME_SOUND_TRAM_NOSE] = now.nose;
+    out[GAME_SOUND_TRAM_TAIL] = 2.0f * now.middle - now.nose;
+    out[GAME_SOUND_TRAM_UNTIL] = now.until;
+    out[GAME_SOUND_TRAM_SPEED] = now.way * tram->speed;
+}
+
 void sound_step(float *out, const game_state *game, const view_camera *camera) {
     const sim_match *match = sim_get();
     for (int i = 0; i < GAME_SOUND_COUNT; ++i) {
@@ -167,6 +181,8 @@ void sound_step(float *out, const game_state *game, const view_camera *camera) {
     }
     put_fire(&out[GAME_SOUND_FIRE], match, eye);
     put_wheel(&out[GAME_SOUND_WHEEL], match);
+    out[GAME_SOUND_ARENA] = (float)match->arena;
+    put_tram(&out[GAME_SOUND_TRAM], match);
     bool taken[SIM_SHOTS] = {0};
     for (int n = 0; n < GAME_SOUND_SHOTS; ++n) {
         int nearest = -1;

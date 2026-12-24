@@ -359,9 +359,9 @@ flowchart LR
     end
 ```
 
-- **Voices are never made or thrown away.** There are 39 from the start: an engine, tyres and
-  a gun for each car, and a few for blows, explosions, rockets, the sea, the menus and the
-  music. A silent one costs next to nothing. When too much happens at once, what is quiet
+- **Voices are never made or thrown away.** There are 41 from the start: an engine, tyres and
+  a gun for each car, and a few for blows, explosions, rockets, the Ferris wheel, the tram, the
+  place, the menus and the music. A silent one costs next to nothing. When too much happens at once, what is quiet
   or nearly over gives way.
 - **All of them share one node.** A node of its own for each voice costs the browser more
   than making the sound does: about a quarter of a core, even in silence. Together
