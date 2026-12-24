@@ -105,7 +105,8 @@ static void forget_record(net *n) {
 // --- Leaving -----------------------------------------------------------------
 
 static void end_match(net *n) {
-    if (n->playing ? n->seated : n->late)
+    // With the lobby's pass I had the seat before I reloaded, and may have signed something.
+    if (n->playing ? n->seated || n->has_pass : n->late)
         memcpy(n->left[n->left_count++ % NET_LEFT], n->lineup.match, LOBBY_MATCH_SIZE);
     if (n->playing)
         n->host.stop(n->host.context);

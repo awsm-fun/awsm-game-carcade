@@ -252,10 +252,10 @@ match has to say that the other one has it, or that it is open.
   empty. If someone else leaves for good before that, the match stays paused. A player
   whose connection comes back can end a pause, but one who reloaded can't: they may not
   vote on what they could have voted on before.
-- A browser forgets which matches it has played in when the page is reloaded. After that it
-  still finds itself in a line-up, but not if it came in later. If it then left, and the
-  lobby has restarted or lies, it can be sent into the same match again. It is out of the
-  queue then, or may sign something else than before.
+- A browser forgets which matches it has left when the page is reloaded. After that it
+  still finds itself in a line-up, but not if it came in later. If the lobby has restarted
+  or lies, it can then be sent into the same match again. It is out of the queue then, or
+  may sign something else than before, and that can look like cheating.
 - On a busy computer, a match in Firefox can slow down and end early. We saw it in the
   browser test that plays a whole match, 2.5 times as fast there. At such a moment the
   connections carry less than that takes, which explains much of it, but not all. We haven't
