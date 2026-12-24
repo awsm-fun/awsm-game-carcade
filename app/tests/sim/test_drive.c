@@ -10,6 +10,32 @@
 #include "sim/drive.h"
 #include "sim/sim.h"
 
+// What the game wants of each car. The Marlin is the measure; the others leave it in the
+// direction that makes them who they are, and no further than is fun.
+typedef struct limits {
+    float start;   // to 15 m/s within these seconds
+    float stop;    // from flat out within these metres
+    float quarter; // a quarter turn, sliding, within these seconds
+    float open;    // rad, a slide opens no further
+    float around;  // a handbrake turn within these seconds
+    float along;   // m/s, never slower while it glances off a wall
+    float away;    // from a wall, nose first, within these seconds
+} limits;
+
+static const limits WANTED[CAR_KINDS] = {
+    [CAR_MARLIN] = {1.6f, 24.0f, 1.25f, 1.35f, 2.16f, 9.0f, 2.5f},
+    [CAR_ZEST] = {1.0f, 22.0f, 0.75f, 1.40f, 1.30f, 9.0f, 3.0f},
+    [CAR_REPO] = {1.8f, 24.0f, 1.40f, 1.20f, 2.30f, 8.0f, 2.8f},
+    [CAR_COMET] = {1.2f, 30.0f, 1.20f, 1.40f, 2.10f, 9.0f, 2.5f},
+};
+
+// And what came out, to compare them.
+typedef struct measures {
+    float start, top, turbo, stop, turn, around, air;
+} measures;
+
+static measures found[CAR_KINDS];
+
 static sim_input in[SIM_CARS];
 static sim_events events;
 
@@ -95,10 +121,14 @@ static void test_straight(const car_spec *spec, int kind) {
     printf("%s: 15 m/s in %.2f s, nearly flat out after %.2f s more; top %.1f, turbo %.1f, "
            "stops from %.1f in %.1f m, reverse %.1f\n",
            spec->name, t15, most, top, peak, from, stop, me()->speed);
-    CHECK(t15 < 1.6f);
+    CHECK(t15 < WANTED[kind].start);
     CHECK_NEAR(top, spec->speed, 0.06 * spec->speed);
     CHECK(peak > spec->speed * 1.2f);
-    CHECK(stop < 24.0f);
+    CHECK(stop < WANTED[kind].stop);
+    found[kind].start = t15;
+    found[kind].top = top;
+    found[kind].turbo = peak;
+    found[kind].stop = stop;
     CHECK(me()->speed < -0.6f * spec->reverse);
     CHECK(fabsf(me()->position.x) < 0.5f); // straight is straight
 }
@@ -123,9 +153,10 @@ static void test_turning(const car_spec *spec, int kind) {
         }
         printf("%s at %4.1f m/s: %.0f degrees a second, radius %.1f m, nose off by %.0f, up %.2f\n",
                spec->name, speeds[i], turned * 57.3f, went / turned, most * 57.3f, tilt());
-        CHECK(turned > 0.5f);  // right is right, and it turns
-        CHECK(most < 0.40f);   // it grips
-        CHECK(tilt() > 0.85f); // and stays on its wheels
+        found[kind].turn = turned; // the last one, at speed
+        CHECK(turned > 0.5f);      // right is right, and it turns
+        CHECK(most < 0.40f);       // it grips
+        CHECK(tilt() > 0.85f);     // and stays on its wheels
         CHECK(ground_speed() > 0.6f * speeds[i]);
     }
 }
@@ -156,8 +187,8 @@ static void test_slide(const car_spec *spec, int kind) {
            "%.0f%% of its speed left, turbo +%.0f%%\n",
            spec->name, (float)quarter / (float)SIM_HZ, most * 57.3f, held * 57.3f,
            kept / 24.0f * 100.0f, gained * 100.0f);
-    CHECK(quarter > 0 && quarter < 75);
-    CHECK(most > 0.45f && most < 1.35f); // sideways, but it doesn't spin round
+    CHECK(quarter > 0 && (float)quarter < WANTED[kind].quarter * (float)SIM_HZ);
+    CHECK(most > 0.45f && most < WANTED[kind].open); // sideways, but it doesn't spin round
     CHECK(kept > 0.5f * 24.0f);
     CHECK(gained > 0.2f);
     // Let go, and it straightens by itself.
@@ -185,7 +216,8 @@ static void test_flick(const car_spec *spec, int kind) {
         half = turned > 2.6f ? t : 0;
     }
     printf("%s handbrake turn: %.2f s\n", spec->name, (float)half / (float)SIM_HZ);
-    CHECK(half > 0 && half < 130);
+    CHECK(half > 0 && (float)half < WANTED[kind].around * (float)SIM_HZ);
+    found[kind].around = (float)half / (float)SIM_HZ;
 }
 
 static void test_jump(const car_spec *spec, int kind) {
@@ -209,6 +241,7 @@ static void test_jump(const car_spec *spec, int kind) {
     printf("%s jump: %.1f s in the air, %.1f m up, lands and drives on at %.1f m/s, up %.2f\n",
            spec->name, (float)air / (float)SIM_HZ, highest, me()->speed, worst);
     CHECK(air > 30);
+    found[kind].air = highest;
     CHECK(worst > 0.8f);
     CHECK(me()->speed > 0.8f * spec->speed);
 }
@@ -256,7 +289,7 @@ static void test_wall(const car_spec *spec, int kind) {
     printf("%s glances off a wall %d times, never under %.1f m/s, up %.2f\n", spec->name, hits,
            slowest, tilt());
     CHECK(hits > 0);
-    CHECK(slowest > 9.0f);
+    CHECK(slowest > WANTED[kind].along);
     CHECK(tilt() > 0.8f);
 }
 
@@ -276,7 +309,7 @@ static void test_stuck(const car_spec *spec, int kind) {
     printf("%s nose first in a wall: %.1f m/s, away after %.1f s of steering\n", spec->name, held,
            (float)ticks / (float)SIM_HZ);
     CHECK(held < 1.0f);
-    CHECK(ticks < 150);
+    CHECK((float)ticks < WANTED[kind].away * (float)SIM_HZ);
 }
 
 // What someone tries who is stuck: back, forward, both ways round, hops, turbo.
@@ -418,6 +451,28 @@ static void test_every_start_has_open_road(void) {
     }
 }
 
+// Each is another way to drive: nobody should have to read the name to tell.
+static void test_no_two_are_alike(void) {
+    const measures *marlin = &found[CAR_MARLIN], *zest = &found[CAR_ZEST];
+    const measures *repo = &found[CAR_REPO], *comet = &found[CAR_COMET];
+    CHECK(comet->top > 1.1f * marlin->top && repo->top < 0.9f * marlin->top);
+    CHECK(comet->turbo > 1.1f * marlin->turbo && repo->turbo < 0.9f * marlin->turbo);
+    CHECK(zest->start < 0.9f * marlin->start && repo->start > 1.15f * marlin->start);
+    CHECK(zest->turn > 1.15f * marlin->turn && repo->turn < 0.9f * marlin->turn);
+    CHECK(zest->around < 0.85f * marlin->around && repo->around > 1.15f * marlin->around);
+    CHECK(comet->stop > 1.15f * marlin->stop); // so much speed has to go somewhere
+    CHECK(repo->air < 0.95f * marlin->air && comet->air > 1.05f * marlin->air);
+    // The bars in the garage put them in the same order.
+    for (int a = 0; a < CAR_KINDS; ++a) {
+        for (int b = 0; b < CAR_KINDS; ++b) {
+            const car_spec *one = car_get_spec(a), *other = car_get_spec(b);
+            CHECK(one->speed_marks <= other->speed_marks || one->speed > other->speed);
+            CHECK(one->armour_marks <= other->armour_marks || one->health > other->health);
+            CHECK(one->grip_marks <= other->grip_marks || one->grip > other->grip);
+        }
+    }
+}
+
 int main(void) {
     gets_out(-61.0f, 3.1f, -57.0f, 195.0f, 0, 60);                // off the end of the west bank
     gets_out(4.0f, 0.05f, -46.0f, 180.0f, SIM_BUTTON_TURBO, 120); // under the roof ramp
@@ -434,6 +489,7 @@ int main(void) {
         test_wall(spec, kind);
         test_stuck(spec, kind);
     }
+    test_no_two_are_alike();
     test_every_start_has_open_road();
     return check_report();
 }

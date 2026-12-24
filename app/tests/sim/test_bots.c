@@ -1,7 +1,10 @@
-// test_bots.c — whole matches between bots, without a screen: do they fight, get
-// around, and stay on the pier? Also the tool for balancing:
+// test_bots.c — whole matches between bots, each in another car, without a screen:
+// do they fight, get around, and stay on the pier? Also the tool for balancing:
 //
-//     app/build/release/test_bots 200      plays 200 matches and prints the averages
+//     app/build/release/test_bots 200      plays 200 matches at each skill and prints
+//                                          the averages, and how often each car wins
+//
+// The goal is that no car wins more than 35% of them.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,11 +21,18 @@ typedef struct tally {
     double wrecks, by[SIM_BY_FALL + 1], alone, damage[SIM_BY_FALL + 1];
     double pickups, launches, with[SIM_WEAPONS], parries, stuck, driven, best;
     double score[SIM_TEMPERS], won[SIM_TEMPERS];
+    struct {
+        double won, score, wrecks, deaths, falls;
+    } cars[CAR_KINDS];
 } tally;
 
 static void play(tally *t, uint32_t seed, int skill) {
     sim_setup setup = {.arena = ARENA_BOARDWALK, .seed = seed, .length = 5 * 60 * SIM_HZ};
     memset(setup.bots, skill, sizeof setup.bots);
+    for (int c = 0; c < SIM_CARS; ++c) {
+        // Every car takes every seat in turn. The seed deals out the tempers.
+        setup.cars[c] = (uint8_t)((c + t->matches) % CAR_KINDS);
+    }
     sim_start(&setup);
     const sim_match *m = sim_get();
     sim_input none[SIM_CARS] = {0};
@@ -35,6 +45,7 @@ static void play(tally *t, uint32_t seed, int skill) {
                 t->wrecks += 1.0;
                 t->by[(int)e->value] += 1.0;
                 t->alone += e->other < 0 ? 1.0 : 0.0;
+                t->cars[m->cars[e->car].kind].falls += e->other < 0 ? 1.0 : 0.0;
             }
             t->pickups += e->type == SIM_EVENT_PICKUP;
             if (e->type == SIM_EVENT_LAUNCH) {
@@ -51,13 +62,28 @@ static void play(tally *t, uint32_t seed, int skill) {
     }
     int leader = sim_leader(m);
     for (int c = 0; c < SIM_CARS; ++c) {
-        t->score[m->cars[c].bot.temper] += m->cars[c].score;
+        const sim_car *car = &m->cars[c];
+        t->score[car->bot.temper] += car->score;
+        t->cars[car->kind].score += car->score;
+        t->cars[car->kind].wrecks += car->wrecks;
+        t->cars[car->kind].deaths += car->deaths;
     }
     if (leader >= 0) {
+        t->cars[m->cars[leader].kind].won += 1.0;
         t->won[m->cars[leader].bot.temper] += 1.0;
         t->best += m->cars[leader].score;
     }
     t->matches += 1;
+}
+
+static void print_cars(const tally *t) {
+    double n = t->matches;
+    for (int k = 0; k < CAR_KINDS; ++k) {
+        printf(
+            "  %-6s wins %4.1f%%: %4.0f points, %.1f wrecks, is wrecked %.1f times (%.1f alone)\n",
+            car_get_spec(k)->name, 100.0 * t->cars[k].won / n, t->cars[k].score / n,
+            t->cars[k].wrecks / n, t->cars[k].deaths / n, t->cars[k].falls / n);
+    }
 }
 
 static void print(const tally *t, int skill) {
@@ -75,6 +101,7 @@ static void print(const tally *t, int skill) {
         100.0 * t->stuck / n / TICKS);
     printf("  points: hunter %.0f, coward %.0f, trickster %.0f, brute %.0f; the winner %.0f\n",
            t->score[0] / n, t->score[1] / n, t->score[2] / n, t->score[3] / n, t->best / n);
+    print_cars(t);
 }
 
 int main(int argc, char **argv) {
@@ -103,6 +130,7 @@ int main(int argc, char **argv) {
     }
 
     double alone = 0.0;
+    tally all = {0};
     for (int skill = 1; skill <= 3; ++skill) {
         tally t = {0};
         for (int i = 0; i < matches; ++i) {
@@ -117,9 +145,25 @@ int main(int argc, char **argv) {
         for (int w = 0; w < SIM_WEAPONS; ++w) {
             CHECK(t.with[w] >= 1.0); // they know how to use each of them
         }
+        all.matches += t.matches;
+        for (int k = 0; k < CAR_KINDS; ++k) {
+            all.cars[k].won += t.cars[k].won;
+            all.cars[k].score += t.cars[k].score;
+            all.cars[k].wrecks += t.cars[k].wrecks;
+            all.cars[k].deaths += t.cars[k].deaths;
+            all.cars[k].falls += t.cars[k].falls;
+        }
     }
+    printf("all %d matches:\n", all.matches);
+    print_cars(&all);
     // Over all of them: it differs a lot from match to match.
     printf("%.1f falls a match without a rival's help\n", alone);
     CHECK(alone < 4.0);
+    // The same seeds give the same matches, so this changes only when the game does. So few
+    // can't tell 30% from 35%, but they show a car that is hopeless or unbeatable.
+    for (int k = 0; k < CAR_KINDS; ++k) {
+        CHECK(all.cars[k].won < 0.55 * all.matches);
+        CHECK(all.cars[k].won > 0.0);
+    }
     return check_report();
 }

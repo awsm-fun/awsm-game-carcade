@@ -58,6 +58,7 @@ test('a match against bots starts, pauses and goes on', async ({ page }) => {
   expect(await number(HUD.CLOCK)).toBe(clock);
   await page.getByRole('button', { name: 'Settings' }).click();
   await screen('settings');
+  await expect(page.getByRole('button', { name: /^Camera/ })).toBeFocused(); // the first one
   await page.getByRole('button', { name: 'Less motion' }).click();
   await page.getByRole('button', { name: 'Graphics' }).click();
   await expect(page.locator('#settings')).toBeVisible();
@@ -346,4 +347,67 @@ test('another arena is loaded when a match in it starts', async ({ page }) => {
   expect(isAsked()).toBe(true);
   await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
   expect(errors).toEqual([]);
+});
+
+// Choosing a car with the keys and with the mouse, driving it, and finding it again later.
+test('the garage: another car, and it is remembered', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
+  page.on('pageerror', (e) => problems.push(e.message));
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  const name = page.locator('.screen .heading');
+
+  await page.goto(GAME);
+  await screen('title');
+  await page.getByRole('button', { name: 'Garage Marlin' }).click();
+  await screen('garage');
+  await expect(name).toHaveText('Marlin');
+  await expect(page.getByRole('img', { name: 'Armour: 3 of 5' })).toBeVisible();
+  await page.keyboard.press('ArrowLeft'); // round to the last one
+  await expect(name).toHaveText('Comet');
+  await page.keyboard.press('KeyD');
+  await expect(name).toHaveText('Marlin');
+  await page.getByRole('button', { name: 'Next car' }).click();
+  await expect(name).toHaveText('Zest');
+  await expect(page.getByRole('img', { name: 'Armour: 1 of 5' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await screen('title');
+
+  await page.reload();
+  await screen('title');
+  await page.getByRole('button', { name: 'Garage Zest' }).click();
+  await screen('garage');
+  await expect(name).toHaveText('Zest');
+  await page.keyboard.press('Enter'); // drive it
+  await screen('play');
+  const mine = await page.evaluate(async (path) => {
+    const { HUD, CAR } = await import(path);
+    const { hud } = (window as any).__awsm;
+    return hud[HUD.CARS + hud[HUD.ME] * CAR.SIZE + CAR.KIND] as number;
+  }, './layout.js');
+  expect(mine).toBe(1);
+  expect(problems).toEqual([]);
+});
+
+// The results with a new high score: the initials come first, so that Enter keeps them.
+test('a high score is signed before the next match', async ({ page }) => {
+  await page.goto(GAME);
+  await expect(page.locator('body')).toHaveAttribute('data-screen', 'title', { timeout: 45_000 });
+  await page.evaluate(async (paths) => {
+    const [{ Screens }, { HUD, CAR, SCREEN }] = await Promise.all(paths.map((path) => import(path)));
+    const root = document.createElement('div');
+    root.id = 'mine';
+    document.body.append(root);
+    const hud = new Float32Array(200);
+    hud[HUD.SCREEN] = SCREEN.RESULTS;
+    hud[HUD.CARS + CAR.SCORE] = 500;
+    const { page } = (window as any).__awsm;
+    new Screens(root, page, { get: () => 'AAA', set() {} }, null, () => ({ text: '' }), () => {}).update(hud);
+  }, ['./screens.js', './layout.js']);
+  const initials = page.locator('#mine input');
+  await expect(initials).toBeFocused();
+  await initials.fill('zap');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#mine')).toContainText('ZAP');
+  await expect(page.locator('#mine')).toContainText('500');
 });

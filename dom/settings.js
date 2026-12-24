@@ -8,6 +8,7 @@ export const ARENAS = [{ id: ARENA.BOARDWALK, name: 'The Boardwalk', scene: 'sce
 const DEFAULTS = {
   skill: 2,
   arena: ARENAS[0].id,
+  car: 0,
   camera: 0,
   wide: 100,
   shake: 100,
@@ -58,13 +59,14 @@ export class GameSettings {
 
   // Tells the page and the game everything: after a change, and to a new game.
   apply() {
-    const { arena, camera, wide, shake, calm, large, volume, effects, engines, music } = this.#values;
+    const { arena, car, camera, wide, shake, calm, large, volume, effects, engines, music } = this.#values;
     if (typeof document !== 'undefined') {
       document.body.classList.toggle('calm', calm === 1);
       document.body.classList.toggle('large', large === 1);
     }
     this.#loud(volume / 100, effects / 100, engines / 100, music / 100);
     this.#send(MENU.ARENA, arena);
+    this.#send(MENU.CAR, car);
     this.#send(MENU.CAMERA, camera);
     this.#send(MENU.WIDE, wide);
     this.#send(MENU.SHAKE, calm === 1 ? 0 : shake);

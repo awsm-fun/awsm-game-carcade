@@ -15,12 +15,12 @@ pub mod game_hud {
     pub const JAMMED: u32 = 11;
     pub const WRECKED: u32 = 22;
     pub const THREAT: u32 = 25;
-    pub const CARS: u32 = 27;
-    pub const SOUND: u32 = 67;
+    pub const CARS: u32 = 30;
+    pub const SOUND: u32 = 74;
 }
 pub mod game_hud_car {
     pub const HEALTH: u32 = 1;
-    pub const SIZE: u32 = 10;
+    pub const SIZE: u32 = 11;
 }
 pub mod game_screen {
     pub const TITLE: u32 = 0;

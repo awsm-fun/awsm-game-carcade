@@ -359,13 +359,12 @@ EFFECTS = {
 }
 
 
-def turbo():
-    """Four flames behind the exhausts, along -Z of the car. `strength` flickers in the game."""
+def turbo(pipes, size=1.0, pitch=90):
+    """A flame out of each of a car's exhausts, along its -Z, or up at a `pitch` of 0. `strength` flickers in the game."""
     mesh = Mesh()
-    for s in (-1, 1):
-        for k in (0.50, 0.62):
-            for r, long, color in ((0.060, 0.62, (0.16, 0.30, 1.0)), (0.036, 0.42, (1.0, 0.72, 0.40))):
-                mesh.add(lathe([(r * 0.7, 0), (r, long * 0.18), (r * 0.62, long * 0.55), (0, long)], color, 10), (s * k, 0.42, -2.36), quat(0, 90))
+    for place in pipes:
+        for r, long, color in ((0.060 * size, 0.62 * size, (0.16, 0.30, 1.0)), (0.036 * size, 0.42 * size, (1.0, 0.72, 0.40))):
+            mesh.add(lathe([(r * 0.7, 0), (r, long * 0.18), (r * 0.62, long * 0.55), (0, long)], color, 10), place, quat(0, pitch))
     return mesh
 
 
@@ -427,7 +426,6 @@ def add(scene, shader, surface):
             scene.mesh(f"layer{i}", particles(count, reach, i + len(name), **how), group=name, shader=shader["fx"], uniforms=typed, shadow=False)
     scene.mesh("fx_tracer", tube([(0, 0, -1.7), (0, 0, 1.0), (0, 0, 1.7)], [0.004, 0.028, 0.006], (1.0, 0.62, 0.22), 6), template=True,
                shader=shader["glow"], uniforms={"strength": ("f32", 14.0)}, shadow=False)
-    scene.mesh("fx_turbo", turbo(), template=True, shader=shader["glow"], uniforms={"strength": ("f32", 9.0)}, shadow=False)
     bubble = ball(1.0, (1, 1, 1), sides=40)
     bubble.uvs = [(math.atan2(p[0], p[2]) / (2 * math.pi) + 0.5, p[1] * 0.5 + 0.5) for p in bubble.positions]
     # Where the way around ends, the last triangles end it at 1 and not at 0.

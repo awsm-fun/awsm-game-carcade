@@ -87,6 +87,9 @@ void hud_step(runtime_state *runtime, const game_state *game) {
         [GAME_HUD_SHIELD] = (float)me->shield * SECOND,
         [GAME_HUD_WRECKED] = (float)me->wrecked * SECOND,
         [GAME_HUD_SPEED] = fabsf(me->speed),
+        [GAME_HUD_SPEED_MARKS] = (float)car_get_spec(me->kind)->speed_marks,
+        [GAME_HUD_ARMOUR_MARKS] = (float)car_get_spec(me->kind)->armour_marks,
+        [GAME_HUD_GRIP_MARKS] = (float)car_get_spec(me->kind)->grip_marks,
         [GAME_HUD_CHAIN] = me->chain_left > 0 ? (float)me->chain : 0.0f,
     };
     for (int w = 0; w < SIM_WEAPONS; ++w) {
@@ -105,7 +108,7 @@ void hud_step(runtime_state *runtime, const game_state *game) {
         const sim_car *car = &match->cars[c];
         float *out = &hud[GAME_HUD_CARS + c * GAME_HUD_CAR_SIZE];
         vec3 above = from_b3(car->position);
-        above.y += 2.3f;
+        above.y += car_get_spec(car->kind)->roof + 0.96f;
         out[GAME_HUD_CAR_SCORE] = (float)car->score;
         out[GAME_HUD_CAR_HEALTH] =
             car->wrecked > 0 ? 0.0f : car->health / car_get_spec(car->kind)->health;
@@ -117,6 +120,7 @@ void hud_step(runtime_state *runtime, const game_state *game) {
         out[GAME_HUD_CAR_ANGLE] = angle_to(camera, above);
         out[GAME_HUD_CAR_FAR] = b3Distance(car->position, me->position);
         out[GAME_HUD_CAR_TEMPER] = (float)car->bot.temper;
+        out[GAME_HUD_CAR_KIND] = (float)car->kind;
     }
     sound_step(&hud[GAME_HUD_SOUND], game, camera);
     runtime_set_hud(runtime, hud, GAME_HUD_COUNT);

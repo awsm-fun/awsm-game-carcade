@@ -4,6 +4,7 @@
 
 #include <math.h>
 
+#include "game/hud.h"
 #include "sim/arena.h"
 #include "sim/cars.h"
 #include "sim/tuning.h"
@@ -12,9 +13,28 @@
 // markings, so there is one node for each seat.
 static const char *const CAR_NODES[CAR_KINDS][SIM_CARS] = {
     [CAR_MARLIN] = {"car_marlin_1", "car_marlin_2", "car_marlin_3", "car_marlin_4"},
+    [CAR_ZEST] = {"car_zest_1", "car_zest_2", "car_zest_3", "car_zest_4"},
+    [CAR_REPO] = {"car_repo_1", "car_repo_2", "car_repo_3", "car_repo_4"},
+    [CAR_COMET] = {"car_comet_1", "car_comet_2", "car_comet_3", "car_comet_4"},
 };
-static const char *const WRECK_NODES[CAR_KINDS] = {[CAR_MARLIN] = "wreck_marlin"};
-static const char *const WHEEL_NODES[CAR_KINDS] = {[CAR_MARLIN] = "wheel_marlin"};
+static const char *const WRECK_NODES[CAR_KINDS] = {
+    [CAR_MARLIN] = "wreck_marlin",
+    [CAR_ZEST] = "wreck_zest",
+    [CAR_REPO] = "wreck_repo",
+    [CAR_COMET] = "wreck_comet",
+};
+static const char *const WHEEL_NODES[CAR_KINDS] = {
+    [CAR_MARLIN] = "wheel_marlin",
+    [CAR_ZEST] = "wheel_zest",
+    [CAR_REPO] = "wheel_repo",
+    [CAR_COMET] = "wheel_comet",
+};
+static const char *const TURBO_NODES[CAR_KINDS] = {
+    [CAR_MARLIN] = "fx_turbo_marlin",
+    [CAR_ZEST] = "fx_turbo_zest",
+    [CAR_REPO] = "fx_turbo_repo",
+    [CAR_COMET] = "fx_turbo_comet",
+};
 static const char *const PROP_NODES[ARENA_PROP_KINDS] = {
     [ARENA_PROP_CRATE] = "prop_crate",
     [ARENA_PROP_BARREL] = "prop_barrel",
@@ -79,8 +99,19 @@ static void show(runtime_state *runtime, uint32_t slot, const char *node, vec3 p
     }
 }
 
+// A car as it is drawn. In the garage mine turns, though in the match it stands still.
+static sim_car get_car(const game_state *game, int index) {
+    constexpr float TURNS = 0.55f; // rad/s
+    sim_car car = sim_get()->cars[index];
+    if (game->screen == GAME_SCREEN_GARAGE && index == game->me) {
+        float angle = fmodf(game->time * TURNS, 2.0f * MATH3D_PI);
+        car.rotation = b3MakeQuatFromAxisAngle(b3Vec3_axisY, angle);
+    }
+    return car;
+}
+
 static void show_car(runtime_state *runtime, game_state *game, int index) {
-    const sim_car *car = &sim_get()->cars[index];
+    const sim_car shown = get_car(game, index), *car = &shown;
     bool wreck = car->wrecked > 0;
     game->shown_wrecks[index] = wreck ? 1 : 0;
     runtime_spawn_node(runtime, (uint32_t)(SLOT_CARS + index),
@@ -130,7 +161,7 @@ static void step_scenery(runtime_state *runtime, const game_state *game, bool te
 void view_begin(runtime_state *runtime, game_state *game) {
     const sim_match *match = sim_get();
     for (int c = 0; c < SIM_CARS; ++c) {
-        const sim_car *car = &match->cars[c];
+        const sim_car shown = get_car(game, c), *car = &shown;
         show_car(runtime, game, c);
         for (int w = 0; w < SIM_WHEELS; ++w) {
             vec3 position;
@@ -493,7 +524,7 @@ static void step_marks(runtime_state *runtime, game_state *game) {
         quat_from_axis_angle((vec3){0.0f, 1.0f, 0.0f}, fmodf(game->time * 1.2f, 6.2832f));
     int leader = sim_leader(match);
     vec3 above = to_vec3(match->cars[leader >= 0 ? leader : 0].position);
-    above.y += 2.0f;
+    above.y += car_get_spec(match->cars[leader >= 0 ? leader : 0].kind)->roof + 0.66f;
     bool crown = leader >= 0 && match->cars[leader].wrecked == 0;
     if (crown != game->shown_crown) {
         game->shown_crown = crown;
@@ -514,6 +545,13 @@ static void step_marks(runtime_state *runtime, game_state *game) {
             game->shown_gummed[c] = gummed;
             show(runtime, (uint32_t)(SLOT_GUMMED + c), gummed ? "gum_on_wheels" : nullptr, under,
                  to_quat(car->rotation));
+            if (gummed) {
+                // Made for the Marlin's wheels.
+                const car_spec *spec = car_get_spec(car->kind);
+                float apart = (spec->axle_front - spec->axle_back) / 2.85f;
+                runtime_set_scale(runtime, (uint32_t)(SLOT_GUMMED + c),
+                                  0.5f * (apart + spec->track / 0.86f));
+            }
         } else if (gummed) {
             runtime_set_pose(runtime, (uint32_t)(SLOT_GUMMED + c), under, to_quat(car->rotation),
                              false);
@@ -524,6 +562,12 @@ static void step_marks(runtime_state *runtime, game_state *game) {
         if (on != game->shown_shields[c]) {
             game->shown_shields[c] = on;
             show(runtime, slot, on ? "fx_shield" : nullptr, middle, to_quat(car->rotation));
+            if (on) {
+                // Made for the Marlin: as long as the car, and high enough.
+                const car_spec *spec = car_get_spec(car->kind);
+                runtime_set_scale(runtime, slot,
+                                  fmaxf(spec->half_length / 2.35f, (spec->roof + 0.3f) / 2.05f));
+            }
         } else if (on) {
             runtime_set_pose(runtime, slot, middle, to_quat(car->rotation), false);
         }
@@ -543,7 +587,8 @@ static void step_burns(runtime_state *runtime, game_state *game) {
     enum { NOTHING, SMOKE, FIRE };
     for (int c = 0; c < SIM_CARS; ++c) {
         const sim_car *car = &sim_get()->cars[c];
-        float whole = car_get_spec(car->kind)->health;
+        const car_spec *spec = car_get_spec(car->kind);
+        float whole = spec->health;
         uint8_t burns = NOTHING;
         if (car->position.y < water() + 2.0f) {
             burns = NOTHING; // the water puts it out
@@ -552,7 +597,8 @@ static void step_burns(runtime_state *runtime, game_state *game) {
         } else if (car->health < 0.35f * whole) {
             burns = SMOKE;
         }
-        b3Vec3 from = burns == FIRE ? (b3Vec3){0.0f, 0.8f, 0.4f} : (b3Vec3){0.0f, 0.95f, 1.5f};
+        b3Vec3 from = burns == FIRE ? (b3Vec3){0.0f, spec->waist - 0.12f, 0.4f}
+                                    : (b3Vec3){0.0f, spec->nose + 0.03f, 0.64f * spec->half_length};
         vec3 at = to_vec3(b3Add(car->position, b3RotateVector(car->rotation, from)));
         quat rotation = to_camera(runtime, at);
         uint32_t slot = (uint32_t)(SLOT_BURNS + c);
@@ -570,7 +616,7 @@ static void step_burns(runtime_state *runtime, game_state *game) {
         rotation = to_quat(car->rotation);
         if (boosts != game->shown_turbos[c]) {
             game->shown_turbos[c] = boosts;
-            show(runtime, slot, boosts ? "fx_turbo" : nullptr, position, rotation);
+            show(runtime, slot, boosts ? TURBO_NODES[car->kind] : nullptr, position, rotation);
         } else if (boosts) {
             runtime_set_pose(runtime, slot, position, rotation, false);
         }
@@ -582,7 +628,7 @@ void view_step(runtime_state *runtime, game_state *game, const sim_events *event
     bool jumped[SIM_CARS] = {0};
     read_events(runtime, game, events, jumped);
     for (int c = 0; c < SIM_CARS; ++c) {
-        const sim_car *car = &match->cars[c];
+        const sim_car shown = get_car(game, c), *car = &shown;
         if ((car->wrecked > 0) != (game->shown_wrecks[c] != 0)) {
             show_car(runtime, game, c);
         }

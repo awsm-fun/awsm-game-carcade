@@ -61,7 +61,7 @@ void car_create(sim_match *match, int index, int kind, const arena_place *place)
     // and ramps instead of digging in.
     float w = spec->half_width, l = spec->half_length;
     float low = spec->floor, mid = spec->floor + 0.4f * (spec->waist - spec->floor);
-    b3Vec3 body[12];
+    b3Vec3 body[14];
     int n = 0;
     for (int side = -1; side <= 1; side += 2) {
         float x = (float)side * w;
@@ -69,8 +69,11 @@ void car_create(sim_match *match, int index, int kind, const arena_place *place)
         body[n++] = (b3Vec3){0.92f * x, low, -0.80f * l};
         body[n++] = (b3Vec3){x, mid, l};
         body[n++] = (b3Vec3){x, mid, -l};
-        body[n++] = (b3Vec3){x, spec->waist, 0.96f * l};
+        body[n++] = (b3Vec3){x, spec->nose, 0.96f * l};
         body[n++] = (b3Vec3){x, spec->waist, -0.96f * l};
+        if (spec->nose < spec->waist) { // a wedge rises to the windscreen
+            body[n++] = (b3Vec3){x, spec->waist, spec->cabin_front};
+        }
     }
     b3HullData *hull = b3CreateHull(body, n, n);
     b3CreateHullShape(car->body, &shape, hull);
@@ -88,6 +91,21 @@ void car_create(sim_match *match, int index, int kind, const arena_place *place)
     hull = b3CreateHull(cabin, n, n);
     b3CreateHullShape(car->body, &shape, hull);
     b3DestroyHull(hull);
+
+    if (spec->crane > 0.0f) {
+        b3Vec3 crane[8];
+        n = 0;
+        for (int side = -1; side <= 1; side += 2) {
+            float x = (float)side * w;
+            crane[n++] = (b3Vec3){0.5f * x, spec->waist, spec->cabin_back};
+            crane[n++] = (b3Vec3){0.5f * x, spec->waist, -0.96f * l};
+            crane[n++] = (b3Vec3){0.2f * x, spec->crane, -0.62f * l};
+            crane[n++] = (b3Vec3){0.2f * x, spec->crane, -0.96f * l};
+        }
+        hull = b3CreateHull(crane, n, n);
+        b3CreateHullShape(car->body, &shape, hull);
+        b3DestroyHull(hull);
+    }
 
     // The weight sits low, whatever the shapes say, so it is hard to tip.
     float height = spec->roof - spec->floor;

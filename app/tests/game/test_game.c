@@ -382,6 +382,26 @@ static void test_the_mouse_fights(void) {
     fixture_free(f);
 }
 
+// Low and fast, and looking back: nothing of the car itself in the way.
+static void test_look_back(void) {
+    fixture *f = fixture_driving();
+    run(f, 0.5f);
+    for (int kind = 0; kind < CAR_KINDS; ++kind) {
+        const car_spec *spec = car_get_spec(kind);
+        sim_car car = *me(f);
+        car.kind = (uint8_t)kind;
+        follow_camera follow = {.mode = FOLLOW_BONNET};
+        view_camera camera = {0};
+        follow_step(&follow, &camera, &car, 0.0f, true, 0.1f);
+        b3Vec3 eye = {camera.eye.x, camera.eye.y, camera.eye.z};
+        eye = b3InvRotateVector(car.rotation, b3Sub(eye, car.position));
+        CHECK(eye.z < spec->cabin_back + 0.01f);
+        CHECK(eye.y > spec->waist);
+        CHECK(spec->crane == 0.0f || eye.z < -0.96f * spec->half_length || eye.y > spec->crane);
+    }
+    fixture_free(f);
+}
+
 static void test_settings(void) {
     fixture *f = fixture_driving();
     run(f, 1.0f);
@@ -414,6 +434,50 @@ static void test_settings(void) {
     headless_menu(f->bridge, GAME_MENU_TITLE, 0);
     run(f, 0.1f);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_TITLE);
+    fixture_free(f);
+}
+
+// In the garage nobody drives and my car turns before a camera that stands still. What I
+// choose there is what I drive, and the bots take the other three.
+static void test_the_garage(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_GARAGE, 0);
+    run(f, 0.2f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_GARAGE);
+    for (int kind = CAR_KINDS - 1; kind >= 0; --kind) {
+        headless_menu(f->bridge, GAME_MENU_CAR, (uint32_t)kind);
+        run(f, 0.2f);
+        const car_spec *spec = car_get_spec(kind);
+        CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_GARAGE);
+        CHECK((int)hud(f, GAME_HUD_CARS + GAME_HUD_CAR_KIND) == kind);
+        CHECK((int)hud(f, GAME_HUD_SPEED_MARKS) == spec->speed_marks);
+        CHECK((int)hud(f, GAME_HUD_ARMOUR_MARKS) == spec->armour_marks);
+        CHECK((int)hud(f, GAME_HUD_GRIP_MARKS) == spec->grip_marks);
+        quat was = runtime_get_slot(&f->runtime, SLOT_CARS)->rotation;
+        vec3 eye = runtime_get_camera(&f->runtime)->eye;
+        run(f, 1.0f);
+        quat is = runtime_get_slot(&f->runtime, SLOT_CARS)->rotation;
+        CHECK(fabsf(was.x * is.x + was.y * is.y + was.z * is.z + was.w * is.w) < 0.98f);
+        CHECK_NEAR(runtime_get_camera(&f->runtime)->eye.x, eye.x, 0.01);
+        for (int c = 0; c < SIM_CARS; ++c) {
+            CHECK(sim_get()->cars[c].bot.skill == 0);
+            CHECK(b3Length(sim_get()->cars[c].velocity) < 0.2f);
+        }
+    }
+    headless_menu(f->bridge, GAME_MENU_CAR, CAR_REPO);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 2);
+    run(f, 0.2f);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY);
+    int seen = 0;
+    for (int c = 0; c < SIM_CARS; ++c) {
+        seen |= 1 << sim_get()->cars[c].kind;
+    }
+    CHECK(me(f)->kind == CAR_REPO && seen == (1 << CAR_KINDS) - 1);
+    // Another one in the middle of a match is for the next match.
+    uint32_t tick = sim_get()->tick;
+    headless_menu(f->bridge, GAME_MENU_CAR, CAR_COMET);
+    run(f, 0.2f);
+    CHECK(me(f)->kind == CAR_REPO && sim_get()->tick > tick);
     fixture_free(f);
 }
 
@@ -696,7 +760,9 @@ int main(void) {
     test_the_other_weapons_are_drawn();
     test_nothing_is_lost_on_the_way();
     test_the_mouse_fights();
+    test_look_back();
     test_settings();
+    test_the_garage();
     test_the_camera_looks_at_who_did_it();
     test_everything_that_moves_is_drawn();
     test_a_new_match_puts_the_old_one_away();
