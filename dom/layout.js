@@ -46,6 +46,21 @@ export const LAYOUT = {
   },
   // GAME_CUE_*: what follows a cue's place
   game_cue: { CAR: 0, OTHER: 1, NORMAL: 2 },
+  // ONLINE_*: the messages of a match with others (game/online.h)
+  online: { START: 1, PACKET: 2, SIGNED: 3, CONNECTED: 4, SEND: 32, SIGN: 33 },
+  // online_setup: what START carries. Byte offsets
+  online_setup: {
+    MATCH: 0,
+    KEYS: 16,
+    MY_KEY: 144,
+    ME: 176,
+    LATE: 180,
+    SIGNED_BEFORE: 184,
+    SEED: 188,
+    ARENA: 192,
+    CARS: 196,
+    SIZE: 200,
+  },
   // sim_phase
   sim_phase: { FREE: 0, COUNTDOWN: 1, PLAY: 2, OVER: 3 },
   // sim_event_type: what each cue is
@@ -81,6 +96,8 @@ export const MENU = LAYOUT.game_menu;
 export const HUD = LAYOUT.game_hud;
 export const CAR = LAYOUT.game_hud_car;
 export const CUE = LAYOUT.game_cue;
+export const ONLINE = LAYOUT.online;
+export const ONLINE_SETUP = LAYOUT.online_setup;
 export const PHASE = LAYOUT.sim_phase;
 export const EVENT = LAYOUT.sim_event;
 export const PICKUP = LAYOUT.sim_pickup;

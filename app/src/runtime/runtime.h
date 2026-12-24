@@ -18,6 +18,10 @@
 //   3. let the game move the world                     → game_update
 //   4. publish the result                              (a snapshot: camera + poses)
 //
+// A match with others can't wait for frames, and has a clock of its own. While one
+// runs (game_online), runtime_follow() takes the place of runtime_step: it goes on
+// at every wake-up, and shows something only when there is a frame.
+//
 // ── The contract with your game (app/src/game/) ────────────────────────────
 //
 // game.h provides game_state, APP_STEP_HZ, GAME_SLOT_COUNT and
@@ -133,6 +137,11 @@ typedef struct runtime_state {
     // the old scene is ignored until the description of the fresh one begins.
     bool reload_pending;
 
+    // Messages were written for the page since the run loop last took this.
+    bool sent;
+    // The latest one from the page (runtime_read_messages).
+    uint8_t message[BRIDGE_MESSAGE_MAX];
+
     // The view the renderer draws, published with every step.
     view_camera camera;
 
@@ -175,6 +184,16 @@ void runtime_init(runtime_state *runtime, bridge_header *bridge);
 // Runs one fixed step of `dt` seconds and publishes the result as a snapshot.
 // The first step after runtime_frame_input() applies the input it released.
 void runtime_step(runtime_state *runtime, float dt);
+
+// Hands every message the page has sent to the game. Call it at every wake-up, with
+// a frame or without.
+void runtime_read_messages(runtime_state *runtime);
+
+// While game_online(): one wake-up at `now_ms`. `frame_ms` is the frame's time on the
+// same clock, or negative if there is none: then the match goes on, and nothing is
+// sent to the renderer or to the page's rings of records, which nobody empties while
+// the page is hidden.
+void runtime_follow(runtime_state *runtime, double now_ms, double frame_ms);
 
 // Called once per frame, before that frame's steps, with the frame's time on
 // the frame clock and the display's frame period. Takes new input off the
@@ -219,6 +238,25 @@ void game_pointer(runtime_state *runtime, game_state *game, const runtime_pointe
 
 // One fixed step of `dt` seconds, while the scene is ready: your game loop.
 void game_update(runtime_state *runtime, game_state *game, float dt);
+
+// A message from the page (bridge.h, "Byte rings"). `bytes` are gone afterwards.
+// Called whether or not the scene is ready, and also without a frame.
+void game_message(runtime_state *runtime, game_state *game, const bridge_message *message,
+                  const uint8_t *bytes);
+
+// Whether a match with others is running, which goes on without frames and by its
+// own clock. Then the two below are called instead of game_update().
+bool game_online(void);
+// It has more to do right away than one call of game_advance() did.
+bool game_busy(void);
+
+// Goes on to `now_ms`, with what the player does now. Shows nothing: no slots, no
+// cues. Returns the moment on that clock which the newest state stands for, or a
+// negative number if that has been shown already.
+double game_advance(runtime_state *runtime, game_state *game, double now_ms);
+
+// Once per frame while the scene is ready: shows what is new since the last time.
+void game_show(runtime_state *runtime, game_state *game);
 
 // ═══ The API your game calls ═══════════════════════════════════════════════
 
@@ -282,6 +320,9 @@ void runtime_set_clock(runtime_state *runtime, float rate);
 // Lets go of slot `slot`: a copy is gone, a bound node is back in its place.
 void runtime_release_slot(runtime_state *runtime, uint32_t slot);
 
+// Everything is somewhere else at once: no slot glides into its next pose.
+void runtime_cut(runtime_state *runtime);
+
 const runtime_slot *runtime_get_slot(const runtime_state *runtime, uint32_t slot);
 
 // ── Scene nodes (by name, or by path from the top level) ──
@@ -324,6 +365,13 @@ void runtime_send_cue_more(runtime_state *runtime, uint32_t cue, float value, ve
 // whether it was sent. Cue ids from RUNTIME_CUE_IDS up are always sent.
 bool runtime_send_cue_throttled(runtime_state *runtime, uint32_t cue, float value, vec3 where,
                                 float min_gap_s);
+
+// ── Messages of any length (for the page) ──
+
+// Sends `message` and its bytes. They also reach a hidden page. Returns false if
+// there was no room (bridge_bytes_push).
+bool runtime_send_message(runtime_state *runtime, const bridge_message *message,
+                          const uint8_t *bytes, bool may_be_lost);
 
 // ── The HUD ──
 

@@ -12,6 +12,7 @@
 #include <stdio.h>
 
 #include "game/hud.h"
+#include "game/online.h"
 #include "runtime/bridge.h"
 
 static bool first_group = true;
@@ -45,6 +46,7 @@ int main(void) {
     OFFSET(bridge_header, step_hz);
     OFFSET(bridge_header, frame_tick);
     OFFSET(bridge_header, latest_step);
+    OFFSET(bridge_header, wake);
     OFFSET(bridge_header, input_offset);
     OFFSET(bridge_header, input_size);
     OFFSET(bridge_header, stats_offset);
@@ -63,6 +65,8 @@ int main(void) {
     OFFSET(bridge_header, timing_stride);
     OFFSET(bridge_header, hud_offset);
     OFFSET(bridge_header, hud_words);
+    OFFSET(bridge_header, bytes_header_size);
+    OFFSET(bridge_header, bytes_offset);
     OFFSET(bridge_header, frame_time_us);
     OFFSET(bridge_header, frame_time_valid);
 
@@ -140,6 +144,24 @@ int main(void) {
     OFFSET(bridge_ring, capacity);
     OFFSET(bridge_ring, dropped);
 
+    group("bytes");
+    OFFSET(bridge_bytes, head);
+    OFFSET(bridge_bytes, tail);
+    OFFSET(bridge_bytes, capacity);
+    OFFSET(bridge_bytes, dropped);
+    OFFSET(bridge_bytes, broken);
+    entry("kept", BRIDGE_BYTES_KEPT);
+
+    group("message");
+    OFFSET(bridge_message, length);
+    OFFSET(bridge_message, type);
+    OFFSET(bridge_message, u);
+    entry("max", BRIDGE_MESSAGE_MAX);
+
+    group("bytes_index");
+    entry("dom_to_app", BRIDGE_BYTES_DOM_TO_APP);
+    entry("app_to_dom", BRIDGE_BYTES_APP_TO_DOM);
+
     group("record");
     OFFSET(bridge_record, type);
     OFFSET(bridge_record, step);
@@ -153,6 +175,8 @@ int main(void) {
     entry("snapshot_header", sizeof(bridge_snapshot_header));
     entry("pose", sizeof(bridge_pose));
     entry("ring", sizeof(bridge_ring));
+    entry("bytes", sizeof(bridge_bytes));
+    entry("message", sizeof(bridge_message));
     entry("record", sizeof(bridge_record));
     entry("timing", sizeof(bridge_timing));
 
@@ -296,6 +320,26 @@ int main(void) {
     entry("car", GAME_CUE_CAR);
     entry("other", GAME_CUE_OTHER);
     entry("normal", GAME_CUE_NORMAL);
+
+    group("online");
+    entry("start", ONLINE_START);
+    entry("packet", ONLINE_PACKET);
+    entry("signed", ONLINE_SIGNED);
+    entry("connected", ONLINE_CONNECTED);
+    entry("send", ONLINE_SEND);
+    entry("sign", ONLINE_SIGN);
+
+    group("online_setup");
+    OFFSET(online_setup, match);
+    OFFSET(online_setup, keys);
+    OFFSET(online_setup, my_key);
+    OFFSET(online_setup, me);
+    OFFSET(online_setup, late);
+    OFFSET(online_setup, signed_before);
+    OFFSET(online_setup, seed);
+    OFFSET(online_setup, arena);
+    OFFSET(online_setup, cars);
+    entry("size", sizeof(online_setup));
 
     group("sim_phase");
     entry("free", SIM_PHASE_FREE);

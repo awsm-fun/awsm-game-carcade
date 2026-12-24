@@ -70,6 +70,12 @@ static uint32_t fill_layout(bridge_header *h) {
     h->hud_words = BRIDGE_HUD_WORDS;
     offset += align_up((uint32_t)sizeof(bridge_hud));
 
+    h->bytes_header_size = (uint32_t)sizeof(bridge_bytes);
+    for (int i = 0; i < BRIDGE_BYTES_COUNT; ++i) {
+        h->bytes_offset[i] = offset;
+        offset += align_up(h->bytes_header_size + BRIDGE_BYTES_CAPACITY);
+    }
+
     h->total_size = offset;
     return offset;
 }
@@ -95,6 +101,9 @@ bridge_header *bridge_init(void *memory, size_t size, float step_hz) {
     h->step_hz = step_hz;
     for (int i = 0; i < BRIDGE_RING_COUNT; ++i) {
         bridge_get_ring(h, i)->capacity = BRIDGE_RING_CAPACITY;
+    }
+    for (int i = 0; i < BRIDGE_BYTES_COUNT; ++i) {
+        bridge_get_bytes(h, i)->capacity = BRIDGE_BYTES_CAPACITY;
     }
 
     // The handshake fields go in last, so a block with a valid magic is always
@@ -132,6 +141,10 @@ bridge_stats *bridge_get_stats(bridge_header *bridge) {
 
 bridge_ring *bridge_get_ring(bridge_header *bridge, int which) {
     return at(bridge, bridge->ring_offset[which]);
+}
+
+bridge_bytes *bridge_get_bytes(bridge_header *bridge, int which) {
+    return at(bridge, bridge->bytes_offset[which]);
 }
 
 // ── The HUD's numbers ──────────────────────────────────────────────────────
@@ -214,6 +227,78 @@ bool bridge_ring_pop(bridge_ring *ring, bridge_record *out) {
     }
     *out = ring_records(ring)[tail & (ring->capacity - 1u)];
     atomic_store_explicit(&ring->tail, tail + 1u, memory_order_release);
+    return true;
+}
+
+// ── Byte rings ─────────────────────────────────────────────────────────────
+//
+// Counted like the event rings, in bytes. Every position is taken modulo the
+// ring's size as compiled here, so no counter and no length can lead outside.
+
+// Bytes a message takes up in the ring.
+static uint32_t message_room(uint32_t length) {
+    return (uint32_t)sizeof(bridge_message) + ((length + 3u) & ~3u);
+}
+
+static void ring_write(bridge_bytes *ring, uint32_t to, const void *from, uint32_t length) {
+    unsigned char *data = (unsigned char *)(ring + 1);
+    uint32_t start = to & (BRIDGE_BYTES_CAPACITY - 1u);
+    uint32_t first = BRIDGE_BYTES_CAPACITY - start;
+    first = length < first ? length : first;
+    memcpy(data + start, from, first);
+    memcpy(data, (const unsigned char *)from + first, length - first);
+}
+
+static void ring_read(const bridge_bytes *ring, uint32_t from, void *to, uint32_t length) {
+    const unsigned char *data = (const unsigned char *)(ring + 1);
+    uint32_t start = from & (BRIDGE_BYTES_CAPACITY - 1u);
+    uint32_t first = BRIDGE_BYTES_CAPACITY - start;
+    first = length < first ? length : first;
+    memcpy(to, data + start, first);
+    memcpy((unsigned char *)to + first, data, length - first);
+}
+
+bool bridge_bytes_push(bridge_bytes *ring, const bridge_message *message, const uint8_t *bytes,
+                       bool may_be_lost) {
+    uint32_t head = atomic_load_explicit(&ring->head, memory_order_relaxed); // ours
+    uint32_t tail = atomic_load_explicit(&ring->tail, memory_order_acquire);
+    uint32_t used = head - tail;
+    uint32_t most = BRIDGE_BYTES_CAPACITY - (may_be_lost ? BRIDGE_BYTES_KEPT : 0u);
+    if (message->length > BRIDGE_MESSAGE_MAX || used > most ||
+        message_room(message->length) > most - used) {
+        atomic_fetch_add_explicit(&ring->dropped, 1u, memory_order_relaxed);
+        return false;
+    }
+    ring_write(ring, head, message, (uint32_t)sizeof *message);
+    if (message->length > 0) {
+        ring_write(ring, head + (uint32_t)sizeof *message, bytes, message->length);
+    }
+    atomic_store_explicit(&ring->head, head + message_room(message->length), memory_order_release);
+    return true;
+}
+
+bool bridge_bytes_pop(bridge_bytes *ring, bridge_message *message, uint8_t *bytes) {
+    uint32_t tail = atomic_load_explicit(&ring->tail, memory_order_relaxed); // ours
+    uint32_t head = atomic_load_explicit(&ring->head, memory_order_acquire);
+    uint32_t waiting = head - tail;
+    if (waiting == 0) {
+        return false;
+    }
+    // The message's head is copied once and judged by the copy: what is in the
+    // ring could change in between.
+    bool sound = waiting <= BRIDGE_BYTES_CAPACITY && waiting % 4u == 0 && tail % 4u == 0 &&
+                 waiting >= sizeof *message;
+    if (sound) {
+        ring_read(ring, tail, message, (uint32_t)sizeof *message);
+        sound = message->length <= BRIDGE_MESSAGE_MAX && message_room(message->length) <= waiting;
+    }
+    if (!sound) {
+        atomic_fetch_add_explicit(&ring->broken, 1u, memory_order_relaxed);
+        atomic_store_explicit(&ring->tail, head, memory_order_release);
+        return false;
+    }
+    ring_read(ring, tail + (uint32_t)sizeof *message, bytes, message->length);
+    atomic_store_explicit(&ring->tail, tail + message_room(message->length), memory_order_release);
     return true;
 }
 
@@ -306,23 +391,28 @@ bool bridge_frame_time(bridge_header *bridge, uint32_t *time_us) {
     return true;
 }
 
-uint32_t bridge_wait_frame(bridge_header *bridge, uint32_t last) {
+uint32_t bridge_wake_count(bridge_header *bridge) {
+    return atomic_load_explicit(&bridge->wake, memory_order_acquire);
+}
+
+void bridge_wait(bridge_header *bridge, uint32_t seen, double timeout_ms) {
 #ifdef __EMSCRIPTEN__
-    for (;;) {
-        uint32_t now = atomic_load_explicit(&bridge->frame_tick, memory_order_acquire);
-        if (now != last) {
-            return now;
-        }
-        // `memory.atomic.wait32`: sleeps only while the word still equals
-        // `last`, so a tick that lands between the load above and this call is
-        // not missed (the wait returns "not-equal" at once). Wake-ups can also
-        // be spurious; the loop re-checks either way.
-        emscripten_atomic_wait_u32((void *)&bridge->frame_tick, last,
-                                   ATOMICS_WAIT_DURATION_INFINITE);
-    }
+    // `memory.atomic.wait32`: sleeps only while the word still equals `seen`, so
+    // whatever came after it was read ends the wait at once.
+    int64_t nanoseconds =
+        timeout_ms < 0.0 ? ATOMICS_WAIT_DURATION_INFINITE : (int64_t)(timeout_ms * 1e6);
+    emscripten_atomic_wait_u32((void *)&bridge->wake, seen, nanoseconds);
 #else
-    (void)last;
-    return atomic_load_explicit(&bridge->frame_tick, memory_order_acquire);
+    (void)bridge;
+    (void)seen;
+    (void)timeout_ms;
+#endif
+}
+
+void bridge_wake(bridge_header *bridge) {
+    atomic_fetch_add_explicit(&bridge->wake, 1u, memory_order_release);
+#ifdef __EMSCRIPTEN__
+    emscripten_atomic_notify((void *)&bridge->wake, EMSCRIPTEN_NOTIFY_ALL_WAITERS);
 #endif
 }
 
@@ -334,7 +424,5 @@ void bridge_signal_frame_at(bridge_header *bridge, uint32_t time_us) {
 
 void bridge_signal_frame(bridge_header *bridge) {
     atomic_fetch_add_explicit(&bridge->frame_tick, 1u, memory_order_release);
-#ifdef __EMSCRIPTEN__
-    emscripten_atomic_notify((void *)&bridge->frame_tick, EMSCRIPTEN_NOTIFY_ALL_WAITERS);
-#endif
+    bridge_wake(bridge);
 }

@@ -3,12 +3,12 @@
 Four players, no game server. Every browser runs the whole match, and together they
 make sure they all run the same one.
 
-> **Status:** this is the design, and it is not in the game yet. A prototype of it has
+> **Status:** this is the design, and you can't play it yet. A prototype of it has
 > run in four real browsers. What exists here so far: the agreement and the rollback in C,
-> tested with four simulated players on bad networks and with cheats among them; the lobby;
+> tested with four simulated players on bad networks and with cheats among them; the game
+> running on top of them, also in a hidden tab, tested with simulated rivals; the lobby;
 > signature checks; and tests that four browsers can connect directly. Still missing: real
-> packets between the browsers, and the match itself on top. The game doesn't talk to the
-> lobby yet.
+> packets between the browsers. The game doesn't talk to the lobby yet.
 
 ## The idea in three sentences
 
@@ -214,6 +214,8 @@ At the end, all four sign the result.
 | | |
 | --- | --- |
 | `app/src/agree/` | The agreement and the rollback. `agree.h` is all the rest of the app sees |
+| `app/src/game/online.h`, `replay.h` | The running match on top of it, and the messages between game and page |
+| `app/tests/game/test_online.c` | The game with three simulated rivals, a slow network, a hidden page |
 | `app/tests/agree/` | Four simulated players, their network, the cheats, and what has to come out right |
 | `app/src/lobby/`, `cloudflare/lobby/` | The lobby's rules and messages (`lobby_wire.h`), and the Worker that runs them |
 | `app/tests/lobby/` | The rules one by one, except how the lobby picks between several good groups, and 19 evenings with a simulated crowd: bad routers, quitters, cheats, a lobby that restarts |

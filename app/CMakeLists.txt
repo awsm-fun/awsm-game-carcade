@@ -238,6 +238,7 @@ add_library(core
     src/lobby/lobby_wire.c
     src/runtime/bridge.c
     src/runtime/fixed_step.c
+    src/runtime/frame_clock.c
     src/runtime/headless.c
     src/runtime/runtime.c
 )
@@ -309,6 +310,9 @@ foreach(_source IN LISTS TEST_SOURCES)
         endif()
     else()
         target_link_libraries(${_target} PRIVATE core project_options)
+        if(EMSCRIPTEN AND _source MATCHES "/tests/game/") # sixteen saves of a match
+            target_link_options(${_target} PRIVATE -sINITIAL_MEMORY=64MB -sSTACK_SIZE=1MB)
+        endif()
     endif()
     add_test(NAME ${_name} COMMAND ${_target})
 endforeach()

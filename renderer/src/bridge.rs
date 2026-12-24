@@ -37,7 +37,7 @@ use wasm_bindgen::JsValue;
 /// this renderer understands.
 mod handshake {
     pub const MAGIC: u32 = 0x4253_5741;
-    pub const VERSION: u32 = 1;
+    pub const VERSION: u32 = 2;
 }
 
 /// Byte offsets of the `bridge_header` fields this renderer reads or writes.
@@ -49,6 +49,7 @@ mod header {
     pub const STEP_HZ: u32 = 16;
     pub const FRAME_TICK: u32 = 20;
     pub const LATEST_STEP: u32 = 24;
+    pub const WAKE: u32 = 28;
     pub const STATS_OFFSET: u32 = 40;
     pub const STATS_SIZE: u32 = 44;
     pub const SNAPSHOT_OFFSET: u32 = 48;
@@ -515,6 +516,7 @@ pub struct Bridge {
 
     // Word indices into `words` of the individual atomic fields.
     frame_tick: u32,
+    wake: u32,
     latest_step: u32,
     frame_count: u32,
     frame_work_us: u32,
@@ -867,6 +869,7 @@ impl Bridge {
             words,
             step_hz,
             frame_tick: header::FRAME_TICK / 4,
+            wake: header::WAKE / 4,
             latest_step: header::LATEST_STEP / 4,
             frame_count: (stats_offset + stats::FRAME_COUNT) / 4,
             frame_work_us: (stats_offset + stats::FRAME_WORK_US) / 4,
@@ -1136,14 +1139,15 @@ impl Bridge {
     }
 
     /// Starts a frame for the app: stores the frame's time on the frame clock,
-    /// marks it valid, then bumps the frame tick and wakes the app, which
-    /// sleeps on that word between frames. Done at the START of the frame, so
+    /// marks it valid, bumps the frame tick, and only then the word the app
+    /// sleeps on between frames. Done at the START of the frame, so
     /// the app's burst has the whole frame to run in.
     pub fn begin_frame(&self, frame_time_us: u32) {
         store(&self.words, self.frame_time_us, frame_time_us);
         store(&self.words, self.frame_time_valid, 1);
         let _ = Atomics::add(&self.words, self.frame_tick, 1);
-        let _ = Atomics::notify(&self.words, self.frame_tick);
+        let _ = Atomics::add(&self.words, self.wake, 1);
+        let _ = Atomics::notify(&self.words, self.wake);
     }
 
     /// Updates the renderer's stats once a frame is drawn. `span_us` is the

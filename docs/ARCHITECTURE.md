@@ -5,7 +5,8 @@ server is in [MULTIPLAYER.md](MULTIPLAYER.md). The runtime's finer points are in
 [TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
 
 **What exists today:** everything on this page except what is marked *planned*. The
-game itself is a match against three bots, with one car and one arena.
+game itself is a match against three bots, with one car and one arena. The game can also
+run a match with three other browsers, but nothing connects them to it yet.
 
 ## The idea
 
@@ -42,18 +43,22 @@ flowchart LR
 One block inside the C program's own memory, described in one file:
 [`app/src/runtime/bridge.h`](../app/src/runtime/bridge.h). The C code uses it
 through plain pointers. The other two threads read and write it through views on the
-same memory. Nothing is turned into JSON, and no messages are sent while playing.
+same memory. Nothing is turned into JSON.
 
 | In it | From → to | What for |
 | --- | --- | --- |
 | Input state | page → app | What the player holds, pointer, canvas size |
 | Snapshots | app → renderer | The camera and up to 512 poses for each of the last 32 steps |
 | Four queues | between all three | Things that happen once: a key press, a new object, a sound |
+| Two rings of bytes | page → app, app → page | Messages of any length: packets, signatures |
 | Counters | all → page | The Stats panel |
 
 - A reader never sees a half-written snapshot: each has a version number that is odd
   while it is being written, and readers check it before and after.
 - Each queue has one writer and one reader, so none needs a lock.
+- A full ring of bytes leaves new messages out, and counts them. Packets are left out
+  first, because they may get lost anyway, so there is still room for a signature.
+  Neither side trusts a length it finds there.
 - The layout is mirrored in `renderer/src/bridge.rs` and `dom/runtime/bridge.js`.
   `task app:check` compares all three, so they can't drift apart unnoticed.
 
@@ -81,6 +86,36 @@ sequenceDiagram
 Because the renderer waits a moment for the app, a key press shows in the very frame
 it belongs to. If the app is late, the renderer draws the newest thing it has and
 counts it, so you can see it in the Stats panel.
+
+## A match with others
+
+Against bots the match goes with the frames, and stands still while nobody looks. With
+others it can't: they would wait. So the app then also wakes up when the page has
+written something, and after 25 ms at the latest, and goes on whether there is a frame
+or not. What time it is comes from [`agree`](MULTIPLAYER.md), which stays with the other
+players: its clock runs a little faster or slower, and leaps ahead after a sleep.
+
+```mermaid
+flowchart LR
+    page["Page<br/>packets, signatures"] <-- "rings of bytes" --> online["<b>online.c</b>"]
+    online <--> agree["<b>agree/</b><br/>which moves count,<br/>and what time it is"]
+    agree -- "step, save, go back" --> replay["<b>replay.c</b>"]
+    replay --> sim["<b>sim/</b><br/>the match"]
+    replay -- "once a frame:<br/>what is new" --> draw["Camera, effects,<br/>HUD, sound"]
+```
+
+- **The past changes, the picture doesn't jump.** The last ticks are played again
+  whenever a guess was wrong. A frame shows only the newest state. What was corrected
+  glides to its new place within a tenth of a second (`smooth.c`).
+- **Nothing is said twice.** An event that comes again, even a few ticks earlier or
+  later, is recognized (`said.c`). What was guessed wrong can't be taken back, so a hit
+  may be heard that never was. A wreck and its points are only told to the page once they
+  are settled, a little over half a second later. The car is seen exploding at once.
+- **A hidden page** gets no picture and no sounds, but packets still go in and out. The
+  app calls `postMessage` to say that something is there, because a hidden page has no
+  frames in which it could look.
+- The 16 saves are 24 MB, taken when the first such match starts. A match against bots
+  has none of this.
 
 ## The game step
 
@@ -124,7 +159,7 @@ result as the native one.
 | Measured in wasm, on one fast laptop | |
 | --- | --: |
 | One tick of physics | 0.08 ms |
-| Saving or restoring everything (0.7 MB) | 0.016 ms |
+| Saving or restoring everything (0.7 MB, at most 1 MB) | 0.016 ms |
 | Going back half a second and playing it again | about 2.5 ms |
 
 ## Driving

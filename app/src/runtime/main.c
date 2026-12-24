@@ -48,7 +48,6 @@ int main(int argc, char *argv[]) {
     game_headless_scene(bridge, false);
 
     uint32_t steps = 0;
-    uint32_t tick = bridge_frame_tick(bridge);
     for (double now = 0.0; now <= seconds * 1000.0; now += FRAME_MS) {
         game_headless_input(bridge, now);
 
@@ -59,14 +58,13 @@ int main(int argc, char *argv[]) {
         uint32_t now_us = (uint32_t)llround(now * 1000.0);
         headless_frame_mark(bridge, now_us);
         bridge_signal_frame_at(bridge, now_us);
-        tick = bridge_wait_frame(bridge, tick);
         runtime_frame_input(&runtime, now_us, FRAME_MS);
         steps += fixed_step_advance(&clock_state, &runtime, now);
         headless_drain(bridge, &outbox);
     }
 
-    printf("headless run: %.1f s simulated, %u frames, %u steps (%d Hz)\n", seconds, tick, steps,
-           APP_STEP_HZ);
+    printf("headless run: %.1f s simulated, %u frames, %u steps (%d Hz)\n", seconds,
+           bridge_frame_tick(bridge), steps, APP_STEP_HZ);
     game_headless_report(&runtime);
     printf("  sent: %u bind, %u spawn, %u despawn, %u cues\n", outbox.binds, outbox.spawns,
            outbox.despawns, outbox.cues);

@@ -221,6 +221,7 @@ setting up Linux; other browsers with WebGPU have not been tried.
  │  ring       scene description (colliders)                renderer → app     │
  │  ring       bind / spawn / despawn / reload commands     app      → renderer│
  │  ring       cues (sound, UI)                             app      → dom     │
+ │  bytes      two rings of messages of any length          dom     ↔ app      │
  └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -252,6 +253,7 @@ app/                  the C app: a CMake project (CMakeLists.txt, CMakePresets.j
     physics.c         Box3D world creation, its assert hook, collider → shape
     camera.c          orbit camera, click-to-ray picking
     fixed_step.c      turns wall-clock time into whole fixed steps
+    frame_clock.c     keeps the time between frames, also after a long absence
     math3d.h          small vector / quaternion / matrix library
     web_main.c        browser entry point (app_start, app_run)
     main.c            native entry point: a headless run with no browser
@@ -730,8 +732,8 @@ One clock times everything: the browser's frame timestamp
 microseconds), which all three threads compute the same way.
 
 1. At the start of every frame the renderer stores that frame's time in the
-   header (`frame_time_us`), increments `frame_tick` and wakes the app, which
-   has been waiting on that word (`bridge_wait_frame()`).
+   header (`frame_time_us`), increments `frame_tick` and then `wake`, the word
+   the app has been waiting on (`bridge_wait()`).
 2. The app runs as many fixed steps as the time since the previous frame time
    pays for (`app/src/runtime/fixed_step.c`, which caps a single catch-up at
    100 ms),
@@ -790,7 +792,8 @@ a 32-bit FNV-1a hash that C, Rust and JavaScript compute identically.
   `tail`. Neither side ever blocks or takes a lock. A full ring drops the record
   and counts it in `dropped`, except that the renderer holds back its scene
   description and retries on the next frame.
-* The only waiting anywhere is the app sleeping on `frame_tick`.
+* The only waiting anywhere is the app sleeping on `wake`, which the renderer
+  bumps with every frame and the page after it wrote to the byte ring.
 
 **Compatibility.** The header begins with a section table (offset, size,
 stride and count of everything after it), and readers take positions from that

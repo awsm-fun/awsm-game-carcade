@@ -56,8 +56,9 @@ flowchart LR
   is ignored. Without a scene the tests run, but the game doesn't: copy `media/live/`
   from another checkout, or make it: `task media:surfaces`, `task media:sky` and
   `task media:scene`, in that order.
-- `app/src/agree/`: how four browsers agree on one match, with rollback. Not in the
-  game yet. `app/tests/agree/` tries it on simulated bad networks and cheats.
+- `app/src/agree/`: how four browsers agree on one match, with rollback.
+  `app/tests/agree/` tries it on simulated bad networks and cheats. `online.c` in
+  `app/src/game/` plays a match with it. Nothing connects the browsers yet.
 - `app/src/lobby/`: the lobby that introduces players, in C. `lobby.c` has the rules,
   `lobby_wire.h` every message between browser and lobby.
 - `cloudflare/lobby/`: the Cloudflare Worker that runs it, as `lobby.wasm`.

@@ -1,6 +1,7 @@
 // The built game (dist/), in four browsers at once: each draws, at full speed.
 import { expect, test } from '@playwright/test';
 import { GAME } from './playwright.config.ts';
+import { openTab } from './tab.ts';
 
 test('four copies of the game run side by side', async ({ playwright, channel }) => {
   const browsers = await Promise.all([0, 1, 2, 3].map(() => playwright.chromium.launch({ channel })));
@@ -73,4 +74,134 @@ test('a match against bots starts, pauses and goes on', async ({ page }) => {
   await page.reload();
   await screen('title');
   await expect(page.locator('body')).toHaveClass(/calm/);
+});
+
+// The game in a tab that can be hidden: then neither the page nor the renderer has frames.
+async function openGame() {
+  const tab = await openTab(GAME);
+  const screen = (name: string) =>
+    expect.poll(() => tab.evaluate(() => document.body?.dataset.screen), { timeout: 45_000 }).toBe(name);
+  const step = () => tab.evaluate(() => (window as any).__awsm.bridge.readStats().latestStep as number);
+  const hide = async () => {
+    await tab.hide();
+    await expect.poll(() => tab.evaluate(() => document.visibilityState)).toBe('hidden');
+  };
+  return { tab, screen, step, hide };
+}
+
+test('hidden, a match against bots stands still', async () => {
+  const { tab, screen, step, hide } = await openGame();
+  try {
+    await screen('title');
+    await tab.pressEnter();
+    await screen('play');
+    await hide();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const before = await step();
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    expect(await step()).toBe(before);
+    await tab.show();
+    await screen('pause'); // looking away paused it
+    // The three seconds are not made up for.
+    expect((await step()) - before).toBeLessThan(150);
+  } finally {
+    await tab.close();
+  }
+});
+
+// The browser never says that a mouse button came up in another tab. In a match with
+// others the gun would go on firing all the while.
+test('hidden, the mouse lets go', async () => {
+  const { tab, screen, hide } = await openGame();
+  try {
+    await screen('title');
+    await tab.pressEnter();
+    await screen('play');
+    await tab.evaluate(() => {
+      const { bridge } = (window as any).__awsm;
+      const ups = ((window as any).ups = [] as number[]);
+      const send = bridge.sendPointerUp.bind(bridge);
+      bridge.sendPointerUp = (button: number, ...rest: unknown[]) => {
+        ups.push(button);
+        return send(button, ...rest);
+      };
+    });
+    const heat = () =>
+      tab.evaluate(async () => {
+        const path = './layout.js';
+        const { HUD } = await import(path);
+        return (window as any).__awsm.hud[HUD.HEAT] as number;
+      });
+    const ups = () => tab.evaluate(() => (window as any).ups as number[]);
+    await tab.pressMouse(400, 300);
+    await expect.poll(heat, { timeout: 15_000 }).toBeGreaterThan(0.1); // it fires, once the match has begun
+    expect(await ups()).toEqual([]);
+    await hide();
+    await expect.poll(ups).toEqual([0xffffffff]); // BUTTON_CANCELLED
+  } finally {
+    await tab.close();
+  }
+});
+
+// A match starts in a hidden tab, with three others who never answer. Up to three
+// seconds of it can be played like that, and the talking goes on, without one frame.
+test('hidden, a match with others goes on', async () => {
+  const { tab, screen, hide } = await openGame();
+  try {
+    await screen('title');
+    await hide();
+    const started = await tab.evaluate(async () => {
+      const path = './layout.js';
+      const { ONLINE, ONLINE_SETUP } = await import(path);
+      const { page } = (window as any).__awsm;
+      const me = 2;
+      const pairs = (await Promise.all(
+        [0, 1, 2, 3].map(() => crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify'])),
+      )) as CryptoKeyPair[];
+      const setup = new Uint8Array(ONLINE_SETUP.SIZE);
+      setup.fill(9, ONLINE_SETUP.MATCH, ONLINE_SETUP.KEYS);
+      for (const [seat, pair] of pairs.entries()) {
+        const key = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+        setup.set(key, ONLINE_SETUP.KEYS + 32 * seat);
+        if (seat === me) setup.set(key, ONLINE_SETUP.MY_KEY);
+      }
+      new DataView(setup.buffer).setUint32(ONLINE_SETUP.ME, me, true);
+      const seen = ((window as any).seen = { sent: 0, blocks: 0, frames: 0 });
+      const count = () => {
+        seen.frames++;
+        requestAnimationFrame(count);
+      };
+      requestAnimationFrame(count);
+      page.onMessage = async (type: number, a: number, b: number, bytes: Uint8Array) => {
+        if (type === ONLINE.SEND) seen.sent++;
+        if (type !== ONLINE.SIGN) return;
+        const signature = await crypto.subtle.sign('Ed25519', pairs[me]!.privateKey, bytes.slice());
+        seen.blocks = Math.max(seen.blocks, b);
+        page.sendMessage(ONLINE.SIGNED, a, 0, new Uint8Array(signature));
+      };
+      return page.sendMessage(ONLINE.START, 0, 0, setup) as boolean;
+    });
+    expect(started).toBe(true);
+    const seen = () => tab.evaluate(() => ({ ...(window as any).seen }) as { sent: number; blocks: number; frames: number });
+    // 180 ticks are 30 blocks: played, signed, and sent to three players.
+    await expect.poll(async () => (await seen()).blocks, { timeout: 15_000 }).toBeGreaterThanOrEqual(25);
+    const then = await seen();
+    expect(then.sent).toBeGreaterThan(100);
+    await expect.poll(async () => (await seen()).sent).toBeGreaterThan(then.sent + 5); // still asking
+    expect((await seen()).frames).toBe(0);
+
+    // Back in front it is there, seen from my car, and wasn't paused.
+    await tab.show();
+    await screen('play');
+    const { me, lost } = await tab.evaluate(async () => {
+      const path = './layout.js';
+      const { HUD } = await import(path);
+      const { hud, bridge } = (window as any).__awsm;
+      return { me: hud[HUD.ME] as number, lost: bridge.lostMessages };
+    });
+    expect(me).toBe(2);
+    expect(lost).toEqual({ dropped: 0, broken: 0 });
+  } finally {
+    await tab.close();
+  }
 });

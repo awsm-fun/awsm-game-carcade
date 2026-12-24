@@ -22,7 +22,7 @@
 //
 // ── What is in the block ───────────────────────────────────────────────────
 //
-//   bridge_header      magic/version handshake, the frame-tick futex word, and
+//   bridge_header      magic/version handshake, the word the app sleeps on, and
 //                      a SECTION TABLE (offset/stride/capacity of everything
 //                      below). Readers take offsets from the table, never from
 //                      constants, so sections can grow or move without the
@@ -81,7 +81,10 @@
 //
 //   1. At the START of each frame the renderer stores the frame's time in
 //      `frame_time_us` (and sets `frame_time_valid`), then bumps `frame_tick`.
-//   2. The app wakes on the tick and runs as many fixed steps as the time
+//      It bumps `wake` too, which is the word the app sleeps on: the page bumps
+//      that one as well, when it has written to the byte ring. So the app can
+//      also be woken without a frame, and tells the two apart by `frame_tick`.
+//   2. The app wakes, sees the tick and runs as many fixed steps as the time
 //      since the previous frame time pays for (Fix Your Timestep). Each
 //      snapshot carries the frame-clock time its step stands for (`time_us`):
 //      after a burst, the newest step stands for `frame_time - leftover`.
@@ -116,7 +119,7 @@
 #define BRIDGE_MAGIC 0x42535741u
 
 // Bump ONLY for a change that alters the meaning of existing data (rule 2).
-#define BRIDGE_VERSION 1u
+#define BRIDGE_VERSION 2u
 
 // ── Sizes (the app is free to change these; readers use the section table) ─
 
@@ -132,6 +135,16 @@
 // Records per event ring. Must be a power of two.
 #define BRIDGE_RING_CAPACITY 1024u
 
+// Bytes in each of the two byte rings. Must be a power of two. A player who comes
+// back is sent 40 settled blocks by each of the three others at once: about 110 KB.
+#define BRIDGE_BYTES_CAPACITY (256u * 1024u)
+
+// The most one message can carry. The lobby's longest is a little over 8 KB.
+#define BRIDGE_MESSAGE_MAX (16u * 1024u)
+
+// What messages that may get lost must leave free, for those that may not.
+#define BRIDGE_BYTES_KEPT (32u * 1024u)
+
 // ── Header ─────────────────────────────────────────────────────────────────
 
 // Index into bridge_header.ring_offset.
@@ -141,6 +154,13 @@ enum {
     BRIDGE_RING_APP_TO_RENDERER = 2,
     BRIDGE_RING_APP_TO_DOM = 3,
     BRIDGE_RING_COUNT = 4,
+};
+
+// Index into bridge_header.bytes_offset.
+enum {
+    BRIDGE_BYTES_DOM_TO_APP = 0,
+    BRIDGE_BYTES_APP_TO_DOM = 1,
+    BRIDGE_BYTES_COUNT = 2,
 };
 
 typedef struct bridge_header {
@@ -154,16 +174,19 @@ typedef struct bridge_header {
     float step_hz; //  16
 
     // Bumped (and notified) by the renderer at the start of every frame,
-    // after it has stored `frame_time_us`. The app blocks on this word
-    // between frames, which keeps the simulation in phase with the display
-    // instead of beating against it.
+    // after it has stored `frame_time_us` and before it bumps `wake`. Stepping
+    // by it keeps the simulation in phase with the display instead of beating
+    // against it.
     _Atomic uint32_t frame_tick; //  20
 
     // Step index of the newest fully published snapshot. Written by the app
     // AFTER the snapshot is complete.
     _Atomic uint32_t latest_step; //  24
 
-    uint32_t reserved0; //  28
+    // Bumped (and notified) by whoever has something for the app: the renderer
+    // with every frame, the page after writing to its byte ring. The only word
+    // the app sleeps on.
+    _Atomic uint32_t wake; //  28
 
     // Section table.
     uint32_t input_offset; //  32
@@ -200,8 +223,10 @@ typedef struct bridge_header {
     uint32_t hud_offset; // 116  the bridge_hud
     uint32_t hud_words;  // 120  how many numbers it holds
 
-    uint32_t reserved1; // 124
-} bridge_header;        // 128
+    uint32_t bytes_header_size;                // 124  bytes before a byte ring's first byte
+    uint32_t bytes_offset[BRIDGE_BYTES_COUNT]; // 128  each points at a bridge_bytes
+    uint32_t reserved[14];                     // 136
+} bridge_header;                               // 192
 
 // ── Input state (dom → app) ────────────────────────────────────────────────
 
@@ -444,6 +469,40 @@ typedef struct bridge_record {
     }; //  8
 } bridge_record; // 64
 
+// ── Byte rings ─────────────────────────────────────────────────────────────
+//
+// For messages of any length: packets from and to the other players, and what
+// the app asks of the page (sign this, close that) with its answers. The rings
+// above only hold records of one size.
+//
+// A message is a bridge_message, its bytes, and up to three bytes of padding, so
+// that the next one starts on a word again. It goes on at the start of the ring
+// when it reaches the end.
+//
+// The writer never waits: a message that doesn't fit is left out whole, and
+// counted in `dropped`. One that may get lost (a packet: those get lost anyway)
+// is already left out when less than BRIDGE_BYTES_KEPT would stay free, so that a
+// flood of them can't push out one that may not.
+//
+// The reader believes nothing: whatever the counters and lengths say, it stays
+// inside the ring. When they make no sense it can't know where the next message
+// starts, so it skips all that is waiting and counts that in `broken`.
+
+typedef struct bridge_bytes {
+    _Atomic uint32_t head;    //  0  bytes ever written  (writer only)
+    _Atomic uint32_t tail;    //  4  bytes ever read     (reader only)
+    uint32_t capacity;        //  8  power of two
+    _Atomic uint32_t dropped; // 12  messages there was no room for
+    _Atomic uint32_t broken;  // 16  times the reader had to start afresh
+    uint32_t reserved[11];    // 20
+} bridge_bytes;               // 64, followed by `capacity` bytes
+
+typedef struct bridge_message {
+    uint32_t length; //  0  of the bytes that follow, at most BRIDGE_MESSAGE_MAX
+    uint32_t type;   //  4  the game's own (ONLINE_* in game/online.h)
+    uint32_t u[2];   //  8  two numbers that go with it
+} bridge_message;    // 16
+
 enum { BRIDGE_HUD_WORDS = 126 };
 
 // What the page shows over the picture, as numbers: written whole by the app
@@ -648,10 +707,11 @@ static inline uint32_t bridge_hash(const char *name) {
 
 static_assert(sizeof(_Atomic uint32_t) == 4, "atomics must be plain 32-bit words");
 
-static_assert(sizeof(bridge_header) == 128, "bridge_header size");
+static_assert(sizeof(bridge_header) == 192, "bridge_header size");
 static_assert(offsetof(bridge_header, step_hz) == 16, "bridge_header.step_hz");
 static_assert(offsetof(bridge_header, frame_tick) == 20, "bridge_header.frame_tick");
 static_assert(offsetof(bridge_header, latest_step) == 24, "bridge_header.latest_step");
+static_assert(offsetof(bridge_header, wake) == 28, "bridge_header.wake");
 static_assert(offsetof(bridge_header, input_offset) == 32, "bridge_header.input_offset");
 static_assert(offsetof(bridge_header, stats_offset) == 40, "bridge_header.stats_offset");
 static_assert(offsetof(bridge_header, snapshot_offset) == 48, "bridge_header.snapshot_offset");
@@ -664,6 +724,8 @@ static_assert(offsetof(bridge_header, frame_time_valid) == 100, "bridge_header.f
 static_assert(offsetof(bridge_header, timing_offset) == 104, "bridge_header.timing_offset");
 
 static_assert(offsetof(bridge_header, hud_offset) == 116, "bridge_header.hud_offset");
+static_assert(offsetof(bridge_header, bytes_header_size) == 124, "bridge_header.bytes_header_size");
+static_assert(offsetof(bridge_header, bytes_offset) == 128, "bridge_header.bytes_offset");
 
 static_assert(sizeof(bridge_hud) == 512, "bridge_hud size");
 static_assert(offsetof(bridge_hud, words) == 8, "bridge_hud.words");
@@ -701,6 +763,12 @@ static_assert(offsetof(bridge_snapshot_header, camera) == 16, "bridge_snapshot_h
 static_assert(sizeof(bridge_ring) == 64, "bridge_ring size");
 static_assert(offsetof(bridge_ring, capacity) == 8, "bridge_ring.capacity");
 static_assert(offsetof(bridge_ring, dropped) == 12, "bridge_ring.dropped");
+
+static_assert(sizeof(bridge_bytes) == 64, "bridge_bytes size");
+static_assert(offsetof(bridge_bytes, broken) == 16, "bridge_bytes.broken");
+static_assert(sizeof(bridge_message) == 16, "bridge_message size");
+static_assert((BRIDGE_BYTES_CAPACITY & (BRIDGE_BYTES_CAPACITY - 1u)) == 0,
+              "byte ring capacity must be a power of two");
 
 static_assert(sizeof(bridge_record) == 64, "bridge_record size");
 static_assert(sizeof(bridge_timing) == 64, "bridge_timing size");
@@ -785,6 +853,20 @@ bool bridge_ring_push(bridge_ring *ring, const bridge_record *record);
 // Consumer side. Returns false when the ring is empty.
 bool bridge_ring_pop(bridge_ring *ring, bridge_record *out);
 
+// ── Byte rings ──
+
+bridge_bytes *bridge_get_bytes(bridge_header *bridge, int which); // BRIDGE_BYTES_*
+
+// Writer side: copies `message` and its `message->length` bytes in. `may_be_lost`:
+// give up already when only the kept room is left. Returns false, and counts it,
+// when it didn't fit.
+bool bridge_bytes_push(bridge_bytes *ring, const bridge_message *message, const uint8_t *bytes,
+                       bool may_be_lost);
+
+// Reader side: copies the next message out. `bytes` has room for
+// BRIDGE_MESSAGE_MAX. Returns false when there is none.
+bool bridge_bytes_pop(bridge_bytes *ring, bridge_message *message, uint8_t *bytes);
+
 // ── Snapshots (the app publishes one per fixed step) ──
 //
 //   bridge_snapshot_header *snap = bridge_snapshot_begin(bridge, step);
@@ -823,11 +905,18 @@ uint32_t bridge_frame_tick(bridge_header *bridge);
 // never stored one (a renderer from before frame times).
 bool bridge_frame_time(bridge_header *bridge, uint32_t *time_us);
 
-// Sleeps until `frame_tick` differs from `last` (the renderer started a
-// frame), then returns the new value. In the browser this is a real futex
-// wait, so it must only be called on a worker. Native builds have no renderer:
-// there it returns the current value immediately, without waiting.
-uint32_t bridge_wait_frame(bridge_header *bridge, uint32_t last);
+// Going to sleep without missing anything: read this first, then look whether
+// there is something to do, and then bridge_wait() for it to change.
+uint32_t bridge_wake_count(bridge_header *bridge);
+
+// Sleeps until `wake` differs from `seen`, or for `timeout_ms` (negative: for as
+// long as it takes); it may also return early. In the browser this is a real futex
+// wait, so it must only be called on a worker. Native builds have nobody to wait
+// for: there it returns at once.
+void bridge_wait(bridge_header *bridge, uint32_t seen, double timeout_ms);
+
+// The page's side: there is something for the app, but no frame. For native tests.
+void bridge_wake(bridge_header *bridge);
 
 // The renderer's side of the handshake: bump `frame_tick` and wake the app.
 // The real renderer does this from Rust; native tests use it as a stand-in.

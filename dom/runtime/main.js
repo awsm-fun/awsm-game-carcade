@@ -146,6 +146,10 @@ const page = {
   hud: null,
   // Reaches game_menu() in C. Replaced once there is an app to reach.
   sendMenu: () => false,
+  // Messages of any length, to and from the game: bridge.js, sendMessage and
+  // readMessages. These also get through while the page is hidden.
+  sendMessage: () => false,
+  onMessage: null, // (type, a, b, bytes); copy the bytes you keep
   // This browser's memory, under the game's own prefix. A browser that forbids it
   // only forgets.
   storage: {
@@ -357,6 +361,9 @@ function main() {
         // startRenderer passes it on.
         if (size) entry.bridge.setCanvasSize(size.width, size.height);
         renderer.postMessage({ type: 'attach', memory: msg.memory, bridgePtr: msg.bridgePtr });
+      } else if (msg?.type === 'messages') {
+        // Not in the frame loop: a hidden page has no frames.
+        entry.bridge?.readMessages((...message) => page.onMessage?.(...message));
       } else if (msg?.type === 'error') {
         showError('app', msg.message);
       }
@@ -465,7 +472,10 @@ function main() {
   // Keys released while the page is not focused never send keyup.
   window.addEventListener('blur', () => held.releaseAll());
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) held.releaseAll();
+    if (!document.hidden) return;
+    held.releaseAll();
+    // No frame will ask the gamepad again, and a match with others goes on.
+    gamepads.poll([], performance.now());
   });
 
   // Leaving the page (a link, the back button) can keep it in the browser's
@@ -488,7 +498,7 @@ function main() {
   // when. What it means is decided in the game. Pointer
   // capture keeps a drag going when it leaves the canvas.
 
-  let drag = null; // { id, x, y } of the pressed pointer, in CSS pixels
+  let drag = null; // { id, type, x, y } of the pressed pointer, in CSS pixels
 
   // Client (CSS pixel) coordinates → normalized device coordinates: x right,
   // y up, both -1..1 across the canvas.
@@ -518,7 +528,7 @@ function main() {
     try {
       canvas.setPointerCapture(event.pointerId);
     } catch {}
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    drag = { id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY };
     const [x, y] = toNdc(event.clientX, event.clientY);
     app?.bridge?.setPointer(x, y, event.buttons);
     app?.bridge?.sendPointerDown(event.button, x, y, pointerKind(event), event.timeStamp);
@@ -560,6 +570,11 @@ function main() {
   }
   canvas.addEventListener('pointerup', endPress);
   canvas.addEventListener('pointercancel', endPress);
+  // A hidden page doesn't hear of the release, and a match with others goes on.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || !drag) return;
+    endPress({ type: 'pointercancel', pointerId: drag.id, pointerType: drag.type, timeStamp: performance.now() });
+  });
 
   canvas.addEventListener(
     'wheel',
@@ -608,10 +623,12 @@ function main() {
   // ── Go ──
 
   page.sendMenu = (action, value) => app?.bridge?.sendMenu(action, value) ?? false;
+  page.sendMessage = (...message) => app?.bridge?.sendMessage(...message) ?? false;
   installGame(page);
 
   window.__awsm = {
     swapApp,
+    page,
     // The render worker, for dev messages (renderer/web/worker.js).
     renderer,
     get bridge() {
