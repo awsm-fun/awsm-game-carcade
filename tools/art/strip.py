@@ -701,9 +701,12 @@ EAST_SIDE = (("FORTUNES, HALF PRICE", VIOLET_GLOW), ("TACOS", GOLD_GLOW))
 WEST_SIDE = (("BAD DECISIONS", RED_GLOW), ("TIKI TAXI", GREEN_GLOW))
 
 
+GATE = 6.45  # half of the wall the tram comes out of
+
+
 def house(art, w, high, color, name, glow, r, seen=True):
     """A front `w` to each side, looking along +Z, with its face at z = 0."""
-    art.put("plaster", beam((w - 0.03, high / 2, 3), 0.05, tuple(min(1.0, c * 2.6 + 0.10) for c in color), step=3, faces="xXYZ"), (0, high / 2, -3.02))
+    art.put("plaster", beam((w, high / 2, 3), 0.0, tuple(min(1.0, c * 2.6 + 0.10) for c in color), step=3, faces="xXYZ"), (0, high / 2, -3.02))
     art.put("paint", beam((w, 0.20, 0.25), 0.05, shade(color, 1.5)), (0, high, -0.12))
     if seen:
         art.put("concrete", beam((w - 0.03, 0.3, 0.04), 0.02, (0.55, 0.54, 0.56)), (0, 0.3, -0.01))
@@ -793,9 +796,9 @@ def town(art, lamps):
     row(art, FAR_EAST, east + 0.6, EAST, 180, lambda v: (v, 0, EDGE_Z - 0.05), r, lamps)
     row(art, SOUTH, PARK[1] + 9, west - 0.6, 0, lambda v: (v, 0, -EDGE_Z + 0.05), r, lamps)
     row(art, FAR_EAST[::-1], east + 0.6, EAST, 0, lambda v: (v, 0, -EDGE_Z + 0.05), r, lamps)
-    row(art, EAST_SIDE, 7, 40, -90, lambda v: (EAST - 0.05, 0, v), r, lamps, tall=0.9)
-    row(art, EAST_SIDE[::-1], -38, -7, -90, lambda v: (EAST - 0.05, 0, v), r, lamps, tall=0.9)
-    row(art, WEST_SIDE, 7, 34, 90, lambda v: (WEST + 0.05, 0, v), r, lamps, tall=0.68)
+    row(art, EAST_SIDE, GATE, 40, -90, lambda v: (EAST - 0.05, 0, v), r, lamps, tall=0.9)
+    row(art, EAST_SIDE[::-1], -38, -GATE, -90, lambda v: (EAST - 0.05, 0, v), r, lamps, tall=0.9)
+    row(art, WEST_SIDE, GATE, 34, 90, lambda v: (WEST + 0.05, 0, v), r, lamps, tall=0.68)
     # Plain walls where a bank or the car park stands in front.
     for x0, x1, z, turn in ((WEST, PARK[1] + 9, -EDGE_Z + 0.05, 0),):
         n = 5
@@ -803,7 +806,7 @@ def town(art, lamps):
             part, w = Art(60 + i), (x1 - x0) / n / 2
             house(part, w, r.uniform(9.5, 13), WALLS[i + 1], None, None, r, False)
             place(art, part, (x0 + (2 * i + 1) * w, 0, z), turn)
-    for x, turn, spans in ((WEST + 0.05, 90, ((-58, -7), (34, 58))), (EAST - 0.05, -90, ((-58, -38), (40, 58)))):
+    for x, turn, spans in ((WEST + 0.05, 90, ((-58, -GATE), (34, 58))), (EAST - 0.05, -90, ((-58, -38), (40, 58)))):
         for a, b in spans:
             n = round((b - a) / 11)
             for i in range(n):
@@ -834,7 +837,7 @@ def portal(art, x, turn, lamps):
         part.put("paint", beam((0.42, 0.42, 0.10), 0.06, DARK), (s * 3.4, 4.9, 0.08))
         part.put("gloss", lathe([(0.28, 0.0), (0.0, 0.08)], (0.20, 0.02, 0.02), 14), (s * 3.4, 4.9, 0.16), quat(0, -90))
     # High enough to hide the open gate.
-    part.put("plaster", beam((6.45, 2.25, 0.2), 0.06, (0.50, 0.47, 0.52), step=3), (0, 6.45, -0.16))
+    part.put("plaster", beam((GATE, 2.25, 0.2), 0.06, (0.50, 0.47, 0.52), step=3), (0, 6.45, -0.16))
     part.put("plain", quad(2.45, 2.1, (0.006, 0.007, 0.012)), (0, 2.1, -0.9))
     sign(part, "TRAM DOES NOT STOP", 0.62, GOLD_GLOW, (0, 6.35, 0.10), NIGHT, RED_GLOW)
     place(art, part, (x, 0, 0), turn)
