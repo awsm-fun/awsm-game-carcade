@@ -44,6 +44,9 @@ three rivals around them. At a glance they must be able to tell:
 - what just hit them, and from where;
 - where the road goes: the horizon, landmarks and light lead the eye.
 
+Yellow and black stripes along an edge mean the same in every arena: here it goes
+down. Give walls and parapets something else.
+
 Keep the brightest and most saturated colours for these. The world stays a
 step quieter. When beauty and reading the game conflict, the game wins.
 

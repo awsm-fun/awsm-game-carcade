@@ -17,6 +17,7 @@ from pier import (CORAL, CREAM, CYAN_GLOW, DARK, GOLD_GLOW, HOT, MUSTARD, NAVY, 
 
 VIOLET_GLOW, GREEN_GLOW, ICE = (0.55, 0.22, 1.0), (0.20, 1.0, 0.45), (0.72, 0.88, 1.0)
 CORAL_GLOW = (1.0, 0.34, 0.14)
+DROP_GLOW = (0.62, 0.40, 0.08)  # paint that one sees by night
 INSIDE = (0.29, 0.150, 0.060)  # a lit room, seen from outside
 PLUM, ROSE, NIGHT = (0.24, 0.10, 0.24), (0.55, 0.22, 0.28), (0.045, 0.055, 0.10)
 PAVING, KERB = (0.80, 0.78, 0.80), (0.86, 0.80, 0.66)
@@ -148,8 +149,14 @@ def quays(art, piece):
         art.put("concrete", beam((x, (y1 - y0) / 2, z), 0.0, color, step=4, faces="xX"), (0, (y1 + y0) / 2, 0), frame=piece)
     for s in (-1, 1):
         art.put("concrete", beam((0.14, 0.18, z), 0.03, KERB, step=4), (s * (x - 0.14), y - 0.18, 0), frame=piece)
-        # As in the pool: a line of light under an edge means that it goes down there.
-        neon(art, [(s * (x + 0.04), y - 0.46, -z), (s * (x + 0.04), y - 0.46, z)], CYAN_GLOW, 0.05, piece)
+        # As on the pier, yellow and black mean that it goes down here. One sees the far side.
+        n = round(2 * z / 1.4)
+        for i in range(n):
+            a, b = -z + 2 * z * i / n, -z + 2 * z * (i + 1) / n
+            mesh, lean, out = Mesh(), 0.55, s * (x + 0.015)
+            face = [(out, y - 0.40, a), (out, y - 0.40, b), (out, y - 1.25, min(b + lean, z)), (out, y - 1.25, min(a + lean, z))]
+            mesh.face(face if s < 0 else face[::-1], (DROP_GLOW, DARK)[i % 2])
+            art.put(("glow", "plain")[i % 2], mesh, frame=piece)
 
 
 def rails(art):
@@ -192,11 +199,11 @@ def markings(art):
                 flat(art, [(x, z + s * 2.2), (x + way * 1.6, z), (x + way * 2.4, z), (x + way * 0.8, z + s * 2.2)], shade(CORAL, 0.9))
     for x, way in ((CANAL[0], -1), (CANAL[1], 1)):
         for z0, z1 in ((-EDGE_Z, -20), (24, BRIDGE_Z[0]), (BRIDGE_Z[1], EDGE_Z)):
-            n = round((z1 - z0) / 1.1)
+            n = round((z1 - z0) / 1.4)
             for i in range(n):
                 a, b = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
-                flat(art, [(x + way * 0.3, a), (x + way * 0.3, b), (x + way * 1.0, min(b + 0.5, z1)), (x + way * 1.0, min(a + 0.5, z1))],
-                     (shade(MUSTARD, 0.9), DARK)[i % 2])
+                flat(art, [(x + way * 0.3, a), (x + way * 0.3, b), (x + way * 2.1, min(b + 1.2, z1)), (x + way * 2.1, min(a + 1.2, z1))],
+                     (DROP_GLOW, DARK)[i % 2], surface=("glow", "plain")[i % 2])
     # Places to park behind the diner, and in the alley.
     for x in range(-18, 10, 4):
         strip_of(art, x - 0.06, x + 0.06, -57.4, -51.5, shade(pale, 0.8))
