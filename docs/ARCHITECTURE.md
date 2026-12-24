@@ -217,6 +217,19 @@ What a car can do is a list of numbers in `cars.c`. The `drive` test measures th
 The arena is written down once, in `tools/art/`. From that come the shapes the match
 collides with, as C data in the build, and the meshes that are drawn.
 
+## Controls
+
+Keys, gamepad buttons and touches all end up as the same few actions, so the game never
+knows which it was. `dom/runtime/held.js` keeps an action down until the last thing that
+holds it lets go. The sticks and the triggers go through as numbers.
+
+The player can change every key and button. Taking one from another action swaps the two,
+so nothing is left without one; pausing always stays where it is. The lines that explain
+the game use the key that was chosen, or the button when a gamepad is connected.
+
+On a touch screen the left thumb steers from wherever it lands, and the car drives by
+itself: pulling down brakes. It appears with the first touch and goes with the first key.
+
 ## The camera
 
 It follows the car from behind, and it is part of the drawing, not of the match. It looks

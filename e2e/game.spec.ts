@@ -205,3 +205,81 @@ test('hidden, a match with others goes on', async () => {
     await tab.close();
   }
 });
+
+// A phone, held sideways: two thumbs at once, one steers and one shoots.
+test('two thumbs drive and shoot', async ({ playwright, channel }) => {
+  const browser = await playwright.chromium.launch({ channel });
+  try {
+    const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+    const number = (index: number) => page.evaluate((i) => (window as any).__awsm.hud[i] as number, index);
+    await page.goto(GAME);
+    const layout = './layout.js';
+    const HUD = await page.evaluate(async (path) => (await import(path)).HUD as { SPEED: number; HEAT: number }, layout);
+    await screen('title');
+    await page.locator('.choice.main').tap();
+    await screen('play');
+    await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
+
+    // It drives by itself.
+    await expect.poll(() => number(HUD.SPEED)).toBeGreaterThan(5);
+    const fingers = await context.newCDPSession(page);
+    const touch = (type: string, touchPoints: { x: number; y: number; id: number }[]) =>
+      fingers.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints });
+    const box = (await page.locator('.touch-fire').boundingBox())!;
+    const fire = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 2 };
+    await touch('touchStart', [{ x: 150, y: 250, id: 1 }]);
+    await touch('touchStart', [{ x: 150, y: 250, id: 1 }, fire]);
+    await expect.poll(() => number(HUD.HEAT)).toBeGreaterThan(0.1);
+    // Pulled down, it brakes and goes back; the gun goes on.
+    await touch('touchMove', [{ x: 150, y: 320, id: 1 }, fire]);
+    await expect.poll(() => number(HUD.SPEED), { timeout: 10_000, intervals: [30] }).toBeLessThan(1.5);
+    await touch('touchEnd', []);
+    await expect.poll(() => number(HUD.HEAT), { timeout: 10_000 }).toBe(0);
+    await expect.poll(() => number(HUD.SPEED), { timeout: 10_000 }).toBeGreaterThan(5);
+
+    // Every button is on the picture, and none lies on another.
+    const boxes = await page.locator('.touch > button').evaluateAll((all) =>
+      all.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { name: e.textContent, x: r.x + r.width / 2, y: r.y + r.height / 2, r: r.width / 2 };
+      }),
+    );
+    for (const a of boxes) {
+      expect(a.x - a.r >= 0 && a.x + a.r <= 844 && a.y - a.r >= 0 && a.y + a.r <= 390, `${a.name} is on the picture`).toBe(true);
+      for (const b of boxes) {
+        if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.name} and ${b.name}`).toBeGreaterThan(a.r + b.r - 1);
+      }
+    }
+    await page.locator('.touch-pause').tap();
+    await screen('pause');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a key the player chose drives the car, also after a reload', async ({ page }) => {
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  await page.goto(GAME);
+  await screen('title');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Controls' }).click();
+  await page.getByRole('button', { name: /^Drive/ }).click();
+  await page.keyboard.press('KeyF'); // fullscreen keeps it
+  await expect(page.locator('.screen .tag')).toContainText('taken');
+  // Safari gives a clicked button no focus.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.press('KeyI');
+  await expect(page.getByRole('button', { name: /^Drive/ })).toContainText('I');
+  await page.reload();
+  await screen('title');
+  const layout = './layout.js';
+  const speed = await page.evaluate(async (path) => (await import(path)).HUD.SPEED as number, layout);
+  await page.keyboard.press('Enter');
+  await screen('play');
+  await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
+  await page.keyboard.down('KeyI');
+  await expect.poll(() => page.evaluate((i) => (window as any).__awsm.hud[i] as number, speed)).toBeGreaterThan(5);
+  await page.keyboard.up('KeyI');
+});

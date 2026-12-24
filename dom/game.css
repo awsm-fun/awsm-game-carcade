@@ -458,7 +458,7 @@ body:not([data-screen='play']) .match {
   z-index: 3;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center; /* longer than the picture: it starts at the top */
   align-items: flex-start;
   gap: 0.7em;
   padding: 4vh 7vw;
@@ -470,6 +470,7 @@ body:not([data-screen='play']) .match {
 
 .screen[data-name='pause'],
 .screen[data-name='settings'],
+.screen[data-name='controls'],
 .screen[data-name='results'] {
   background: linear-gradient(100deg, rgba(29, 15, 46, 0.93) 0%, rgba(70, 20, 60, 0.7) 55%, rgba(29, 15, 46, 0.35));
 }
@@ -645,4 +646,195 @@ body.calm :is(.shout, .match-hurt.now, .bar, .bar > i, .match-threat span) {
 /* A steady edge instead of a flash. */
 body.calm .match-threat span {
   opacity: 0.8;
+}
+
+/* ── Controls: every action in two columns ─────────────────────────────── */
+
+.choices.two {
+  display: grid;
+  grid-template-columns: repeat(2, 17em);
+  gap: 0.3em 0.9em;
+  font-size: 0.82em;
+}
+
+/* ── Two thumbs ────────────────────────────────────────────────────────── */
+
+.touch {
+  --button: clamp(46px, 15vh, 84px);
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-stick {
+  position: absolute;
+  inset: 0 50% 0 0;
+  touch-action: none;
+}
+
+/* Where the thumb landed, and where it is now. */
+.touch-stick > i {
+  position: fixed;
+  width: 112px;
+  height: 112px;
+  margin: -56px 0 0 -56px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 244, 224, 0.45);
+  background: rgba(29, 15, 46, 0.28);
+}
+
+.touch-stick > i::after {
+  content: '';
+  position: absolute;
+  inset: 28px;
+  border-radius: 50%;
+  background: rgba(255, 244, 224, 0.75);
+  transform: translate(var(--x, 0), var(--y, 0));
+}
+
+.touch > button {
+  position: absolute;
+  right: calc(env(safe-area-inset-right) + 14px + var(--at-x) * var(--button));
+  bottom: calc(env(safe-area-inset-bottom) + 12px + var(--at-y) * var(--button));
+  width: calc(var(--button) * var(--wide, 1));
+  height: calc(var(--button) * var(--wide, 1));
+  padding: 0;
+  border: 2px solid rgba(255, 244, 224, 0.5);
+  border-radius: 50%;
+  font: italic 800 clamp(10px, 2.9vh, 15px) / 1 var(--face);
+  text-transform: uppercase;
+  color: var(--cream);
+  text-shadow: 0 0 4px var(--plum), 0 0 2px var(--plum);
+  background: rgba(29, 15, 46, 0.42);
+  touch-action: none;
+}
+
+.touch > button.down {
+  color: var(--plum);
+  text-shadow: none;
+  background: var(--cream);
+}
+
+.touch > .touch-fire {
+  --at-x: 0;
+  --at-y: 0;
+  --wide: 1.5;
+  border-color: #ffd84a;
+}
+.touch > .touch-weapon {
+  --at-x: 0.25;
+  --at-y: 1.7;
+  --wide: 1.15;
+  border-color: #ff5a5f;
+}
+.touch > .touch-turbo {
+  --at-x: 1.7;
+  --at-y: 0.15;
+  --wide: 1.15;
+  border-color: #ff9a3c;
+}
+.touch > .touch-slide {
+  --at-x: 1.55;
+  --at-y: 1.45;
+}
+.touch > .touch-hop {
+  --at-x: 3;
+  --at-y: 0.1;
+}
+.touch > .touch-parry {
+  --at-x: 2.75;
+  --at-y: 1.25;
+}
+.touch > .touch-next {
+  --at-x: 0.35;
+  --at-y: 3;
+  --wide: 0.85;
+}
+.touch > .touch-pause {
+  top: calc(env(safe-area-inset-top) + 10px);
+  right: calc(env(safe-area-inset-right) + 14px);
+  bottom: auto;
+  --wide: 0.85;
+}
+
+/* The thumbs need the bottom corners: what was there moves to the top. */
+.touched .match-table {
+  left: calc(env(safe-area-inset-left) + 1em);
+}
+.touched .match-status {
+  left: 50%;
+  bottom: 0.8em;
+  width: 15em;
+  transform: translateX(-50%);
+}
+.touched .match-arms {
+  top: 0.9em;
+  right: calc(env(safe-area-inset-right) + 14px + clamp(46px, 15vh, 84px));
+  bottom: auto;
+}
+.touched .match-feed {
+  top: 7em;
+}
+.touched .match-lesson {
+  top: 3.6em;
+  bottom: auto;
+}
+.touched .keys {
+  display: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  .keys {
+    display: none;
+  }
+}
+.touched .choice {
+  min-height: 40px;
+  align-items: center;
+}
+
+/* Held upright, the picture is too narrow to see a rival in. */
+@media (orientation: portrait) {
+  body.touched[data-screen='play'] .match::after {
+    content: 'Turn your phone';
+    position: absolute;
+    top: 42%;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 2em;
+  }
+}
+
+/* A phone on its side is low: two columns, and nothing in the corners but the title's. */
+@media (max-height: 480px) {
+  .screen:is([data-name='settings'], [data-name='pause']) .choices {
+    display: grid;
+    grid-template-columns: repeat(2, 15em);
+    gap: 0.35em 0.9em;
+    margin: 0.2em 0;
+  }
+  .screen .choices.two {
+    grid-template-columns: repeat(3, 14em);
+    margin: 0.2em 0;
+  }
+  .screen[data-name='controls'] .choices:not(.two) {
+    flex-direction: row;
+    margin: 0.2em 0;
+  }
+  .screen .choice.main {
+    font-size: 1em;
+  }
+  .screen[data-name='title'] .choice.main {
+    font-size: 1.35em;
+  }
+  .heading {
+    font-size: 2em;
+  }
+  body:not([data-screen='title']) :is(.stats-btn, .about-btn, .corner-btns) {
+    display: none;
+  }
 }

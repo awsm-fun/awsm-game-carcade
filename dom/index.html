@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>carcade</title>
     <link rel="icon" href="data:," />
     <!-- coi-serviceworker (`task build` replaces this line with the shim's script tag) -->
@@ -13,8 +13,10 @@
          imports after another. `task dom:check` fails when one is missing. -->
     <link rel="modulepreload" href="game.js" />
     <link rel="modulepreload" href="hud.js" />
+    <link rel="modulepreload" href="keys.js" />
     <link rel="modulepreload" href="layout.js" />
     <link rel="modulepreload" href="lessons.js" />
+    <link rel="modulepreload" href="rumble.js" />
     <link rel="modulepreload" href="runtime/about.js" />
     <link rel="modulepreload" href="runtime/bridge.js" />
     <link rel="modulepreload" href="runtime/gamepad.js" />
@@ -29,6 +31,7 @@
     <link rel="modulepreload" href="scores.js" />
     <link rel="modulepreload" href="screens.js" />
     <link rel="modulepreload" href="settings.js" />
+    <link rel="modulepreload" href="touch.js" />
   </head>
   <body>
     <!-- The page shell, shared by your game and the runtime. Yours to retitle:
@@ -117,6 +120,10 @@
               still made of plain shapes.
             </p>
             <h3>Controls</h3>
+            <p>
+              You can change them in the game, under Settings. On a phone or tablet: the left thumb
+              steers, the right one has the buttons, and the car drives by itself.
+            </p>
             <table class="about-keys">
               <tr>
                 <th>W A S D or arrows</th>

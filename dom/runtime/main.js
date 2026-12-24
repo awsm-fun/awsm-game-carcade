@@ -150,6 +150,12 @@ const page = {
   // readMessages. These also get through while the page is hidden.
   sendMessage: () => false,
   onMessage: null, // (type, a, b, bytes); copy the bytes you keep
+  // Input the page makes itself, a touch screen's say: `source` is any name for what
+  // holds it. Sticks are { steer, drive, lookX, lookY }; false while nobody listens.
+  hold: () => {},
+  sendSticks: () => false,
+  // Lets go of everything that is held: what the keys mean has changed.
+  letGo: () => {},
   // This browser's memory, under the game's own prefix. A browser that forbids it
   // only forgets.
   storage: {
@@ -264,7 +270,8 @@ function main() {
       case 'ready':
         loadingLog('first frames rendered — ready');
         loadingDone();
-        settings?.ready();
+        // Not settings.ready(): it would open a window about the lower resolution on a
+        // touch screen, over the game's title. The Graphics settings say what is in use.
         tuner?.ready();
         setStatus(PLAYING_STATUS);
         break;
@@ -436,12 +443,12 @@ function main() {
     bridge.sendKey(action, down);
     return true;
   });
-  const gamepads = new Gamepads({
-    held,
-    buttons: PAD_BUTTONS,
-    hold: PAD_HOLD,
-    send: ({ steer, drive, lookX, lookY }) => app?.bridge?.sendStick(steer, drive, lookX, lookY) ?? false,
-  });
+  const sendSticks = ({ steer = 0, drive = 0, lookX = 0, lookY = 0 }) =>
+    app?.bridge?.sendStick(steer, drive, lookX, lookY) ?? false;
+  const gamepads = new Gamepads({ held, buttons: PAD_BUTTONS, hold: PAD_HOLD, send: sendSticks });
+  page.sendSticks = sendSticks;
+  page.hold = (action, down, source) => (down ? held.press(action, source) : held.release(action, source));
+  page.letGo = () => held.releaseAll();
 
   // Take the keyboard from the start, so W/A/S/D work without a click first.
   // In an iframe the browser ignores this without a user gesture: then the

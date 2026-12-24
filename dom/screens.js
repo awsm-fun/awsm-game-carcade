@@ -3,6 +3,7 @@
 // on. Works with a mouse, a keyboard and a gamepad.
 import { HUD, CAR, MENU, SCREEN } from './layout.js';
 import { car, mark, nameOf, standings } from './hud.js';
+import { isFullscreen, toggleFullscreen } from './runtime/kit/fullscreen.js';
 import { addScore, readScores } from './scores.js';
 
 const SKILLS = ['Easy', 'Normal', 'Hard'];
@@ -40,22 +41,27 @@ export class Screens {
   #root;
   #page;
   #settings;
+  #keys;
+  #waits = null; // the row in Controls that waits for a key: { id, name, element }
   #open = null; // the name of what is shown
   #screen = SCREEN.TITLE;
   #hud = null;
   #hudOf;
   #pad = '';
 
-  // `settings`: settings.js. `best()`: the best thing you did in the match.
-  constructor(parent, page, settings, best) {
+  // `settings`: settings.js. `keys`: keys.js. `best()`: the best thing you did in the match.
+  constructor(parent, page, settings, keys, best) {
     this.#page = page;
     this.#settings = settings;
+    this.#keys = keys;
     this.#hudOf = best;
     this.#root = document.createElement('div');
     this.#root.className = 'screen';
     this.#root.hidden = true;
     parent.append(this.#root);
     this.#root.addEventListener('keydown', (event) => this.#key(event));
+    // Wherever the focus is: Safari gives a clicked button none.
+    window.addEventListener('keydown', (event) => this.#newKey(event), true);
   }
 
   // Once a frame, with the game's numbers.
@@ -64,11 +70,12 @@ export class Screens {
     this.#screen = hud[HUD.SCREEN];
     const wanted = { [SCREEN.TITLE]: 'title', [SCREEN.PAUSED]: 'pause', [SCREEN.RESULTS]: 'results' }[this.#screen] ?? null;
     // The settings lie over the title or the pause until they are left.
-    if (this.#open === 'settings' && (wanted === 'title' || wanted === 'pause')) return;
+    if ((this.#open === 'settings' || this.#open === 'controls') && (wanted === 'title' || wanted === 'pause')) return;
     if (this.#open !== wanted) this.#show(wanted);
   }
 
   #show(name) {
+    this.#waits = null;
     this.#open = name;
     document.body.dataset.screen = name ?? 'play';
     this.#root.hidden = name === null;
@@ -103,13 +110,30 @@ export class Screens {
     this.#add('p', 'tag', 'Insert car. Wreck everyone.');
     const list = this.#add('nav', 'choices');
     list.append(
-      button('Play', () => this.#send(MENU.PLAY, this.#settings.get('skill')), 'main'),
+      button('Play', () => this.#play(), 'main'),
       this.#skill(),
       button('Settings', () => this.#show('settings')),
     );
     const top = readScores(this.#page.storage)[0];
     if (top) this.#add('p', 'high', `High score ${top.name} ${top.score}`);
-    this.#add('p', 'keys', 'W A S D drive · Space slide · Shift turbo · E hop · Mouse or J K shoot · Q bumper');
+    const k = (id) => this.#keys.key(id);
+    const drive = ['forward', 'left', 'back', 'right'].map(k).join(' ');
+    this.#add(
+      'p',
+      'keys',
+      `${drive} drive · ${k('slide')} slide · ${k('turbo')} turbo · ${k('hop')} hop · Mouse or ${k('fire')} ${k('weapon')} shoot · ${k('parry')} bumper`,
+    );
+  }
+
+  // A phone's browser bars take a third of the picture. Only a press may ask for
+  // fullscreen, so it is asked for in this one.
+  #play() {
+    if (document.body.classList.contains('touched') && !isFullscreen()) {
+      toggleFullscreen()
+        .then(() => screen.orientation?.lock?.('landscape'))
+        .catch(() => {});
+    }
+    this.#send(MENU.PLAY, this.#settings.get('skill'));
   }
 
   _pause() {
@@ -135,9 +159,70 @@ export class Screens {
       stepper('Shake', ...percent('shake', [0, 50, 100])),
       stepper('Less motion', ['Off', 'On'], s.get('calm'), (i) => s.set('calm', i)),
       stepper('Larger text', ['Off', 'On'], s.get('large'), (i) => s.set('large', i)),
+      stepper('Rumble', ['Off', 'On'], s.get('rumble'), (i) => s.set('rumble', i)),
+      button('Controls', () => this.#show('controls')),
       button('Graphics', () => document.getElementById('settings-btn').click()),
       button('Back', () => this.#back(), 'main'),
     );
+  }
+
+  // Every action with its key and its gamepad button. Pick one, then press the new one.
+  _controls() {
+    this.#add('h2', 'heading', 'Controls');
+    const hint = this.#add('p', 'tag', 'Pick one, then press the new key or button.');
+    hint.setAttribute('aria-live', 'polite');
+    const list = this.#add('nav', 'choices two');
+    for (const { id, label, pad } of this.#keys.actions) {
+      const names = () => [this.#keys.key(id), pad ? this.#keys.pad(id) : ''].filter(Boolean).join(' · ');
+      const element = button(label, () => this.#wait({ id, label, pad, element, names }), 'small');
+      element.append(Object.assign(document.createElement('b'), { textContent: names() }));
+      list.append(element);
+    }
+    const end = this.#add('nav', 'choices');
+    end.append(
+      button('Back', () => this.#show('settings'), 'main'),
+      button('As they were', () => {
+        this.#keys.reset();
+        this.#page.letGo();
+        this.#show('controls');
+      }),
+    );
+  }
+
+  #hint(text) {
+    this.#root.querySelector('.tag').textContent = text;
+  }
+
+  #wait(row) {
+    this.#waits = row;
+    row.element.querySelector('b').textContent = '…';
+    this.#hint(`${row.label}: press the new key${row.pad ? ' or button' : ''}. Escape leaves it as it is.`);
+  }
+
+  // While a row waits, the next key is for it, whatever it does otherwise.
+  #newKey(event) {
+    if (!this.#waits) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    if (event.code === 'Escape') this.#chosen(null);
+    else this.#chosen('key', event.code);
+  }
+
+  // `kind` is 'key' or 'pad'; without one, nothing changes.
+  #chosen(kind, value) {
+    const row = this.#waits;
+    if (kind && !(kind === 'pad' && !row.pad) && !this.#keys.choose(row.id, kind, value)) {
+      this.#hint('That one is taken. Try another.');
+      return;
+    }
+    this.#page.letGo();
+    this.#waits = null;
+    // Another action may have changed too: they swap.
+    this.#show('controls');
+    [...this.#root.querySelectorAll('.two .choice')]
+      .find((element) => element.firstChild.textContent === row.label)
+      ?.focus({ preventScroll: true });
   }
 
   _results() {
@@ -208,7 +293,8 @@ export class Screens {
 
   // Escape goes one step back; on the title there is nowhere to go.
   #escape() {
-    if (this.#open === 'settings') this.#back();
+    if (this.#open === 'controls') this.#show('settings');
+    else if (this.#open === 'settings') this.#back();
     else if (this.#open === 'pause') this.#send(MENU.RESUME);
   }
 
@@ -244,6 +330,14 @@ export class Screens {
     const y = pad.axes[1] ?? 0;
     const down = (i) => pad.buttons[i]?.pressed;
     const now = down(12) || y < -0.6 ? 'up' : down(13) || y > 0.6 ? 'down' : down(0) ? 'choose' : down(1) ? 'back' : '';
+    const pressed = pad.buttons.findIndex((b) => b?.pressed);
+    if (this.#waits) {
+      // The press that picked the row has to end first.
+      if (pressed < 0) this.#waits.ready = true;
+      else if (this.#waits.ready) this.#chosen('pad', pressed);
+      this.#pad = now;
+      return;
+    }
     const before = this.#pad;
     this.#pad = now;
     if (this.#open === null || now === before || windowOpen()) return;

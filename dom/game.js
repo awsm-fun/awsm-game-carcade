@@ -6,11 +6,14 @@
 // the panels, and reads what it needs from the exports below.
 
 import { MatchHud } from './hud.js';
+import { Keys } from './keys.js';
 import { EVENT, HUD, MENU, SCREEN } from './layout.js';
 import { Lessons } from './lessons.js';
+import { feel, rumble } from './rumble.js';
 import { KEY } from './runtime/bridge.js';
 import { Screens } from './screens.js';
 import { GameSettings } from './settings.js';
+import { Touch } from './touch.js';
 
 // The name the HUD and the "cannot start" screen go by.
 export const GAME_NAME = 'carcade';
@@ -18,53 +21,9 @@ export const GAME_NAME = 'carcade';
 // localStorage keys start with this (shared origin with other projects).
 export const STORAGE_PREFIX = 'carcade_';
 
-// KeyboardEvent.code → what it asks for (BRIDGE_KEY_* in app/src/runtime/bridge.h).
-// Only these keys reach the game; app/src/game/game.c decides what they do.
-export const KEY_CODES = {
-  KeyW: KEY.FORWARD,
-  ArrowUp: KEY.FORWARD,
-  KeyS: KEY.BACK,
-  ArrowDown: KEY.BACK,
-  KeyA: KEY.LEFT,
-  ArrowLeft: KEY.LEFT,
-  KeyD: KEY.RIGHT,
-  ArrowRight: KEY.RIGHT,
-  Space: KEY.HANDBRAKE,
-  KeyE: KEY.HOP,
-  ShiftLeft: KEY.TURBO,
-  ShiftRight: KEY.TURBO,
-  KeyJ: KEY.FIRE,
-  KeyK: KEY.WEAPON,
-  KeyL: KEY.SPECIAL,
-  KeyQ: KEY.PARRY,
-  Digit1: KEY.WEAPON_1,
-  Digit2: KEY.WEAPON_2,
-  Digit3: KEY.WEAPON_3,
-  KeyH: KEY.HORN,
-  Escape: KEY.PAUSE,
-  KeyP: KEY.PAUSE,
-  KeyC: KEY.CAMERA,
-  KeyV: KEY.LOOK_BACK,
-};
-
-// A gamepad's buttons, by number in the browser's "standard" layout. The triggers
-// and the sticks are read by dom/runtime/gamepad.js.
-export const PAD_BUTTONS = {
-  2: KEY.HANDBRAKE, // X, square
-  0: KEY.HOP, // A, cross
-  1: KEY.TURBO, // B, circle
-  5: KEY.FIRE, // the right bumper
-  3: KEY.WEAPON, // Y, triangle
-  4: KEY.PARRY, // the left bumper
-  9: KEY.PAUSE, // Menu, Options
-  12: KEY.SPECIAL, // the D-pad
-  13: KEY.HORN,
-  14: KEY.WEAPON_PREVIOUS,
-  15: KEY.WEAPON_NEXT,
-};
-export const PAD_HOLD = {
-  11: { tap: KEY.CAMERA, hold: KEY.LOOK_BACK }, // the right stick, pressed
-};
+// Which keys and gamepad buttons reach the game, and as what; app/src/game/game.c
+// decides what they do. The player can change them (keys.js).
+export { KEY_CODES, PAD_BUTTONS, PAD_HOLD } from './keys.js';
 
 // The status line, for the console's readers and the browser tests; players see
 // the game's own screens.
@@ -77,21 +36,32 @@ let match = null;
 let screens = null;
 let settings = null;
 let lessons = null;
+let touch = null;
 let gone = true; // no game yet, or a new one that knows no settings
 let lastFrame = 0;
 
 // Once, before anything runs. `page.ui` holds all that lies over the picture,
-// `page.sendMenu(action, value)` reaches game_menu() in C, and `page.storage`
-// remembers things in this browser.
+// `page.sendMenu(action, value)` reaches game_menu() in C, `page.storage` remembers
+// things in this browser, and `page.hold()` and `page.sendSticks()` are for input
+// the page makes itself.
 export function installGame(page) {
   settings = new GameSettings(page.storage, page.sendMenu, matchMedia('(prefers-reduced-motion: reduce)').matches);
-  lessons = new Lessons(page.storage);
+  const keys = new Keys(page.storage);
+  touch = new Touch(page.ui, page);
+  lessons = new Lessons(page.storage, (id) => nameOfInput(id, keys));
   match = new MatchHud(page.ui);
-  screens = new Screens(page.ui, page, settings, () => match.best);
+  screens = new Screens(page.ui, page, settings, keys, () => match.best);
   // Looking away stops a match against bots.
   const pause = () => page.sendMenu(MENU.PAUSE);
   window.addEventListener('blur', pause);
   document.addEventListener('visibilitychange', () => document.hidden && pause());
+}
+
+// What the player has in hand calls it: a key, a gamepad's button or a touch button.
+function nameOfInput(id, keys) {
+  if (touch.used) return null;
+  const pad = [...(navigator.getGamepads?.() ?? [])].some((p) => p?.connected && p.mapping === 'standard');
+  return pad ? { pad: true, name: keys.pad(id) } : { pad: false, name: keys.key(id) };
 }
 
 // Once a frame: `hud` is what runtime_set_hud() said last (layout.js, HUD).
@@ -104,6 +74,7 @@ export function onGameFrame(hud) {
   const dt = Math.min(0.1, (now - lastFrame) / 1000);
   lastFrame = now;
   screens.update(hud);
+  touch.update(hud);
   screens.pad(navigator.getGamepads?.() ?? []);
   const playing = hud[HUD.SCREEN] === SCREEN.PLAY || hud[HUD.SCREEN] === SCREEN.PAUSED;
   match.update(hud, playing);
@@ -129,13 +100,17 @@ export function onGameCue(record, page) {
   for (let i = 0; i < more.length; i++) more[i] = record.f(5 + i);
   page.showCue(EVENT_NAMES[type] ?? `cue ${type}`, value);
   match.event(type, value, more);
-  if (page.hud) lessons.event(type, more, page.hud[HUD.ME]);
+  if (!page.hud) return;
+  lessons.event(type, more, page.hud[HUD.ME]);
+  const felt = settings.get('rumble') === 1 ? feel(type, value, more, page.hud[HUD.ME]) : null;
+  if (felt && page.hud[HUD.SCREEN] === SCREEN.PLAY) rumble(felt, touch.used);
 }
 
 // The scene is going away (a reload, or a new app worker): stop anything
 // continuous a cue started.
 export function onSceneGone() {
   gone = true;
+  touch?.reset();
 }
 
 // Rows of your own for the stats panel's app group.
