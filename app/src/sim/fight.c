@@ -420,6 +420,9 @@ static void launch(sim_match *m, int index, sim_weapon kind, sim_events *events)
 
 static void end_shot(sim_match *m, sim_shot *shot, b3Vec3 at, int direct, sim_events *events) {
     shot->live = false;
+    if (shot->kind == SIM_WEAPON_GUM) {
+        return; // it fell off, or never found a place: gum doesn't go bang
+    }
     sim_how how = (sim_how)(SIM_BY_ROCKET + shot->kind);
     if (direct >= 0) {
         fight_hurt(m, direct, shot->owner, shot->damage, how, events);
@@ -591,7 +594,7 @@ static void wait_in_gum(sim_match *m, sim_shot *shot, sim_events *events) {
         sim_emit(m, events,
                  (sim_event){.type = SIM_EVENT_STICK,
                              .car = shot->owner,
-                             .other = (int16_t)i,
+                             .other = (int16_t)(car->gummed > 0 ? i : -1), // not with a shield
                              .value = (float)SIM_WEAPON_GUM,
                              .where = shot->position,
                              .normal = shot->normal});
@@ -823,7 +826,10 @@ void fight_act(sim_match *m, int index, const sim_input *input, sim_events *even
         }
     }
     // What is used up makes room for the next: also a remote that went off by itself.
-    if (car->weapon >= 0 && !can_use(m, index, car->weapon)) {
+    // And a remote that is out can always be reached, also after a wreck.
+    if (car->weapon < 0) {
+        choose(m, index, 0);
+    } else if (!can_use(m, index, car->weapon)) {
         choose(m, index, 1);
     }
     if (car->gummed > 0) {

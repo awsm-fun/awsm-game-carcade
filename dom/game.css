@@ -391,11 +391,14 @@ body:not([data-screen='play']) .match {
   grid-auto-columns: 3.4em;
   grid-auto-flow: column;
   gap: 0.35em;
+  padding-bottom: 1.4em; /* the gun's heat, as wide as all of them */
 }
 
 .match-arms .heat {
-  grid-row: 2;
-  grid-column: 1 / -1;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
 }
 
 .arm {

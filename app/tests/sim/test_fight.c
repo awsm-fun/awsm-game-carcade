@@ -408,6 +408,36 @@ static void test_gum(void) {
     CHECK(car(1)->gummed == 0 && seen[SIM_EVENT_STICK] == 0);
 }
 
+static void test_gum_that_finds_no_place(void) {
+    // It falls off the pier beside a car, say: nothing happens to the car.
+    duel(30.0f, 0);
+    match()->shots[0] = (sim_shot){.live = true,
+                                   .kind = SIM_WEAPON_GUM,
+                                   .owner = 0,
+                                   .target = -1,
+                                   .on = -1,
+                                   .age = 1000,
+                                   .damage = GUM_DAMAGE,
+                                   .position = b3Add(car(1)->position, (b3Vec3){0.3f, 1.2f, 0.0f})};
+    run(2);
+    CHECK(!match()->shots[0].live);
+    CHECK(car(1)->health == 100.0f && car(1)->wrecked == 0);
+    CHECK(seen[SIM_EVENT_EXPLODE] == 0);
+}
+
+static void test_a_shield_and_gum(void) {
+    duel(30.0f, 0);
+    arm(0, SIM_WEAPON_GUM);
+    press(0, SIM_BUTTON_WEAPON);
+    run(70);
+    b3Vec3 patch = last[SIM_EVENT_STICK].where;
+    car(1)->shield = 100;
+    put(1, patch.x, patch.z, 0.0f);
+    run(20);
+    CHECK(seen[SIM_EVENT_STICK] == 2);                               // the patch is used up,
+    CHECK(car(1)->gummed == 0 && last[SIM_EVENT_STICK].other == -1); // but holds nobody
+}
+
 static void test_a_hop_gets_out_of_gum(void) {
     duel(30.0f, 0);
     car(1)->gummed = GUM_HOLDS;
@@ -475,6 +505,22 @@ static void test_remote(void) {
     CHECK(seen[SIM_EVENT_STICK] == 1 && seen[SIM_EVENT_EXPLODE] == 0);
     run(REMOTE_LASTS + 10);
     CHECK(seen[SIM_EVENT_EXPLODE] == 1);
+}
+
+// Being wrecked takes the weapons, but not the one that is out already.
+static void test_a_remote_outlives_its_owner(void) {
+    duel(20.0f, 0);
+    arm(0, SIM_WEAPON_REMOTE);
+    car(0)->ammo[SIM_WEAPON_REMOTE] = 1;
+    press(0, SIM_BUTTON_WEAPON);
+    run(40);
+    fight_wreck(match(), 0, 1, SIM_BY_GUN, nullptr);
+    run(WRECKED + 5);
+    CHECK(car(0)->wrecked == 0 && car(0)->weapon == SIM_WEAPON_REMOTE);
+    forget();
+    press(0, SIM_BUTTON_WEAPON);
+    CHECK(seen[SIM_EVENT_EXPLODE] == 1);
+    CHECK(car(0)->weapon == -1);
 }
 
 // Tag: ram someone, and it is theirs.
@@ -592,9 +638,12 @@ int main(void) {
     test_choosing_a_weapon();
     test_three_kinds_at_most();
     test_gum();
+    test_gum_that_finds_no_place();
+    test_a_shield_and_gum();
     test_a_hop_gets_out_of_gum();
     test_zapper();
     test_remote();
+    test_a_remote_outlives_its_owner();
     test_a_remote_is_passed_on();
     test_skyrocket();
     test_blasts();
