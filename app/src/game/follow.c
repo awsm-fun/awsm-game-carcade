@@ -45,7 +45,9 @@ static vec3 keep_clear(vec3 from, vec3 eye) {
 
 static void bonnet(view_camera *camera, const sim_car *car, bool back) {
     const car_spec *spec = car_get_spec(car->kind);
-    b3Vec3 at = {0.0f, spec->waist + 0.28f, back ? spec->cabin_back : spec->cabin_front + 0.35f};
+    // Looking back over a crane shows nothing but the crane: then from the tail.
+    float tail = spec->crane > 0.0f ? -spec->half_length : spec->cabin_back;
+    b3Vec3 at = {0.0f, spec->waist + 0.28f, back ? tail : spec->cabin_front + 0.35f};
     b3Vec3 ahead = {0.0f, at.y - 0.3f, back ? -12.0f : 12.0f};
     b3Vec3 up = b3RotateVector(car->rotation, b3Vec3_axisY);
     camera->eye = from_b3(b3Add(car->position, b3RotateVector(car->rotation, at)));

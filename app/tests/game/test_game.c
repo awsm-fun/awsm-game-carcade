@@ -382,6 +382,26 @@ static void test_the_mouse_fights(void) {
     fixture_free(f);
 }
 
+// Low and fast, and looking back: nothing of the car itself in the way.
+static void test_look_back(void) {
+    fixture *f = fixture_driving();
+    run(f, 0.5f);
+    for (int kind = 0; kind < CAR_KINDS; ++kind) {
+        const car_spec *spec = car_get_spec(kind);
+        sim_car car = *me(f);
+        car.kind = (uint8_t)kind;
+        follow_camera follow = {.mode = FOLLOW_BONNET};
+        view_camera camera = {0};
+        follow_step(&follow, &camera, &car, 0.0f, true, 0.1f);
+        b3Vec3 eye = {camera.eye.x, camera.eye.y, camera.eye.z};
+        eye = b3InvRotateVector(car.rotation, b3Sub(eye, car.position));
+        CHECK(eye.z < spec->cabin_back + 0.01f);
+        CHECK(eye.y > spec->waist);
+        CHECK(spec->crane == 0.0f || eye.z < -0.96f * spec->half_length || eye.y > spec->crane);
+    }
+    fixture_free(f);
+}
+
 static void test_settings(void) {
     fixture *f = fixture_driving();
     run(f, 1.0f);
@@ -740,6 +760,7 @@ int main(void) {
     test_the_other_weapons_are_drawn();
     test_nothing_is_lost_on_the_way();
     test_the_mouse_fights();
+    test_look_back();
     test_settings();
     test_the_garage();
     test_the_camera_looks_at_who_did_it();

@@ -105,7 +105,8 @@ export class Screens {
       return;
     }
     this[`_${name}`]();
-    (this.#root.querySelector('.main') ?? this.#root.querySelector('button, input'))?.focus({ preventScroll: true });
+    // In the garage not on an arrow, but on what comes next.
+    this.#root.querySelector(name === 'garage' ? '.main' : 'button, input')?.focus({ preventScroll: true });
   }
 
   #add(tag, className, text = '') {

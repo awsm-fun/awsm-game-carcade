@@ -58,6 +58,7 @@ test('a match against bots starts, pauses and goes on', async ({ page }) => {
   expect(await number(HUD.CLOCK)).toBe(clock);
   await page.getByRole('button', { name: 'Settings' }).click();
   await screen('settings');
+  await expect(page.getByRole('button', { name: /^Camera/ })).toBeFocused(); // the first one
   await page.getByRole('button', { name: 'Less motion' }).click();
   await page.getByRole('button', { name: 'Graphics' }).click();
   await expect(page.locator('#settings')).toBeVisible();
@@ -386,4 +387,27 @@ test('the garage: another car, and it is remembered', async ({ page }) => {
   }, './layout.js');
   expect(mine).toBe(1);
   expect(problems).toEqual([]);
+});
+
+// The results with a new high score: the initials come first, so that Enter keeps them.
+test('a high score is signed before the next match', async ({ page }) => {
+  await page.goto(GAME);
+  await expect(page.locator('body')).toHaveAttribute('data-screen', 'title', { timeout: 45_000 });
+  await page.evaluate(async (paths) => {
+    const [{ Screens }, { HUD, CAR, SCREEN }] = await Promise.all(paths.map((path) => import(path)));
+    const root = document.createElement('div');
+    root.id = 'mine';
+    document.body.append(root);
+    const hud = new Float32Array(200);
+    hud[HUD.SCREEN] = SCREEN.RESULTS;
+    hud[HUD.CARS + CAR.SCORE] = 500;
+    const { page } = (window as any).__awsm;
+    new Screens(root, page, { get: () => 'AAA', set() {} }, null, () => ({ text: '' }), () => {}).update(hud);
+  }, ['./screens.js', './layout.js']);
+  const initials = page.locator('#mine input');
+  await expect(initials).toBeFocused();
+  await initials.fill('zap');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#mine')).toContainText('ZAP');
+  await expect(page.locator('#mine')).toContainText('500');
 });
