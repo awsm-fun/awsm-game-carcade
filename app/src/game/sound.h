@@ -38,18 +38,19 @@ enum {
     GAME_SOUND_CAR_SIZE,
 };
 
-// For each thing in the air.
+// For each thing in the air, and a remote that sticks.
 enum {
-    GAME_SOUND_SHOT_KIND,                                 // sim_weapon + 1; 0: none
-    GAME_SOUND_SHOT_SLOT,                                 // which one, while it flies
-    GAME_SOUND_SHOT_AT,                                   // three
-    GAME_SOUND_SHOT_VELOCITY = GAME_SOUND_SHOT_AT + 3,    // three, m/s
-    GAME_SOUND_SHOT_CLOSE = GAME_SOUND_SHOT_VELOCITY + 3, // a seeker to its target: 0 .. 1
+    GAME_SOUND_SHOT_KIND,                              // sim_weapon + 1; 0: none
+    GAME_SOUND_SHOT_SLOT,                              // which one, while it flies
+    GAME_SOUND_SHOT_AT,                                // three
+    GAME_SOUND_SHOT_VELOCITY = GAME_SOUND_SHOT_AT + 3, // three, m/s
+    GAME_SOUND_SHOT_CLOSE = GAME_SOUND_SHOT_VELOCITY +
+        3, // 0 .. 1: a seeker to its target, a remote to its end
     GAME_SOUND_SHOT_SIZE,
 };
 
 enum {
-    GAME_SOUND_SHOTS = 6, // the nearest that make a sound
+    GAME_SOUND_SHOTS = 6, // the nearest that make a sound, swarms last
     GAME_SOUND_SHOT = GAME_SOUND_CARS + SIM_CARS * GAME_SOUND_CAR_SIZE, // the first one's
     GAME_SOUND_COUNT = GAME_SOUND_SHOT + GAME_SOUND_SHOTS * GAME_SOUND_SHOT_SIZE,
 };

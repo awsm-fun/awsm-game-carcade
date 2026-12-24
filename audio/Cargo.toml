@@ -6,7 +6,7 @@
 #   sounds/road       what a car touches: tyres on each surface, landings, scraping, wind
 #   sounds/impact     blows: car on car, on walls, on loose things, bullets on metal
 #   sounds/weapon     what is fired and what blows up
-#   sounds/flight     what is in the air: rocket, seeker, pinball
+#   sounds/flight     what is in the air: rocket, seeker, pinball, remote, skyrocket
 #   sounds/interface  countdown, points, warnings, menus
 #   sounds/place      the sea and the gulls
 #   sounds/master     the last thing before the speakers: nothing gets louder than it may

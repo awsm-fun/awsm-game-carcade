@@ -10,7 +10,7 @@
 
 use crate::layout::{
     game_cue, game_hud, game_hud_car, game_screen, game_sound, game_sound_car, game_sound_of,
-    game_sound_shot, sim_event, sim_phase, sim_weapon,
+    game_sound_shot, sim_event, sim_how, sim_phase, sim_weapon,
 };
 use crate::voices::{Family, Stage, Voice, V3};
 use dsp::settle;
@@ -43,13 +43,28 @@ const _: () = {
     assert!(Blow::Bin as u32 == game_sound_of::BIN);
 };
 
-/// What each weapon sounds like when it is fired, and in the air. One that isn't here is
-/// silent.
-fn sounds_of(weapon: i32) -> Option<(Fire, Fly)> {
+/// What each weapon sounds like when it is fired. One that isn't here is silent: the
+/// zapper has its bolt.
+fn launch_of(weapon: i32) -> Option<Fire> {
     match u32::try_from(weapon).ok()? {
-        sim_weapon::ROCKET => Some((Fire::Rocket, Fly::Rocket)),
-        sim_weapon::SEEKER => Some((Fire::Seeker, Fly::Seeker)),
-        sim_weapon::PINBALL => Some((Fire::Pinball, Fly::Pinball)),
+        sim_weapon::ROCKET => Some(Fire::Rocket),
+        sim_weapon::SEEKER => Some(Fire::Seeker),
+        sim_weapon::PINBALL => Some(Fire::Pinball),
+        sim_weapon::GUM => Some(Fire::Gum),
+        sim_weapon::REMOTE => Some(Fire::Toss),
+        sim_weapon::SKYROCKET => Some(Fire::Volley),
+        _ => None,
+    }
+}
+
+/// And in the air.
+fn flight_of(weapon: i32) -> Option<Fly> {
+    match u32::try_from(weapon).ok()? {
+        sim_weapon::ROCKET => Some(Fly::Rocket),
+        sim_weapon::SEEKER => Some(Fly::Seeker),
+        sim_weapon::PINBALL => Some(Fly::Pinball),
+        sim_weapon::REMOTE => Some(Fly::Remote),
+        sim_weapon::SKYROCKET => Some(Fly::Skyrocket),
         _ => None,
     }
 }
@@ -165,6 +180,8 @@ pub struct Director {
     /// When each car last hit something, and how hard.
     hits: [(f32, f32); CARS],
     prop_hit: (f32, f32),
+    /// Where the last bolt ended, when, and how many jumps it had made.
+    bolt: (V3, f32, u32),
     bullet: [f32; CARS],
     /// Whether each car still drove, and when it last fell into the sea.
     drove: [bool; CARS],
@@ -204,6 +221,7 @@ impl Default for Director {
             hops: [0.0; CARS],
             hits: [(-1.0, 0.0); CARS],
             prop_hit: (-1.0, 0.0),
+            bolt: ([0.0; 3], -1.0, 0),
             bullet: [-1.0; CARS],
             drove: [false; CARS],
             splash: [-10.0; CARS],
@@ -499,7 +517,7 @@ impl Director {
             if kind < 1.0 {
                 break;
             }
-            let Some((_, kind)) = sounds_of(kind as i32 - 1) else {
+            let Some(kind) = flight_of(kind as i32 - 1) else {
                 continue;
             };
             // Each keeps its voice as long as it flies.
@@ -519,7 +537,13 @@ impl Director {
             };
             stage.place(voice, add_scaled(at, 0.03, velocity));
             stage.set(voice, "kind", kind as u32 as f32);
-            stage.set(voice, "close", shot[game_sound_shot::CLOSE as usize]);
+            let close = if kind == Fly::Skyrocket {
+                // From climbing to coming down, as fast as they do.
+                ((19.0 - velocity[1]) / 38.0).clamp(0.0, 1.0)
+            } else {
+                shot[game_sound_shot::CLOSE as usize]
+            };
+            stage.set(voice, "close", close);
             stage.set(voice, "doppler", doppler);
             stage.set(voice, "air", air);
             stage.set(voice, "gain", gain * level::FLIGHT * self.world);
@@ -670,7 +694,7 @@ impl Director {
             sim_event::SHOT => self.shot(stage, cue, mine),
             sim_event::JAM => self.fire(stage, Fire::Jam, 1.0, cue.at, mine, &REACH_IMPACT),
             sim_event::LAUNCH => {
-                if let Some((kind, _)) = sounds_of(cue.other()) {
+                if let Some(kind) = launch_of(cue.other()) {
                     self.fire(stage, kind, 1.0, cue.at, mine, &REACH_WEAPON);
                 }
             }
@@ -678,14 +702,12 @@ impl Director {
                 self.fire(stage, Fire::Bounce, cue.value, cue.at, false, &REACH_WEAPON)
             }
             sim_event::EXPLODE => {
-                self.fire(
-                    stage,
-                    Fire::Explosion,
-                    cue.value,
-                    cue.at,
-                    false,
-                    &REACH_BLAST,
-                );
+                let kind = if cue.other() == sim_how::SKYROCKET as i32 {
+                    Fire::Stars
+                } else {
+                    Fire::Explosion
+                };
+                self.fire(stage, kind, cue.value, cue.at, false, &REACH_BLAST);
                 let far = length(sub(cue.at, self.ear));
                 let press = 0.6 * (cue.value / 6.0).min(1.0) * (1.0 - far / 35.0).max(0.0);
                 self.pressed = self.pressed.max(press);
@@ -699,6 +721,18 @@ impl Director {
                 };
                 self.fire(stage, kind, 1.0, cue.at, mine, &REACH_WEAPON);
             }
+            sim_event::ZAP => self.zap(stage, cue, mine),
+            sim_event::STICK => {
+                let held = cue.other() == self.watched as i32;
+                let on = if cue.other() >= 0 { 1.0 } else { 0.0 };
+                let kind = if cue.value as u32 == sim_weapon::GUM {
+                    Fire::Splat
+                } else {
+                    Fire::Clamp
+                };
+                self.fire(stage, kind, on, cue.at, held, &REACH_WEAPON);
+            }
+            sim_event::SNAP => self.fire(stage, Fire::Snap, 1.0, cue.at, mine, &REACH_WEAPON),
             sim_event::PICKUP => self.fire(stage, Fire::Pickup, 1.0, cue.at, mine, &REACH_IMPACT),
             sim_event::POINTS if my_own => {
                 let times = cue.other();
@@ -758,6 +792,20 @@ impl Director {
         }
     }
 
+    /// Lightning goes from car to car within one moment. Each jump starts where the last one
+    /// ended, and is heard where it passes you closest.
+    fn zap(&mut self, stage: &mut impl Stage, cue: &Cue, mine: bool) {
+        let (end, when, jumps) = self.bolt;
+        let goes_on = when == self.now && length(sub(cue.at, end)) < 1.0;
+        let jumps = if goes_on { jumps + 1 } else { 0 };
+        let end = add_scaled(cue.at, cue.value, cue.normal());
+        self.bolt = (end, self.now, jumps);
+        let along = dot(sub(self.ear, cue.at), cue.normal()).clamp(0.0, cue.value.max(0.0));
+        let at = add_scaled(cue.at, along, cue.normal());
+        let mine = mine && jumps == 0;
+        self.fire(stage, Fire::Zap, jumps as f32, at, mine, &REACH_WEAPON);
+    }
+
     fn blow(&mut self, stage: &mut impl Stage, kind: u32, speed: f32, at: V3, level: f32) {
         let (gain, air, _) = self.hear(at, [0.0; 3], &REACH_IMPACT);
         let gain = gain * level * self.world;
@@ -801,10 +849,13 @@ impl Director {
         };
         let gain = gain * level::WEAPON * self.world;
         let (loud, long) = match kind {
-            Fire::Explosion => (1.0, 0.5 + 0.2 * power),
+            Fire::Explosion | Fire::Stars => (1.0, 0.5 + 0.2 * power),
             Fire::Splash => (0.8, 1.6),
             Fire::Parry => (0.9, 1.0),
-            Fire::Rocket | Fire::Seeker | Fire::Pinball => (0.7, 0.6),
+            Fire::Rocket | Fire::Seeker | Fire::Pinball | Fire::Volley => (0.7, 0.6),
+            Fire::Zap => (0.7, 0.4),
+            Fire::Splat if power > 0.5 => (0.6, 0.7),
+            Fire::Snap => (0.6, 0.4),
             Fire::Bounce => (0.5, 0.4),
             _ => (0.3, 0.3),
         };
@@ -1137,11 +1188,76 @@ mod tests {
         for i in 0..5 {
             d.frame(&mut s, &hud(game_screen::PLAY), 1.1 + 0.16 * i as f32);
             let at = [10.0 + i as f32, 0.0, 3.0];
-            d.cue(&mut s, &cue(sim_event::EXPLODE, 1, 4.0, at));
+            let mut burst = cue(sim_event::EXPLODE, 1, 4.0, at);
+            burst.more[game_cue::OTHER as usize] = sim_how::SKYROCKET as f32;
+            d.cue(&mut s, &burst);
         }
         d.cue(&mut s, &cue(sim_event::EXPLODE, 1, 6.0, [12.0, 0.0, 3.0]));
         assert_eq!(s.triggers(Family::Weapon), 6.0);
         let voices = (GUNS..11).filter(|i| s.get(Family::Weapon, *i, "trigger") == 1.0);
         assert_eq!(voices.count(), 6, "each has a voice to itself");
+        let stars =
+            (GUNS..11).filter(|i| s.get(Family::Weapon, *i, "kind") == Fire::Stars as u32 as f32);
+        assert_eq!(stars.count(), 5, "and the car has no stars");
+    }
+
+    #[test]
+    fn lightning_jumps_from_car_to_car() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        // It goes past me, 5 m to the side, and on from where it ended.
+        let bolt = |d: &mut Director, s: &mut Heard, at: V3, normal: V3| {
+            let mut zap = cue(sim_event::ZAP, 1, 10.0, at);
+            for (i, x) in normal.into_iter().enumerate() {
+                zap.more[game_cue::NORMAL as usize + i] = x;
+            }
+            d.cue(s, &zap);
+        };
+        let ahead = [0.0, 0.0, 1.0];
+        bolt(&mut d, &mut s, [5.0, 0.0, -7.0], ahead);
+        bolt(&mut d, &mut s, [5.0, 0.0, 3.0], ahead);
+        let power = |s: &Heard, i| s.get(Family::Weapon, GUNS + i, "power");
+        assert_eq!((power(&s, 0), power(&s, 1)), (0.0, 1.0));
+        // Heard where it is closest, which is neither of its ends.
+        let place = s.places[&(Family::Weapon as usize, GUNS)];
+        assert!((place[2] + BEHIND).abs() < 0.6, "{place:?}");
+        // Another one, in the same moment or later, begins anew.
+        bolt(&mut d, &mut s, [-9.0, 0.0, 3.0], ahead);
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.1);
+        bolt(&mut d, &mut s, [-9.0, 0.0, 13.0], ahead);
+        assert_eq!((power(&s, 2), power(&s, 3)), (0.0, 0.0));
+    }
+
+    #[test]
+    fn who_is_caught_in_gum_hears_it_right_there() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        let mut stick = cue(sim_event::STICK, 1, sim_weapon::GUM as f32, [0.0, 0.0, 2.0]);
+        // On the road, on me, and on somebody else.
+        for (i, (other, power, near)) in [(-1.0, 0.0, 0.0), (0.0, 1.0, 1.0), (2.0, 1.0, 0.0)]
+            .into_iter()
+            .enumerate()
+        {
+            stick.more[game_cue::OTHER as usize] = other;
+            d.cue(&mut s, &stick);
+            let get = |param| s.get(Family::Weapon, GUNS + i, param);
+            assert_eq!(get("kind"), Fire::Splat as u32 as f32);
+            assert_eq!((get("power"), get("near")), (power, near), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_skyrocket_whistles_lower_as_it_comes_down() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut h = hud(game_screen::PLAY);
+        h[shot_at(0, game_sound_shot::KIND)] = sim_weapon::SKYROCKET as f32 + 1.0;
+        let mut last = -1.0;
+        for (i, up) in [15.0, 0.0, -15.0].into_iter().enumerate() {
+            h[shot_at(0, game_sound_shot::VELOCITY) + 1] = up;
+            d.frame(&mut s, &h, 1.0 + 0.1 * i as f32);
+            let close = s.get(Family::Flight, 0, "close");
+            assert!(close > last, "{up}: {close}");
+            last = close;
+        }
     }
 }

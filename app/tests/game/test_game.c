@@ -15,6 +15,7 @@
 #include "runtime/headless.h"
 #include "runtime/runtime.h"
 #include "sim/drive.h"
+#include "sim/tuning.h"
 
 typedef struct fixture {
     bridge_header *bridge;
@@ -699,6 +700,77 @@ static void test_sound_hears_a_car_fall_into_the_sea(void) {
     fixture_free(f);
 }
 
+static float sound_of_shot(const fixture *f, int nth, int index) {
+    return hud(f, GAME_HUD_SOUND + GAME_SOUND_SHOT + nth * GAME_SOUND_SHOT_SIZE + index);
+}
+
+// Two volleys at once are ten whistles. A rocket behind them is still heard, and a whistle.
+static void test_sound_hears_the_rocket_behind_a_volley(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    b3Vec3 here = me(f)->position;
+    for (int i = 0; i <= 10; ++i) {
+        bool rocket = i == 10;
+        b3Vec3 off = {(float)i - 5.0f, rocket ? 40.0f : 12.0f, 0.0f};
+        match->shots[i] = (sim_shot){.live = true,
+                                     .on = -1,
+                                     .target = -1,
+                                     .kind = rocket ? SIM_WEAPON_ROCKET : SIM_WEAPON_SKYROCKET,
+                                     .position = b3Add(here, off)};
+    }
+    run(f, 1.0f / 60.0f);
+    CHECK(match->shots[0].live && match->shots[10].live);
+    CHECK_NEAR(sound_of_shot(f, 0, GAME_SOUND_SHOT_KIND), (int)SIM_WEAPON_ROCKET + 1, 0.0);
+    CHECK_NEAR(sound_of_shot(f, 5, GAME_SOUND_SHOT_KIND), (int)SIM_WEAPON_SKYROCKET + 1, 0.0);
+    fixture_free(f);
+}
+
+// A remote says how soon it goes off by itself, also when it only sticks there.
+static void test_sound_hears_a_remote_run_out(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->shots[0] = (sim_shot){.live = true,
+                                 .stuck = true,
+                                 .on = -1,
+                                 .target = -1,
+                                 .owner = 1,
+                                 .kind = SIM_WEAPON_REMOTE,
+                                 .position = b3Add(me(f)->position, (b3Vec3){0.0f, 0.0f, 30.0f}),
+                                 .normal = b3Vec3_axisY};
+    run(f, 0.1f);
+    CHECK_NEAR(sound_of_shot(f, 0, GAME_SOUND_SHOT_KIND), SIM_WEAPON_REMOTE + 1, 0.0);
+    CHECK(sound_of_shot(f, 0, GAME_SOUND_SHOT_CLOSE) < 0.05f);
+    match->shots[0].age = REMOTE_LASTS - 30;
+    run(f, 0.1f);
+    CHECK(sound_of_shot(f, 0, GAME_SOUND_SHOT_CLOSE) > 0.95f);
+    fixture_free(f);
+}
+
+// Its pitch says how soon it goes off, so it mustn't change with how fast you drive.
+static void test_sound_hears_a_remote_move_with_its_car(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    headless_key(f->bridge, BRIDGE_KEY_FORWARD, true);
+    run(f, 0.5f);
+    match->shots[0] = (sim_shot){.live = true,
+                                 .stuck = true,
+                                 .on = 0,
+                                 .target = -1,
+                                 .owner = 1,
+                                 .kind = SIM_WEAPON_REMOTE,
+                                 .position = me(f)->position,
+                                 .normal = {0.0f, 1.0f, 0.0f}}; // over its middle
+    run(f, 0.5f);
+    CHECK(match->shots[0].live && match->shots[0].on == 0);
+    CHECK(b3Length(me(f)->velocity) > 5.0f);
+    CHECK_NEAR(sound_of_shot(f, 0, GAME_SOUND_SHOT_KIND), SIM_WEAPON_REMOTE + 1, 0.0);
+    const float *car = &me(f)->velocity.x;
+    for (int i = 0; i < 3; ++i) {
+        CHECK_NEAR(sound_of_shot(f, 0, GAME_SOUND_SHOT_VELOCITY + i), car[i], 0.001);
+    }
+    fixture_free(f);
+}
+
 static void test_sound_knows_what_was_hit(void) {
     fixture *f = fixture_driving();
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
@@ -727,7 +799,7 @@ static void test_sound_knows_what_was_hit(void) {
     fixture_free(f);
 }
 
-// Gum lies around, and a volley is many: none of that takes a rocket's place.
+// Gum lies around for a long time, but it doesn't take a rocket's place.
 static void test_sound_hears_the_rocket_behind_the_gum(void) {
     fixture *f = fixture_driving();
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
@@ -778,6 +850,9 @@ int main(void) {
     test_marks_over_rivals();
     test_sound_hears_the_car();
     test_sound_hears_a_car_fall_into_the_sea();
+    test_sound_hears_the_rocket_behind_a_volley();
+    test_sound_hears_a_remote_run_out();
+    test_sound_hears_a_remote_move_with_its_car();
     test_sound_knows_what_was_hit();
     test_sound_hears_the_rocket_behind_the_gum();
     return check_report();

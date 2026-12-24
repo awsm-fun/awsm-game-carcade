@@ -5,6 +5,11 @@
 //! One key, so that nothing it says fights with the rest: D major without its seventh.
 //! Up is good, down is bad; the relay's click is a button.
 //!
+//! The slot machine is of the same metal: a lever, three reels that click past, and the
+//! bars for each that stops. Every result is a gesture of its own: hardly any weight floats
+//! up, weapons that change hands cross over, a turbo runs up, three weapons are three chords,
+//! and a tilt is the one an old table makes, all the way down.
+//!
 //! Aims at a gain of 1: a move in a menu peaks at -26 dB, points at -14, the start at -9,
 //! a warning at -15. Most of it 600 .. 4000 Hz, where engines have little. A move is gone
 //! in 60 ms, a note in half a second.
@@ -35,6 +40,14 @@ pub enum Kind {
     Tick = 12,
     /// Somebody else has the lead now, or you do. `power`: 1 for you.
     Lead = 13,
+    /// The slot machine. `power`: seconds until its last reel stops.
+    Reels = 14,
+    // What it says, in the order of sim_jackpot.
+    Moon = 15,
+    Swap = 16,
+    Turbo = 17,
+    Arsenal = 18,
+    Tilt = 19,
 }
 
 #[repr(usize)]
@@ -57,7 +70,11 @@ struct Note {
 }
 
 const VOICES: usize = 6;
-const NOTES: usize = 10;
+const NOTES: usize = 12;
+/// When each reel stops, as a part of the whole time. dom/hud.js draws the same.
+const STOPS: [f32; 3] = [0.6, 0.8, 1.0];
+/// How many pictures go past on each.
+const PICTURES: f32 = 11.0;
 
 pub struct Interface {
     sr: f32,
@@ -69,6 +86,10 @@ pub struct Interface {
     next: usize,
     relay: Modes<4>,
     click: Blow,
+    /// The reels: seconds since the lever, seconds until the last one stops, and the
+    /// pictures that went past on each.
+    turn: (f32, f32),
+    past: [u32; 3],
     left: f32,
     out: Out,
 }
@@ -81,7 +102,7 @@ fn note(steps: f32) -> f32 {
 impl Processor for Interface {
     const PARAMS: &'static [ParamDesc] = &[
         ParamDesc::new("trigger", 0.0, 1.0e6, 0.0),
-        ParamDesc::new("kind", 0.0, 13.0, 0.0),
+        ParamDesc::new("kind", 0.0, 19.0, 0.0),
         ParamDesc::new("power", 0.0, 10.0, 1.0),
         ParamDesc::new("gain", 0.0, 4.0, 1.0),
     ];
@@ -109,6 +130,8 @@ impl Processor for Interface {
             next: 0,
             relay,
             click: Blow::default(),
+            turn: (0.0, 0.0),
+            past: [0; 3],
             left: 0.0,
             out: Out::default(),
         }
@@ -133,6 +156,7 @@ impl Processor for Interface {
         let [left, right] = output else { return };
         for (left, right) in left.chunks_mut(SLICE).zip(right.chunks_mut(SLICE)) {
             let dt = left.len() as f32 / sr;
+            self.reels(dt);
             for i in 0..NOTES {
                 if self.notes[i].level > 0.0 {
                     self.notes[i].wait -= dt;
@@ -167,6 +191,44 @@ impl Processor for Interface {
 }
 
 impl Interface {
+    fn reels(&mut self, dt: f32) {
+        let (age, whole) = &mut self.turn;
+        if *whole <= 0.0 {
+            return;
+        }
+        *age += dt;
+        let (age, whole) = (*age, *whole);
+        for (nth, stop) in STOPS.into_iter().enumerate() {
+            let t = (age / (whole * stop)).min(1.0);
+            // Quick at first, then slower and slower.
+            let past = if t < 1.0 {
+                // The last one only when it stops, whatever the rounding says.
+                (PICTURES * (1.0 - (1.0 - t).powf(2.2))).min(PICTURES - 1.0) as u32
+            } else {
+                PICTURES as u32
+            };
+            if past == self.past[nth] {
+                continue;
+            }
+            self.past[nth] = past;
+            if t < 1.0 {
+                self.click = Blow::new(0.0003, self.rng.range(0.10, 0.16), self.sr);
+                continue;
+            }
+            self.click = Blow::new(0.0006, 0.75, self.sr);
+            self.strike(Note {
+                wait: 0.0,
+                hz: note([0.0, 7.0, 12.0][nth]),
+                level: 0.20,
+                seconds: 0.35,
+                hard: 0.7,
+            });
+        }
+        if age >= whole {
+            self.turn = (0.0, 0.0);
+        }
+    }
+
     fn strike(&mut self, n: Note) {
         let sr = self.sr;
         let i = self.next;
@@ -295,6 +357,64 @@ impl Interface {
                 play(n, 0.0, 12.0, 0.12, 0.09, 0.7);
                 click = 0.2;
             }
+            14 => {
+                self.turn = (0.0, power.clamp(0.2, 6.0));
+                self.past = [0; 3];
+                self.left = self.left.max(self.turn.1 + 0.4);
+                // The lever: down, and back.
+                play(n, 0.0, -17.0, 0.34, 0.16, 0.6);
+                play(n, 0.10, -12.0, 0.16, 0.12, 0.9);
+                click = 0.8;
+            }
+            15 => {
+                for (i, s) in [0.0, 7.0, 14.0, 16.0, 21.0, 24.0].into_iter().enumerate() {
+                    play(n, 0.15 * i as f32, s, 0.20 - 0.012 * i as f32, 1.5, 0.1);
+                }
+            }
+            16 => {
+                // One goes up while the other comes down.
+                for (i, (a, b)) in [
+                    (0.0, 19.0),
+                    (4.0, 16.0),
+                    (7.0, 12.0),
+                    (12.0, 7.0),
+                    (16.0, 4.0),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    play(n, 0.11 * i as f32, a, 0.19, 0.35, 0.6);
+                    play(n, 0.11 * i as f32 + 0.055, b, 0.15, 0.35, 0.9);
+                }
+            }
+            17 => {
+                for i in 0..12 {
+                    let s = [0.0, 4.0, 7.0][i % 3] + 12.0 * (i / 3 % 4) as f32 * 0.5;
+                    play(n, 0.055 * i as f32, s, 0.17 + 0.008 * i as f32, 0.28, 0.9);
+                }
+                click = 0.3;
+            }
+            18 => {
+                for (i, chord) in [[0.0, 4.0, 7.0], [5.0, 9.0, 12.0], [7.0, 12.0, 16.0]]
+                    .into_iter()
+                    .enumerate()
+                {
+                    for s in chord {
+                        play(n, 0.17 * i as f32, s, 0.19, 0.4 + 0.35 * i as f32, 0.9);
+                    }
+                }
+                click = 0.6;
+            }
+            19 => {
+                for (i, s) in [12.0, 11.0, 7.0, 6.0, 0.0, -1.0, -5.0, -12.0]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let t = i as f32;
+                    play(n, 0.075 * t + 0.004 * t * t, s, 0.24, 0.3 + 0.05 * t, 1.0);
+                }
+                click = 1.0;
+            }
             _ => {
                 let up = power > 0.5;
                 play(n, 0.0, if up { 7.0 } else { 9.0 }, 0.18, 0.3, 0.5);
@@ -310,3 +430,36 @@ impl Interface {
 const LOUD: f32 = 0.6;
 
 dsp::worklet!(Interface);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reel_is_heard_when_it_stops_and_not_before() {
+        let sr = 48_000.0;
+        for seconds in [1.0f32, 110.0 / 60.0, 2.5] {
+            let mut machine = Interface::new(sr);
+            let values = [1.0, Kind::Reels as u32 as f32, seconds, 1.0];
+            let mut out = Vec::new();
+            while (out.len() as f32) < (seconds + 0.3) * sr {
+                let [mut l, mut r] = [[0.0f32; 128]; 2];
+                machine.process(&[], &mut [&mut l, &mut r], &Params { values: &values });
+                out.extend_from_slice(&l);
+            }
+            // Between the two there is only a click now and then, no bar that rings.
+            let ring = |from: f32| {
+                let from = (from * sr) as usize;
+                let part = &out[from..from + 960];
+                part.iter().map(|x| x * x).sum::<f32>().sqrt()
+            };
+            for stop in STOPS {
+                let (before, after) = (ring(seconds * stop - 0.05), ring(seconds * stop + 0.03));
+                assert!(
+                    after > 2.0 * before,
+                    "{seconds} s, {stop}: {before} {after}"
+                );
+            }
+        }
+    }
+}
