@@ -10,18 +10,19 @@ import random
 import drydock
 from bundle import Mesh
 from drydock import BOX, DECK, DEEP, DOCK, EAST, HOLD, LEDGE, LOW, NORTH, ROW_A, ROW_B, ROW_C, SHIP, SOUTH, TOWER, WEST
-from kit import Art, beam, grid, lathe, shade, text, tube, width
+from kit import Art, beam, grid, lathe, shade, text, tube
 from layout import quat
-from pier import DARK, STEEL, WHITE, quad, ribbon
+from pier import DARK, STEEL, ribbon
 
 # Quiet colours, one for each block of containers. What shouts here are cars and pickups.
-BRICK, SLATE, SAND, MOSS, OCHRE, CHALK, PLUM = ((0.36, 0.125, 0.085), (0.115, 0.205, 0.290), (0.46, 0.40, 0.30), (0.150, 0.250, 0.200),
-                                                (0.44, 0.27, 0.11), (0.58, 0.58, 0.54), (0.22, 0.13, 0.17))
+BRICK, SLATE, SAND, MOSS, OCHRE, CHALK, PLUM = ((0.40, 0.090, 0.045), (0.060, 0.175, 0.300), (0.52, 0.42, 0.26), (0.075, 0.250, 0.180),
+                                                (0.52, 0.27, 0.05), (0.62, 0.61, 0.55), (0.26, 0.055, 0.060))
+GULLS = ((20, 24, 25), (-40, 17, -45), (62, 14, 52))
 STACKS = (SLATE, BRICK, MOSS, SAND, SLATE, OCHRE, CHALK, BRICK, PLUM, MOSS)
 CONCRETE, WET = (0.92, 0.93, 0.92), (1.0, 1.0, 1.0)
-HULL, RED_LEAD, DECKS, IVORY = (0.075, 0.115, 0.150), (0.33, 0.095, 0.065), (0.20, 0.265, 0.245), (0.78, 0.77, 0.72)
+HULL, RED_LEAD, DECKS, IVORY = (0.040, 0.085, 0.125), (0.46, 0.070, 0.035), (0.20, 0.265, 0.245), (0.78, 0.77, 0.72)
 YELLOW, FADED = (0.80, 0.50, 0.04), (0.62, 0.60, 0.54)
-OCHRE_PAINT = (0.52, 0.34, 0.07)
+OCHRE_PAINT = (0.86, 0.46, 0.02)
 INK = (0.030, 0.034, 0.040)
 
 LONG, WIDE = 12.2, 2.5  # a container
@@ -247,9 +248,9 @@ def flat(art, corners, color, y=0.012, surface="paint"):
 
 def edges(art):
     x0, x1, z0, z1 = DOCK
-    stripes(art, x0, x1, z0 - 1.7, z0 - 0.6, 0)
-    stripes(art, x0, x1, z1 + 0.6, z1 + 1.7, 0)
-    for x in ((x0 - 2.0, x0 - 0.9), (x1 + 0.9, x1 + 2.0)):
+    stripes(art, x0, x1, z0 - 2.1, z0 - 0.6, 0)
+    stripes(art, x0, x1, z1 + 0.6, z1 + 2.1, 0)
+    for x in ((x0 - 2.6, x0 - 0.9), (x1 + 0.9, x1 + 2.6)):
         stripes(art, *x, z0 + LEDGE, z1 - LEDGE, 0)
     for z in ((z0 + LEDGE - 1.7, z0 + LEDGE - 0.6), (z1 - LEDGE + 0.6, z1 - LEDGE + 1.7)):
         stripes(art, x0 + 20, HOLD[0], *z, LOW)
@@ -257,10 +258,17 @@ def edges(art):
 
 
 def kerb(art, piece):
-    """Old concrete, its top painted white once."""
+    """They stand where it goes down, and say so on every side: yellow and black."""
     x, y, z = piece.half
-    art.put("concrete", beam((x, y, z), 0.05, shade(CONCRETE, 0.95), step=2.5), frame=piece)
-    art.put("paint", beam((max(x - 0.05, 0.02), 0.004, max(z - 0.05, 0.02)), 0, IVORY, faces="Y"), (0, y + 0.004, 0), frame=piece)
+    long = max(x, z)
+    count = max(2, round(long / 0.8))
+    for i in range(count):
+        at, half = -long + (2 * i + 1) * long / count, long / count
+        color = YELLOW if i % 2 == 0 else INK
+        block = (half, y, z) if x > z else (x, y, half)
+        ends = "xX" if x > z else "zZ"
+        faces = "".join(f for f in "xXYzZ" if f not in ends or i == (0 if f.islower() else count - 1))
+        art.put("paint", beam(block, 0, color, faces=faces), (at, 0, 0) if x > z else (0, 0, at), frame=piece)
 
 
 def dashes(art, a, b, wide, color=FADED, dash=2.0, gap=2.6, y=0.012):
@@ -404,7 +412,7 @@ def sea_wall(art):
 def ship(art):
     x0, x1, z0, z1 = SHIP
     hx0, hx1, ceiling = HOLD
-    line = -0.4  # below it she is red
+    line = 1.6  # below it she is red
     floor = LOW - 0.4
 
     def plating(a, b, z, out, low, high, color):
@@ -475,6 +483,7 @@ def ship(art):
         for z in (22.2, 25, 27.8):
             bar(art, x - 0.6, x + 0.6, DEEP + 1, -12.0, z - 0.8, z + 0.8, (0.26, 0.20, 0.14), "xXzZ", "plain")
     house(art)
+    art.put("steel", tube([(x1 - 0.7, DECK, 25), (x1 - 0.7, DECK + 7.4, 25)], 0.07, IVORY, 6))
 
 
 def house(art):
@@ -663,8 +672,8 @@ def bridge():
         art.put("steel", beam((3.6, 0.22, 0.26), 0.03, OCHRE_PAINT), (0, 19.0, z))
         for s in (-1, 1):
             art.put("steel", tube([(s * 5.2, 10.4, z), (-s * 3.4, 19.0, z)], 0.14, shade(OCHRE_PAINT, 0.9), 5, caps=False))
-    art.put("glow", beam((0.14, 0.14, 0.14), 0, (1.0, 0.10, 0.03)), (2.3, BEAM + 0.9 + high + 0.3, z0 + 2))
-    art.put("glow", beam((0.14, 0.14, 0.14), 0, (1.0, 0.10, 0.03)), (2.3, BEAM + 0.9 + high + 0.3, z1 - 2))
+    for x, y, z in ((-5.5, 10.95, SOUTH - 1), (5.5, 10.95, SOUTH - 1), (-5.5, 10.95, NORTH + 1), (5.5, 10.95, NORTH + 1)):  # it is at work
+        art.put("lamp", lathe([(0.26, -0.24), (0.26, 0.12), (0.14, 0.30), (0, 0.32)], (1.0, 0.36, 0.02), 10), (x, y, z))
     return art
 
 
@@ -696,6 +705,54 @@ def magnet():
     art.put("paint", lathe([(r + 0.02, 0.05), (r + 0.02, 0.24)], YELLOW, 28))
     art.put("paint", beam((1.1, 0.18, 1.1), 0.04, YELLOW), (0, 0.75, 0))
     return art
+
+
+def curtain():
+    mesh, a, high = Mesh(), MARK - 0.1, 4.0
+    corners = [(-a, -a), (a, -a), (a, a), (-a, a)]
+    for (px, pz), (qx, qz) in zip(corners, corners[1:] + corners[:1]):
+        mesh.face([(px, 0, pz), (qx, 0, qz), (qx, high, qz), (px, high, pz)], (1.0, 0.20, 0.03), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
+    return mesh
+
+
+# ── What moves by itself ───────────────────────────────────────────────────
+
+STEAM = (((56.6, 21.6, 25.0), 0, 0.8), ((56.6, 21.6, 25.0), 90, 0.8), ((-120, 58, -110), 45, 3.0), ((30, 58, -150), 0, 3.2), ((-62, 11.5, -64), 0, 0.9))
+DRIPS = (((-16, 1.2, 15.3), 0, 9.0), ((26, 0.2, 15.3), 0, 8.0), ((-20, 0.8, 34.7), 0, 9.0), ((34, 1.0, 34.7), 0, 9.0), ((9.0, 0.7, 15.3), 0, 8.0))
+
+
+def gulls(seed):
+    """Birds as long as they are wide, all at one point: the shader lets them circle."""
+    r, mesh = random.Random(seed + 70), Mesh()
+    white, grey, tip = (0.95, 0.95, 0.93), (0.42, 0.46, 0.50), (0.05, 0.05, 0.06)
+    for _ in range(9):
+        dice = tuple(r.uniform(-1, 1) for _ in range(3))
+        size = r.uniform(0.9, 1.2)
+
+        def flat(points, color):
+            mesh.face([tuple(c * size for c in p) for p in points], color, normals=[dice] * len(points))
+
+        flat([(0, 0, 0.55), (0.10, 0.03, 0.1), (0, 0.02, -0.5), (-0.10, 0.03, 0.1)], white)
+        flat([(0, -0.10, 0.1), (0.10, 0.03, 0.1), (0, 0, 0.55), (-0.10, 0.03, 0.1)], shade(white, 0.7))
+        for s in (-1, 1):
+            flat([(s * 0.06, 0.03, 0.20), (s * 0.62, 0.07, 0.24), (s * 0.60, 0.06, 0.0), (s * 0.06, 0.03, -0.12)], grey)
+            flat([(s * 0.62, 0.07, 0.24), (s * 1.12, 0.03, 0.02), (s * 0.60, 0.06, 0.0)], grey)
+            flat([(s * 1.02, 0.036, 0.07), (s * 1.24, 0.02, -0.10), (s * 0.98, 0.036, 0.0)], tip)
+    for s in (-1, 1):  # as large as their circles, or the camera leaves them out
+        flat([(s * 26, 9 * s, s * 26)] * 3, white)
+    return mesh
+
+
+def flags():
+    """The harbour's flag on the ship's mast, and hers at the stern."""
+    def cloth(long, high, colors):
+        mesh, n = Mesh(), 14
+        for i, color in enumerate(colors):
+            y0, y1 = high * (0.5 - i / len(colors)), high * (0.5 - (i + 1) / len(colors))
+            mesh.add(grid((0, y1, 0), (long, 0, 0), (0, y0 - y1, 0), n, 2, color))
+        return mesh
+    return (("flag_mast", cloth(3.4, 1.9, ((0.03, 0.16, 0.30), IVORY, (0.03, 0.16, 0.30))), (TOWER[0] + 3.1, TOWER[4] + 6.6, 25), 25),
+            ("flag_stern", cloth(4.2, 2.4, ((0.45, 0.06, 0.03), IVORY)), (SHIP[1] - 0.6, DECK + 6.0, 25), 10))
 
 
 def mark():

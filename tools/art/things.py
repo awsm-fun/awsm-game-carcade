@@ -494,9 +494,9 @@ def turbo(pipes, size=1.0, pitch=90):
     return mesh
 
 
-def add(scene, shader, surface, smoke=None):
+def add(scene, shader, surface, smoke=None, cover=0.0):
     """`surface(name)`: a material of carcade.py's. `smoke`: the colours of its dark and
-    its light side, if this isn't golden hour."""
+    its light side, if this isn't golden hour. `cover`: how much the light over a pickup hides."""
     flat = {
         "planks": surface("planks", 4.0), "paint": surface("paint", 3.0, 0.6), "metal": {"metallic": 0.85, "roughness": 0.3},
         "bright": {"roughness": 0.25, "extensions": {"clearcoat": {"factor": 1.0, "roughness_factor": 0.08}}},
@@ -512,7 +512,7 @@ def add(scene, shader, surface, smoke=None):
             if part == "glow":
                 scene.mesh(part, mesh, group=name, shader=shader["glow"], uniforms={"strength": ("f32", strength)}, shadow=False)
             elif part == "beam":
-                scene.mesh(part, mesh, group=name, shader=shader["beam"], shadow=False)
+                scene.mesh(part, mesh, group=name, shader=shader["beam"], uniforms={"cover": ("f32", cover)}, shadow=False)
             else:
                 scene.mesh(part, mesh, group=name, **flat[part])
 

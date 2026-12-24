@@ -149,10 +149,10 @@ def boss(scene, shader):
         scene.mesh(name, claw.ring(red), template=True, **glowing(shader, 3.0 if red else 2.6))
 
 
-def match(scene, shader, smoke=None):
+def match(scene, shader, smoke=None, cover=0.0):
     """What every arena needs: cars, and what flies, lies about and burns."""
     cars(scene, shader)
-    things.add(scene, shader, lambda name, metres, normal=1.0: surface(scene, name, metres, normal, worn=False), smoke)
+    things.add(scene, shader, lambda name, metres, normal=1.0: surface(scene, name, metres, normal, worn=False), smoke, cover)
 
 
 def together(surfaces, names):
@@ -275,12 +275,27 @@ def drydock():
         scene.group(name, template=True)
         for kind, mesh in part.surfaces.items():
             look = {"steel": surface(scene, "paint", 3.0, 0.5, worn=False), "paint": {"roughness": 0.5}, "glass": {"roughness": 0.08},
-                    "glow": glowing(shader, 5.0)}[kind]
+                    "lamp": {"shader": shader["alive"], "uniforms": {"lamp": ("f32", 14.0)}, "shadow": False}}[kind]
             scene.mesh(kind, mesh, group=name, **look)
     scene.mesh("crane_cables", port.cables(), template=True, shader=shader["rope"], uniforms={"whole": ("f32", port.CABLE), "long": ("f32", port.CABLE)})
-    scene.mesh("crane_mark", port.mark(), template=True, **glowing(shader))
+    # Light on the ground, and a curtain of it that one sees over other cars.
+    scene.group("crane_mark", template=True)
+    scene.mesh("paint", port.mark(), group="crane_mark", **glowing(shader))
+    scene.mesh("curtain", port.curtain(), group="crane_mark", shader=shader["beam"], uniforms={"cover": ("f32", 0.8)}, shadow=False)
 
-    match(scene, shader, white_haze.SMOKE)
+    for i, (x, y, z) in enumerate(port.GULLS):
+        scene.mesh(f"gulls_{i + 1}", port.gulls(i), shader=shader["alive"], shadow=False, position=(x, y, z))
+    for name, mesh, (x, y, z), yaw in port.flags():
+        scene.mesh(name, mesh, shader=shader["alive"], uniforms={"flag": ("f32", 1.0)}, shadow=False, position=(x, y, z), rotation=kit.quat(yaw))
+    vapour = {"dark_side": things.color3(0.55, 0.58, 0.62), "light_side": things.color3(1.05, 0.95, 0.82), "tint": things.color3(1, 1, 1)}
+    for i, ((x, y, z), yaw, size) in enumerate(port.STEAM):
+        scene.mesh(f"steam_{i + 1}", things.particles(9, 0.5 * size, 60 + i, up=1.0), shader=shader["fx"], shadow=False, position=(x, y, z), rotation=kit.quat(yaw),
+                   uniforms={**vapour, **{k: ("f32", v) for k, v in dict(loops=0.10, burst=0.8, rise=9.0 * size, drift=7.0 * size, size=0.6 * size, size_end=4.2 * size, alpha=0.55).items()}})
+    for i, ((x, y, z), yaw, fall) in enumerate(port.DRIPS):
+        scene.mesh(f"drips_{i + 1}", things.particles(16, 0.14, 80 + i), shader=shader["fx"], shadow=False, position=(x, y, z), rotation=kit.quat(yaw),
+                   uniforms={"spark": things.color3(0.75, 0.80, 0.85), **{k: ("f32", v) for k, v in dict(loops=0.9, burst=0.5, rise=0.0, fall=fall, size=0.035, stretch=7.0, heat=1.2, alpha=0.55).items()}})
+
+    match(scene, shader, white_haze.SMOKE, 0.75)
     scene.camera((-60, 6, -8), 90, -8)
     return scene
 
