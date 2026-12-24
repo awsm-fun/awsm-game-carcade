@@ -50,6 +50,7 @@ import {
   onGameFrame,
   onGameKey,
   onSceneGone,
+  onSceneReady,
 } from '../game.js';
 import { BUTTON_CANCELLED, Bridge, POINTER, RECORD, frameClockUs } from './bridge.js';
 import { installAbout } from './about.js';
@@ -273,6 +274,7 @@ function main() {
         // Not settings.ready(): it would open a window about the lower resolution on a
         // touch screen, over the game's title. The Graphics settings say what is in use.
         tuner?.ready();
+        onSceneReady(page);
         setStatus(PLAYING_STATUS);
         break;
       case 'error':

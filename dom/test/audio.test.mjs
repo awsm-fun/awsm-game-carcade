@@ -94,6 +94,25 @@ test('a page that is hidden while the sound has stopped forgets the match too', 
   assert.deepEqual(p.said.at(-2), [MESSAGE.FORGET]);
 });
 
+test('while another scene loads, the numbers of the old one are not heard', async () => {
+  const p = parts();
+  const sound = new GameSound(p.of);
+  await sound.load();
+  sound.wake();
+  await settle();
+  sound.away(true);
+  assert.deepEqual(p.said.at(-1), [MESSAGE.FORGET]);
+  const before = p.said.length;
+  sound.frame([1]);
+  sound.cue(1, 2, 3, 4, 5, []);
+  assert.equal(p.said.length, before);
+  sound.button(BUTTON.MOVE);
+  assert.deepEqual(p.said.at(-1), [MESSAGE.BUTTON, BUTTON.MOVE]);
+  sound.away(false);
+  sound.frame([2]);
+  assert.deepEqual(p.said.at(-1), [MESSAGE.FRAME, 2]);
+});
+
 test('the page and the mixer mean the same with their numbers', () => {
   const rust = readFileSync(new URL('../../audio/mixer/src/mixer.rs', import.meta.url), 'utf8');
   const numbers = (name) => {
