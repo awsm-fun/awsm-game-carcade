@@ -93,6 +93,7 @@ typedef struct arena_crane {
 typedef struct arena_spec {
     const char *name;
     float fall;  // below this height a car is lost
+    bool dry;    // and there is no water down there: it blows up
     bool mapped; // small enough for a map (nav.h), so bots can drive here
     int piece_count, prop_count, start_count, pickup_count;
     const arena_piece *pieces;

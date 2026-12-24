@@ -1430,6 +1430,26 @@ static void test_sound_hears_a_car_fall_into_the_sea(void) {
     fixture_free(f);
 }
 
+// The dock is dry: a car that falls into it blows up, and nothing splashes.
+static void test_no_splash_in_the_dry_dock(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_DRYDOCK);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "drydock", "drydock");
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    for (int i = 0; i < 100 && match->phase != SIM_PHASE_PLAY; ++i) {
+        run(f, 0.1f);
+    }
+    car_place(&match->cars[0], (b3Vec3){-30.0f, -7.0f, 10.0f}, b3Quat_identity);
+    for (int i = 0; i < 180; ++i) {
+        run(f, 1.0f / 60.0f);
+        CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SUNK), 0.0, 0.0);
+    }
+    CHECK(me(f)->wrecked > 0 && me(f)->position.y < -9.0f);
+    fixture_free(f);
+}
+
 static void test_sound_hears_a_horn_as_long_as_it_is_pressed(void) {
     fixture *f = fixture_driving();
     CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_HORN), 0.0, 0.0);
@@ -1752,6 +1772,7 @@ int main(void) {
     test_marks_over_rivals();
     test_sound_hears_the_car();
     test_sound_hears_a_car_fall_into_the_sea();
+    test_no_splash_in_the_dry_dock();
     test_sound_hears_a_horn_as_long_as_it_is_pressed();
     test_sound_hears_the_rocket_behind_a_volley();
     test_sound_hears_a_remote_run_out();

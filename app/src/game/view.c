@@ -836,7 +836,7 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
             break;
         }
         case SIM_EVENT_WRECK:
-            if ((int)event->value != SIM_BY_FALL) {
+            if ((int)event->value != SIM_BY_FALL || arena_get_spec(match->arena)->dry) {
                 add_puff(runtime, game, "fx_blast", to_vec3(event->where), 1.7f, 120);
             } else {
                 add_puff(runtime, game, "fx_splash",
@@ -1002,7 +1002,7 @@ static void step_burns(runtime_state *runtime, game_state *game) {
         const car_spec *spec = car_get_spec(car->kind);
         float whole = spec->health;
         uint8_t burns = NOTHING;
-        if (car->position.y < water() + 2.0f) {
+        if (car->position.y < water() + 2.0f && !arena_get_spec(sim_get()->arena)->dry) {
             burns = NOTHING; // the water puts it out
         } else if (car->wrecked > 0) {
             burns = FIRE;

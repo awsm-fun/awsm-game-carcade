@@ -213,6 +213,7 @@ static void test_who_gets_the_points(void) {
     ride();
     CHECK(seen[SIM_EVENT_WRECK] == 1 && last[SIM_EVENT_WRECK].other == -1);
     CHECK((int)last[SIM_EVENT_WRECK].value == SIM_BY_FALL && car(0)->score < 0);
+    CHECK(seen[SIM_EVENT_EXPLODE] == 1); // the dock is dry
 
     // Whoever pushed it there, however long the ride is. A push, not a hit that hurts.
     begin(dock, CAR_MARLIN, 0);

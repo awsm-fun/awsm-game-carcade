@@ -70,6 +70,7 @@ static const arena_spec ARENAS[ARENA_COUNT] = {
         {
             .name = "Drydock",
             .fall = -8.0f,
+            .dry = true,
             .pieces = DRYDOCK_PIECES,
             .piece_count = COUNT(DRYDOCK_PIECES),
             .props = DRYDOCK_PROPS,

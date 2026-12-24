@@ -5,6 +5,7 @@
 
 #include <math.h>
 
+#include "sim/arena.h"
 #include "sim/crane.h"
 #include "sim/drive.h"
 #include "sim/jackpot.h"
@@ -202,7 +203,7 @@ void fight_wreck(sim_match *m, int victim, int by, sim_how how, sim_events *even
                          .where = car->position,
                          .normal = b3Vec3_axisY});
     count_wreck(m, victim, by, how, events);
-    if (how != SIM_BY_FALL) {
+    if (how != SIM_BY_FALL || arena_get_spec(m->arena)->dry) {
         b3Vec3 up = {0.0f, 7.0f * car_get_spec(car->kind)->mass, 0.0f};
         b3Pos at = b3OffsetPos(b3Body_GetWorldCenter(car->body),
                                b3RotateVector(car->rotation, (b3Vec3){0.5f, 0.0f, 0.6f}));
