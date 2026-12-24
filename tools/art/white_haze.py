@@ -20,9 +20,9 @@ def settings():
             "bloom_intensity": 0.16, "bloom_scatter": 0.72,
             "atmosphere": {
                 # Real shafts of light, as far as they are seen, and plain haze behind.
-                "mode": "volumetric", "color": floats((0.560, 0.605, 0.650)), "density": 0.0021,
+                "mode": "volumetric", "color": floats((0.560, 0.605, 0.650)), "density": 0.0027,
                 "base_height": -14.0, "height_falloff": 0.022,
-                "scattering_anisotropy": 0.48, "volumetric_distance": 90.0, "volumetric_temporal": True,
+                "scattering_anisotropy": 0.30, "volumetric_distance": 90.0, "volumetric_temporal": True,
             },
             "ssr": {
                 "enabled": True, "intensity": 0.7, "max_distance": 40.0, "thickness": 0.6, "max_steps": 24,

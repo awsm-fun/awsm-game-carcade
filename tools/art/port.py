@@ -20,7 +20,7 @@ BRICK, SLATE, SAND, MOSS, OCHRE, CHALK, PLUM = ((0.40, 0.090, 0.045), (0.060, 0.
 FLAG = (0.02, 0.13, 0.13)
 GULLS = ((20, 24, 25), (-40, 17, -45), (62, 14, 52))
 # None that is red or orange stands beside a mark of the crane, whose light is orange.
-STACKS = (SLATE, MOSS, BRICK, SAND, BRICK, OCHRE, CHALK, SLATE, PLUM, MOSS)
+STACKS = (SLATE, MOSS, SAND, BRICK, BRICK, OCHRE, SLATE, SLATE, MOSS, PLUM)
 CONCRETE, WET = (0.62, 0.63, 0.62), (1.0, 1.0, 1.0)
 HULL, RED_LEAD, DECKS, IVORY = (0.040, 0.085, 0.125), (0.29, 0.056, 0.034), (0.20, 0.265, 0.245), (0.78, 0.77, 0.72)
 YELLOW, FADED = (0.62, 0.37, 0.025), (0.62, 0.60, 0.54)
@@ -63,6 +63,16 @@ def side(art, x0, x1, y0, z, out, color):
     bar(art, x0, x1, y1 - 0.12, y1, lo, hi, frame, face + "y")
     for x in (x0, x1 - 0.16):
         bar(art, x, x + 0.16, y0 + 0.16, y1 - 0.12, lo, hi, frame, face + "xX")
+    if y0 == 0:  # splashed and in its own shade, down at the ground
+        for i in range(max(1, round((x1 - x0) / 2.45))):
+            p, q = (x0 + (x1 - x0) * k / max(1, round((x1 - x0) / 2.45)) for k in (i, i + 1))
+            p, q = (p, q) if out > 0 else (q, p)
+            mesh = Mesh()
+            mesh.face([(p, 0.16, inner), (q, 0.16, inner), (q, 0.75, inner), (p, 0.75, inner)], color,
+                      uvs=[(abs(u - a) + x0 * 0.37, BOX - 0.1 - v) for u, v in ((p, 0.02), (q, 0.02), (q, 0.61), (p, 0.61))])
+            mesh.colors = [shade(color, tone) for tone in (0.38, 0.38, 1.0, 1.0)]
+            mesh.positions = [(px, py, pz + out * 0.004) for px, py, pz in mesh.positions]
+            art["ribbed"].add(mesh)
 
 
 LINES = ("SLOWBOAT", "PELICAN", "OLD SALT", "TINFISH", "HALF MOON", "BARNACLE")
@@ -171,8 +181,10 @@ def slope(art, piece, color, surface="steel", lines=FADED, open_under=False):
     x, y, z = piece.half
     far = 2 * math.hypot(y, z)
     n = max(2, round(far / 1.5))
-    art.put(surface, grid((-x, y, z), (2 * x, 0, 0), (0, -2 * y, -2 * z), max(1, round(x / 1.2)), n, color,
-                          lambda p: ((p[2] + z) / (2 * z) * far, p[0])), frame=piece)
+    top = grid((-x, y, z), (2 * x, 0, 0), (0, -2 * y, -2 * z), max(1, round(x / 1.2)), n, color,
+               lambda p: ((p[2] + z) / (2 * z) * far, p[0]))
+    top.colors = [shade(c, 0.60 + 0.5 * (p[2] + z) / (2 * z)) for p, c in zip(top.positions, top.colors)]  # dirt gathers at its foot
+    art.put(surface, top, frame=piece)
     for s in (-1, 1):
         corners = [(s * x, -y, z), (s * x, -y, -z), (s * x, y, z)]
         mesh = Mesh()
@@ -184,9 +196,11 @@ def slope(art, piece, color, surface="steel", lines=FADED, open_under=False):
     angle = math.degrees(math.atan2(y, z))
     for s in (-1, 1):
         art.put("steel", beam((0.09, 0.004, far / 2), 0, lines, faces="Y"), (s * (x - 0.16), 0.006, 0), quat(0, angle), piece)
-    for lane, tone in ((-0.24, 0.72), (0.16, 0.80)):  # where tyres have gone up
+    for lane, tone in ((-0.24, 0.48), (0.16, 0.56)):  # where tyres have gone up
         for s in (-0.78, 0.78):
-            art.put(surface, beam((0.13, 0.002, far / 2 - 0.1), 0, shade(color, tone), faces="Y"), (lane * x + s, 0.004, 0), quat(0, angle), piece)
+            art.put(surface, beam((0.26, 0.002, far / 2 - 0.1), 0, shade(color, tone), faces="Y"), (lane * x + s, 0.004, 0), quat(0, angle), piece)
+    for i in range(1, round(2 * x / 2.5)):  # joints between its plates
+        art.put(surface, beam((0.03, 0.002, far / 2 - 0.1), 0, shade(color, 0.3), faces="Y"), (-x + i * 2 * x / round(2 * x / 2.5), 0.005, 0), quat(0, angle), piece)
     for i in range(1, round(far / 2.2)):  # treads
         t = -1 + 2 * i / round(far / 2.2)
         art.put("steel", beam((x - 0.4, 0.004, 0.05), 0, shade(color, 1.35), faces="Y"), (0, t * y + 0.006, t * z), quat(0, angle), piece)
@@ -214,6 +228,24 @@ def ground(art, piece):
             color = shade(WET if dark else CONCRETE, tone * (0.12 if piece.tag == "dock_floor" else 1.0))
             art["asphalt" if dark else "concrete"].face([(a, y, d), (b, y, d), (b, y, c), (a, y, c)], color,
                                                         uvs=[(p, q) for p, q in ((a, d), (b, d), (b, c), (a, c))])
+
+
+def feet(art, x0, x1, z0, z1, wide=1.1):
+    """Dark ground along the foot of what stands on it. Packing the file moves things by up
+    to 4 mm: what lies closer than a centimetre may sink."""
+    outer, inner = [(x0 - wide, z0 - wide), (x1 + wide, z0 - wide), (x1 + wide, z1 + wide), (x0 - wide, z1 + wide)], [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+    for i in range(4):
+        a, b, c, d = inner[i], inner[(i + 1) % 4], outer[(i + 1) % 4], outer[i]
+        n = max(1, round(math.dist(a, b) / 2.5))
+        at = lambda p, q, t: (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+        for k in range(n):
+            corners = [at(a, b, k / n), at(a, b, (k + 1) / n), at(d, c, (k + 1) / n), at(d, c, k / n)]
+            middle = [sum(p[m] for p in corners) / 4 for m in (0, 1)]
+            dark = yard(*middle)
+            base, mesh = WET if dark else CONCRETE, Mesh()
+            mesh.face([(x, 0.012, z) for x, z in corners], base, uvs=corners)
+            mesh.colors = [shade(base, tone) for tone in (0.30, 0.30, 1.0, 1.0)]
+            art["asphalt" if dark else "concrete"].add(mesh)
 
 
 def wall_down(art, x0, z0, x1, z1, top, bottom, color=CONCRETE):
@@ -318,8 +350,16 @@ def markings(art):
     r = random.Random(8)
     for (x, y, z), _ in drydock.build().pickups:
         if y in (0, LOW):
-            ring = [(x + math.cos(k * math.pi / 9) * w, z + math.sin(k * math.pi / 9) * w) for k in range(18) for w in (r.uniform(1.65, 1.95),)]
-            flat(art, ring, (0.20, 0.205, 0.21), y + 0.009, "concrete")
+            surface, base, n = ("asphalt", WET, 16) if y == 0 and yard(x, z) else ("concrete", CONCRETE, 16)
+            wide = [r.uniform(1.9, 2.7) for _ in range(n)]
+            at = lambda k, part: (x + math.cos(k * 2 * math.pi / n) * wide[k % n] * part, y + 0.018, z - math.sin(k * 2 * math.pi / n) * wide[k % n] * part)
+            for k in range(n):
+                mesh = Mesh()
+                mesh.face([(x, y + 0.018, z), at(k, 0.6), at(k + 1, 0.6)], shade(base, 0.35))
+                mesh.face([at(k, 0.6), at(k, 1), at(k + 1, 1), at(k + 1, 0.6)], base)
+                mesh.colors = [shade(base, tone) for tone in (0.35, 0.35, 0.35, 0.35, 1, 1, 0.35)]
+                mesh.uvs = [(q[0], q[2]) for q in mesh.positions]
+                art[surface].add(mesh)
     # The old rails of a smaller crane, sunk into the quay.
     for z in (DOCK[2] - 4.6, DOCK[3] + 4.0):
         for s in (-0.10, 0.10):
@@ -331,8 +371,8 @@ def squares(art):
     says it all the time. The light that comes before it grabs is crane_mark."""
     layout = drydock.build()
     for x, y, z in layout.marks:
-        corner(art, x, y + 0.014, z, MARK, (0.60, 0.20, 0.06), 0.22, 1.7)
-        lying(art, "LIFT", 1.7, x - 0.6, z, 90, (0.60, 0.20, 0.06), y + 0.014)
+        corner(art, x, y + 0.014, z, MARK, (0.80, 0.26, 0.06), 0.35, 1.9)
+        lying(art, "LIFT", 1.9, x - 0.6, z, 90, (0.80, 0.26, 0.06), y + 0.026)
     for x, y, z in layout.drops:
         if (x, z) in ((-40.5, 25), (65, 25)):
             continue
@@ -380,7 +420,7 @@ def sheds(art):
     wide = (EAST - WEST) / 6
     for i in range(6):
         a, b = WEST + i * wide, WEST + (i + 1) * wide
-        color = (CHALK, SLATE, SAND, CHALK, MOSS, SAND)[i]
+        color = shade((CHALK, SLATE, SAND, CHALK, MOSS, SAND)[i], 0.72)
         sheet(art, "ribbed", (a, 0.9, z - 0.05), (b - a, 0, 0), (0, 8.1, 0), color, 3.5, lambda p, q: (p, 2.7 - q * 0.31))
         bar(art, a, b, 0, 0.9, z - 0.3, z, CONCRETE, "ZY", "concrete")
         for s in (a, b - 0.3):
@@ -541,14 +581,20 @@ def house(art):
             far = math.hypot(along[0], along[2])
             art["steel"].add(grid((ax, y0, az), along, (0, y1 - y0, 0), 4, 2, shade(IVORY, 1.0 - 0.03 * (i % 2)), lambda v: (v[0] + v[2], v[1])))
             nx, nz = -(bz - az) / far, (bx - ax) / far
-            count = int(far / (1.9 if i == levels - 1 else 2.4))
+            bridge = i == levels - 1
+            count = 1 if bridge else int(far / 3.4)
             for k in range(count):
                 t = (k + 0.5) / count
-                w, h, up = (0.78, 0.62, 1.45) if i == levels - 1 else (0.34, 0.34, 1.35)
+                w, h, up = (far / 2 - 0.35, 0.62, 1.45) if bridge else (0.27, 0.27, 1.40)
                 yaw = math.degrees(math.atan2(nx, nz))
                 at = (ax + along[0] * t + nx * 0.02, y0 + up, az + along[2] * t + nz * 0.02)
                 art.put("glass", beam((w, h, 0.012), 0, (0.07, 0.10, 0.12), faces="Z"), at, quat(yaw))
                 art.put("steel", beam((w + 0.08, 0.05, 0.03), 0, shade(IVORY, 0.7), faces="yYZ"), (at[0], y0 + up - h - 0.05, at[2]), quat(yaw))
+                for s in range(1, round(w / 0.8)) if bridge else ():
+                    d = -w + 2 * w * s / round(w / 0.8)
+                    art.put("steel", beam((0.05, h, 0.02), 0, IVORY, faces="xXZ"), (at[0] + along[0] / far * d, at[1], at[2] + along[2] / far * d), quat(yaw))
+                if not bridge and (i * 7 + k * 5) % 3:
+                    art.put("steel", beam((0.05 + 0.03 * (k % 3), 0.42, 0.006), 0, (0.42, 0.27, 0.17), faces="Z"), (at[0], y0 + up - h - 0.52, at[2]), quat(yaw))
     # Over everybody's head: the roof, a funnel, a mast.
     bar(art, x0 - 0.6, x1 + 0.6, top, top + 0.25, z0 - 2.6, z1 + 2.6, IVORY)
     funnel = lathe([(2.5, -0.6), (2.45, 2.6), (2.4, 4.0), (2.35, 5.8), (2.5, 5.9), (2.5, 6.4), (2.1, 6.4), (2.0, 5.4), (0, 5.4)],
@@ -560,7 +606,7 @@ def house(art):
         a, b = sorted((25 + s * (z1 - 25), 25 + s * (z1 - 25 + 3.2)))
         bar(art, x0, x0 + 3.0, top - 2.9, top - 1.9, a, b, IVORY)
         art.put("steel", beam((0.10, 1.0, 0.10), 0, IVORY), (x0 + 0.2, top - 0.95, 25 + s * (z1 - 25 + 3.0)))
-        boat = lathe([(0, -2.9), (0.62, -2.3), (0.95, -1.0), (1.0, 0), (0.95, 1.0), (0.62, 2.3), (0, 2.9)], (0.62, 0.23, 0.04), 16)
+        boat = lathe([(0, -2.9), (0.62, -2.3), (0.95, -1.0), (1.0, 0), (0.95, 1.0), (0.62, 2.3), (0, 2.9)], RED_LEAD, 16)
         boat.positions = [(py, pz * 0.85 if pz < 0 else pz * 0.5, px) for px, py, pz in boat.positions]  # laid along the ship
         boat.normals = [(ny, nz, nx) for nx, ny, nz in boat.normals]
         boat.colors = [IVORY if at[1] > 0.02 else color for at, color in zip(boat.positions, boat.colors)]
@@ -569,10 +615,10 @@ def house(art):
             art.put("steel", tube([(x0 + k, top - 2.2, 25 + s * (z1 - 25)), (x0 + k, top + 0.2, 25 + s * (z1 - 25 + 0.7)), (x0 + k, top + 0.1, 25 + s * (z1 - 25 + 1.5))], 0.10, IVORY, 6))
         art.put("steel", tube([(x0 + 6.4, top, 25 + s * 3.4), (x0 + 6.4, top + 1.6, 25 + s * 3.4), (x0 + 5.7, top + 2.1, 25 + s * 3.4)], [0.34, 0.34, 0.62], IVORY, 10))
         # Her own derricks, folded up.
-        art.put("steel", tube([(x0 + 0.5, top, 25 + s * 3.6), (x0 + 0.5, top + 6.6, 25 + s * 3.6)], [0.26, 0.18], OCHRE_PAINT, 8))
-        art.put("steel", tube([(x0 + 0.5, top + 0.8, 25 + s * 3.6), (x0 - 3.6, top + 7.2, 25 + s * 3.0)], [0.16, 0.10], OCHRE_PAINT, 6))
+        art.put("steel", tube([(x0 + 0.5, top, 25 + s * 3.6), (x0 + 0.5, top + 6.6, 25 + s * 3.6)], [0.26, 0.18], IVORY, 8))
+        art.put("steel", tube([(x0 + 0.5, top + 0.8, 25 + s * 3.6), (x0 - 3.6, top + 7.2, 25 + s * 3.0)], [0.16, 0.10], IVORY, 6))
         art.put("steel", tube([(x0 + 0.5, top + 6.5, 25 + s * 3.6), (x0 - 3.6, top + 7.2, 25 + s * 3.0)], 0.03, INK, 4))
-    bar(art, x0 + 0.35, x0 + 0.65, top + 6.0, top + 6.25, 21.4, 28.6, OCHRE_PAINT)
+    bar(art, x0 + 0.35, x0 + 0.65, top + 6.0, top + 6.25, 21.4, 28.6, IVORY)
     art.put("steel", tube([(x0 + 3, top, 25), (x0 + 3, top + 7.5, 25)], 0.16, IVORY, 8))
     for y, w in ((top + 4.6, 2.0), (top + 6.2, 1.1)):
         bar(art, x0 + 2.92, x0 + 3.08, y, y + 0.14, 25 - w, 25 + w, IVORY)
@@ -681,13 +727,15 @@ def build():
             ground(art, piece)
         elif tag == "stack":
             stack(art, piece, count)
+            (x, _, z), (hx, _, hz) = piece.position, piece.half
+            feet(art, x - hx, x + hx, z - hz, z + hz)
             count += 1
         elif tag == "plank":
             plate(art, piece)
         elif tag == "box_ramp":
             slope(art, piece, (0.13, 0.135, 0.135))
         elif tag == "kicker":
-            slope(art, piece, (0.11, 0.105, 0.10), lines=(0.70, 0.30, 0.08))
+            slope(art, piece, (0.11, 0.105, 0.10), lines=FADED)
         elif tag == "ramp_foot":
             slope(art, piece, (0.13, 0.135, 0.13))
         elif tag == "low_ramp":

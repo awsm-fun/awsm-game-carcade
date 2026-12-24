@@ -167,10 +167,10 @@ def solid(art):
     return {name: mesh for name, mesh in art.surfaces.items() if name != "glow"}
 
 
-def shaded(*arts):
+def shaded(*arts, floor=0.32):
     meshes = [mesh for art in arts for mesh in solid(art).values()]
     print("shading", sum(len(m.positions) for m in meshes), "corners")
-    kit.occlude(meshes)
+    kit.occlude(meshes, floor=floor)
 
 
 def vivid(mesh, power=1.8):
@@ -255,7 +255,7 @@ def drydock():
     white_haze.light(scene)
     shader = shaders.add(scene)
     art, far = port.build(), port.far_away()
-    shaded(art)
+    shaded(art, floor=0.22)
     near, distant = solid(art), solid(far)
 
     # Damp from the haze: the asphalt mirrors the white sky.
