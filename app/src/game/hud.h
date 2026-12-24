@@ -29,6 +29,7 @@ enum {
     GAME_MENU_SHAKE = 16,  // value: percent
     GAME_MENU_CAMERA = 17, // value: follow_mode
     GAME_MENU_WIDE = 18,   // value: field of view, percent
+    GAME_MENU_ARENA = 19,  // value: ARENA_*, for the next match
 };
 
 // The numbers of the HUD, by place.

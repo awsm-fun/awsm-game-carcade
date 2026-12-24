@@ -433,7 +433,8 @@ and calls back only these, plus Box3D's own `b3*` API on its bodies:
 | --- | --- |
 | `runtime_collider_count(runtime)`, `runtime_get_collider(runtime, i)` | the scene's colliders: name and top-level hashes, shape, dimensions, pose |
 | `runtime_scene_ready(runtime)` | whether the scene is described and the game is running |
-| `runtime_reload_scene(runtime)` | the renderer destroys everything and loads the bundle again, keeping the GPU device and the page (R in the demo); every body goes at once and the game restarts from `game_scene_begin` |
+| `runtime_load_scene(runtime, name)` | the renderer destroys everything and loads `bundle/<name>.toml` (null: the same scene again), keeping the GPU device and the page (R in the demo); every body goes at once and the game restarts from `game_scene_begin` |
+| `runtime_scene_is(runtime, name)` | whether that is the scene that is loaded |
 | `runtime_current_step(runtime)` | the step being run, counting from 1 |
 | `runtime_key_held(runtime, BRIDGE_KEY_W)` | whether a key counts as held this step (a tap shorter than a step counts once) |
 | `runtime_pointer_ray(runtime, ndc_x, ndc_y)` | the ray under a point on the canvas, as the picture shows it |
@@ -777,9 +778,9 @@ tagged records: page → app (input events), renderer → app (the scene
 description: `BRIDGE_SCENE_BEGIN`, one `BRIDGE_SCENE_COLLIDER` per collider,
 `BRIDGE_SCENE_READY`), app → renderer (`BRIDGE_CMD_BIND`, `BRIDGE_CMD_SPAWN`,
 `BRIDGE_CMD_DESPAWN`, `BRIDGE_CMD_RELOAD_SCENE`), and app → page
-(`BRIDGE_CUE`). Names never cross as
-strings: scene nodes and material variants are identified by `bridge_hash()`,
-a 32-bit FNV-1a hash that C, Rust and JavaScript compute identically.
+(`BRIDGE_CUE`). Names don't cross as
+strings, except that of a scene to load: scene nodes and material variants are
+identified by `bridge_hash()`, a 32-bit FNV-1a hash that C, Rust and JavaScript compute identically.
 
 **Concurrency rules.**
 

@@ -40,7 +40,6 @@ constexpr float WHEEL_RADIUS = 11.0f;
 constexpr float WHEEL_SPEED = 0.09f; // rad/s
 static const vec3 CAROUSEL = {-22.0f, 0.0f, 24.0f};
 constexpr float CAROUSEL_SPEED = 0.42f;
-constexpr float SEA = -8.2f;
 
 static vec3 to_vec3(b3Vec3 v) {
     return (vec3){v.x, v.y, v.z};
@@ -89,8 +88,13 @@ static void show_car(runtime_state *runtime, game_state *game, int index) {
                        to_vec3(car->position), to_quat(car->rotation));
 }
 
+// Where a car that falls meets the water.
+static float water(void) {
+    return arena_get_spec(sim_get()->arena)->fall + 0.8f;
+}
+
 // The wheel turns, and what hangs from it stays upright.
-static void step_scenery(runtime_state *runtime, const game_state *game, bool teleport) {
+static void step_boardwalk(runtime_state *runtime, const game_state *game, bool teleport) {
     float turned = fmodf(game->time * WHEEL_SPEED, 2.0f * MATH3D_PI);
     runtime_set_pose(runtime, SLOT_WHEEL, WHEEL_HUB,
                      quat_from_axis_angle((vec3){1.0f, 0.0f, 0.0f}, turned), teleport);
@@ -105,6 +109,22 @@ static void step_scenery(runtime_state *runtime, const game_state *game, bool te
                      quat_from_axis_angle((vec3){0.0f, 1.0f, 0.0f},
                                           fmodf(game->time * CAROUSEL_SPEED, 2.0f * MATH3D_PI)),
                      teleport);
+}
+
+static void begin_boardwalk(runtime_state *runtime) {
+    runtime_spawn_node(runtime, SLOT_WHEEL, "ferris_wheel", WHEEL_HUB, quat_identity());
+    for (int i = 0; i < GAME_GONDOLAS; ++i) {
+        runtime_spawn_node(runtime, (uint32_t)(SLOT_GONDOLAS + i), "gondola", WHEEL_HUB,
+                           quat_identity());
+    }
+    runtime_spawn_node(runtime, SLOT_CAROUSEL, "carousel", CAROUSEL, quat_identity());
+}
+
+// What moves in an arena besides the match.
+static void step_scenery(runtime_state *runtime, const game_state *game, bool teleport) {
+    if (sim_get()->arena == ARENA_BOARDWALK) {
+        step_boardwalk(runtime, game, teleport);
+    }
 }
 
 void view_begin(runtime_state *runtime, game_state *game) {
@@ -158,12 +178,9 @@ void view_begin(runtime_state *runtime, game_state *game) {
         game->skid_left[i] = 0;
         runtime_release_slot(runtime, (uint32_t)(SLOT_SKIDS + i));
     }
-    runtime_spawn_node(runtime, SLOT_WHEEL, "ferris_wheel", WHEEL_HUB, quat_identity());
-    for (int i = 0; i < GAME_GONDOLAS; ++i) {
-        runtime_spawn_node(runtime, (uint32_t)(SLOT_GONDOLAS + i), "gondola", WHEEL_HUB,
-                           quat_identity());
+    if (match->arena == ARENA_BOARDWALK) {
+        begin_boardwalk(runtime);
     }
-    runtime_spawn_node(runtime, SLOT_CAROUSEL, "carousel", CAROUSEL, quat_identity());
     step_scenery(runtime, game, true);
 }
 
@@ -380,8 +397,8 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
             if ((int)event->value != SIM_BY_FALL) {
                 add_puff(runtime, game, "fx_blast", to_vec3(event->where), 1.7f, 120);
             } else {
-                add_puff(runtime, game, "fx_splash", (vec3){event->where.x, SEA, event->where.z},
-                         1.5f, 80);
+                add_puff(runtime, game, "fx_splash",
+                         (vec3){event->where.x, water(), event->where.z}, 1.5f, 80);
             }
             if (mine) {
                 game->killer = event->other;
@@ -528,8 +545,8 @@ static void step_burns(runtime_state *runtime, game_state *game) {
         const sim_car *car = &sim_get()->cars[c];
         float whole = car_get_spec(car->kind)->health;
         uint8_t burns = NOTHING;
-        if (car->position.y < SEA + 2.0f) {
-            burns = NOTHING; // the sea puts it out
+        if (car->position.y < water() + 2.0f) {
+            burns = NOTHING; // the water puts it out
         } else if (car->wrecked > 0) {
             burns = FIRE;
         } else if (car->health < 0.35f * whole) {

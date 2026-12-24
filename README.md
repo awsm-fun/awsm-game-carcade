@@ -58,9 +58,9 @@ flowchart LR
 - `dom/`: the page. `keys.js` says which key and button does what, `touch.js` is for two
   thumbs, `hud.js` draws what lies over the match, `screens.js` the title, pause, settings
   and results, `game.css` their look, `audio.js` starts the sound.
-- `media/live/bundle/`: the scene the renderer loads (`scene.toml` and `assets/`). What
-  it is made from is in `media/original/`. Media is too big for git, so all of `media/`
-  is ignored. Without a scene the tests run, but the game doesn't: copy `media/live/`
+- `media/live/bundle/`: what the renderer loads: a scene file for each arena, and
+  `assets/`. What it is made from is in `media/original/`. Media is too big for git, so
+  all of `media/` is ignored. Without a scene the tests run, but the game doesn't: copy `media/live/`
   from another checkout, or make it: `task media:surfaces`, `task media:sky` and
   `task media:scene`, in that order.
 - `app/src/agree/`: how four browsers agree on one match, with rollback.

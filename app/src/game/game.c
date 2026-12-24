@@ -19,6 +19,12 @@
 static constexpr uint32_t MATCH_TICKS = 5 * 60 * SIM_HZ;
 static constexpr float RESULTS_AFTER = 2.5f; // seconds, to see how it ended
 
+// The scene of each arena: bundle/<name>.toml. The page starts with the first.
+static const char *const SCENES[ARENA_COUNT] = {
+    [ARENA_BOARDWALK] = "scene",
+    [ARENA_PROVING] = "proving",
+};
+
 // ── Life cycle ─────────────────────────────────────────────────────────────
 
 void game_init(runtime_state *runtime, game_state *game) {
@@ -35,6 +41,9 @@ void game_scene_begin(runtime_state *runtime, game_state *game) {
         .me = online_running() ? game->me : 0,
         .follow = {.mode = game->follow.mode},
         .skill = game->skill,
+        .arena = game->arena,
+        .asked = game->asked,
+        .plays = game->plays,
         .wide = game->wide,
         .shake = game->shake,
         .killer = -1,
@@ -59,13 +68,36 @@ static void begin_drawing(runtime_state *runtime, game_state *game, game_screen 
     open_screen(runtime, game, screen);
 }
 
-// A match against three bots, or on the title four of them without an end.
+// The arena whose scene is loaded, or -1.
+static int arena_on_screen(const runtime_state *runtime) {
+    for (int i = 0; i < ARENA_COUNT; ++i) {
+        if (runtime_scene_is(runtime, SCENES[i])) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void load_arena(runtime_state *runtime, game_state *game, int arena, bool plays) {
+    game->asked = arena;
+    game->plays = plays;
+    runtime_load_scene(runtime, SCENES[arena]);
+}
+
+// A match against three bots, or on the title four of them without an end. The title
+// takes the arena that is there; a match may have to wait for its own.
 static void start_match(runtime_state *runtime, game_state *game, bool title) {
-    uint8_t skill = (uint8_t)game->skill;
+    int there = arena_on_screen(runtime);
     online_stop();
     game->me = 0;
+    if (!title && there != game->arena) {
+        load_arena(runtime, game, game->arena, true);
+        return;
+    }
+    game->plays = false;
+    uint8_t skill = (uint8_t)game->skill;
     sim_start(&(sim_setup){
-        .arena = ARENA_BOARDWALK,
+        .arena = (uint8_t)(there >= 0 ? there : ARENA_BOARDWALK),
         // How long the page has been open makes it a different match every time.
         .seed = (runtime->step + 1u) * 2654435761u,
         .bots = {title ? 2 : 0, skill, skill, skill},
@@ -74,12 +106,30 @@ static void start_match(runtime_state *runtime, game_state *game, bool title) {
     begin_drawing(runtime, game, title ? GAME_SCREEN_TITLE : GAME_SCREEN_PLAY);
 }
 
+// A match with others goes on whatever is on the screen. Its arena may have to be loaded
+// first; if that fails there is nothing better to show.
+static void draw_online(runtime_state *runtime, game_state *game) {
+    int arena = sim_get()->arena;
+    if (arena_on_screen(runtime) != arena && game->asked != arena) {
+        load_arena(runtime, game, arena, false);
+    } else {
+        begin_drawing(runtime, game, (game_screen)game->screen);
+    }
+}
+
 void game_scene_ready(runtime_state *runtime, game_state *game) {
     if (online_running()) {
-        begin_drawing(runtime, game, (game_screen)game->screen);
-    } else {
-        start_match(runtime, game, true);
+        draw_online(runtime, game);
+        return;
     }
+    bool came = arena_on_screen(runtime) >= 0;
+    if (!came && game->asked != ARENA_BOARDWALK) {
+        // Its scene didn't come; the page says why. Back to where one can play. Only
+        // once: `asked` says so, not `arena`, which the page sets again with each scene.
+        load_arena(runtime, game, ARENA_BOARDWALK, false);
+        return;
+    }
+    start_match(runtime, game, !came || !game->plays);
 }
 
 // ── A match with others ────────────────────────────────────────────────────
@@ -101,10 +151,10 @@ void game_message(runtime_state *runtime, game_state *game, const bridge_message
         return;
     }
     game->me = (int)setup.me;
-    if (runtime_scene_ready(runtime)) {
-        begin_drawing(runtime, game, GAME_SCREEN_PLAY);
-    } else {
-        game->screen = GAME_SCREEN_PLAY; // game_scene_ready() draws it
+    game->screen = GAME_SCREEN_PLAY;
+    if (runtime_scene_ready(runtime)) { // or else game_scene_ready() draws it
+        game->asked = -1;
+        draw_online(runtime, game);
     }
 }
 
@@ -121,6 +171,9 @@ void game_menu(runtime_state *runtime, game_state *game, uint32_t action, uint32
         return;
     case GAME_MENU_WIDE:
         game->wide = clampf((float)value / 100.0f, 0.7f, 1.3f);
+        return;
+    case GAME_MENU_ARENA:
+        game->arena = value < ARENA_COUNT ? (int)value : game->arena;
         return;
     default:
         break;

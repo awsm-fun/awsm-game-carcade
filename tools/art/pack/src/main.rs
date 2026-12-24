@@ -1,5 +1,5 @@
-//! pack <folder> [name...] — compresses every .glb in the folder, in place, after
-//! checking the scene.toml beside the folder.
+//! pack <scene.toml> [name...] — compresses every .glb the scene uses in assets/
+//! beside it, in place, after checking the scene itself.
 //!
 //! The named ones keep their corners exactly as they are: a shader moves them
 //! and would trip over positions that were scaled to save space.
@@ -42,7 +42,7 @@ fn unknown(path: &str, written: &Value, kept: Option<&Value>, found: &mut BTreeS
 }
 
 fn check(scene: &str) -> Result<()> {
-    let kept = awsm_renderer_scene::scene_from_toml(scene).context("scene.toml")?;
+    let kept = awsm_renderer_scene::scene_from_toml(scene).context("the scene")?;
     let mut found = BTreeSet::new();
     unknown(
         "",
@@ -52,24 +52,30 @@ fn check(scene: &str) -> Result<()> {
     );
     ensure!(
         found.is_empty(),
-        "the renderer doesn't know these keys of scene.toml: {found:?}"
+        "the renderer doesn't know these keys of the scene: {found:?}"
     );
     Ok(())
 }
 
 fn main() -> Result<()> {
     let mut args = env::args().skip(1);
-    let folder = PathBuf::from(args.next().context("usage: pack <folder> [name...]")?);
-    check(&fs::read_to_string(folder.with_file_name("scene.toml"))?)?;
+    let scene = PathBuf::from(args.next().context("usage: pack <scene.toml> [name...]")?);
+    let folder = scene.with_file_name("assets");
+    let text = fs::read_to_string(&scene)?;
+    check(&text)?;
+    let scene: Value = toml::from_str(&text)?;
+    let used = scene
+        .get("assets")
+        .and_then(Value::as_table)
+        .context("no assets")?;
     let exact: HashSet<String> = args.collect();
     let (mut before, mut after) = (0, 0);
-    for entry in fs::read_dir(&folder)? {
-        let path = entry?.path();
-        if path.extension().is_none_or(|e| e != "glb") {
-            continue;
+    for name in used.keys() {
+        let path = folder.join(format!("{name}.glb"));
+        if !path.exists() {
+            continue; // a texture
         }
-        let name = path.file_stem().unwrap_or_default().to_string_lossy();
-        let quantization = if exact.contains(name.as_ref()) {
+        let quantization = if exact.contains(name) {
             Quantization::Off
         } else {
             // The pier is 250 m wide, and nobody sees 4 mm on it.

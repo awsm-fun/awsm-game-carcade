@@ -6,6 +6,7 @@ import { HUD, CAR, MENU, SCREEN } from './layout.js';
 import { car, mark, nameOf, standings } from './hud.js';
 import { isFullscreen, toggleFullscreen } from './runtime/kit/fullscreen.js';
 import { addScore, readScores } from './scores.js';
+import { ARENAS } from './settings.js';
 
 const SKILLS = ['Easy', 'Normal', 'Hard'];
 const CAMERAS = ['Near', 'Far', 'Bonnet', 'Overview'];
@@ -114,12 +115,20 @@ export class Screens {
     return stepper('Bots', SKILLS, this.#settings.get('skill') - 1, (i) => this.#settings.set('skill', i + 1));
   }
 
+  // Nothing to choose while there is only one.
+  #arena() {
+    if (ARENAS.length < 2) return [];
+    const at = ARENAS.findIndex((a) => a.id === this.#settings.get('arena'));
+    return [stepper('Arena', ARENAS.map((a) => a.name), at, (i) => this.#settings.set('arena', ARENAS[i].id))];
+  }
+
   _title() {
     this.#add('h1', 'logo', 'Carcade');
     this.#add('p', 'tag', 'Insert car. Wreck everyone.');
     const list = this.#add('nav', 'choices');
     list.append(
       button('Play', () => this.#play(), 'main'),
+      ...this.#arena(),
       this.#skill(),
       button('Settings', () => this.#show('settings')),
     );

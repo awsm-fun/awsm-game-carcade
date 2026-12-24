@@ -14,9 +14,10 @@ static void push(bridge_header *bridge, int ring, const bridge_record *rec) {
     (void)bridge_ring_push(bridge_get_ring(bridge, ring), rec);
 }
 
-void headless_scene_begin(bridge_header *bridge, bool used) {
+void headless_scene_begin(bridge_header *bridge, bool used, const char *scene) {
     bridge_record begin = {.type = BRIDGE_SCENE_BEGIN};
     begin.u[0] = used ? 1u : 0u;
+    begin.u[1] = scene != nullptr ? bridge_hash(scene) : 0u;
     push(bridge, BRIDGE_RING_RENDERER_TO_APP, &begin);
 }
 
@@ -190,6 +191,7 @@ void headless_drain(bridge_header *bridge, headless_outbox *outbox) {
             break;
         case BRIDGE_CMD_RELOAD_SCENE:
             outbox->reloads += 1;
+            memcpy(outbox->last_scene, rec.u, sizeof outbox->last_scene);
             break;
         default:
             break;

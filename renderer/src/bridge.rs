@@ -21,7 +21,7 @@
 //! Nothing on the per-frame path creates a JS object: every view is built once
 //! in [`Bridge::attach`] and reused.
 
-use std::mem::offset_of;
+use std::{borrow::Cow, mem::offset_of};
 
 use bytemuck::{Pod, Zeroable};
 use js_sys::{Atomics, Int32Array, SharedArrayBuffer, Uint8Array};
@@ -195,6 +195,11 @@ mod record_type {
     pub const CMD_SET_SLOT_UNIFORM: u32 = 42;
 }
 
+/// `BRIDGE_SCENE_NAME`: the bytes of a scene's name in a record.
+mod scene {
+    pub const NAME: u32 = 32;
+}
+
 /// `BRIDGE_SHAPE_*`, carried by `SCENE_COLLIDER` records.
 mod shape {
     pub const BOX: u32 = 1;
@@ -321,6 +326,24 @@ pub struct Collider {
     pub rotation: [f32; 4],
 }
 
+/// The name of a scene's file, as `BRIDGE_CMD_RELOAD_SCENE` carries it.
+#[derive(Clone, Copy, Debug)]
+pub struct SceneName([u8; scene::NAME as usize]);
+
+impl SceneName {
+    fn from_payload(payload: &[u32; 14]) -> Self {
+        let mut name = [0; scene::NAME as usize];
+        name.copy_from_slice(&bytemuck::cast_slice(payload)[..scene::NAME as usize]);
+        Self(name)
+    }
+
+    /// The name; empty for "the same scene again".
+    pub fn text(&self) -> Cow<'_, str> {
+        let end = self.0.iter().position(|&byte| byte == 0);
+        String::from_utf8_lossy(&self.0[..end.unwrap_or(self.0.len())])
+    }
+}
+
 /// A decoded app-to-renderer record.
 #[derive(Clone, Copy, Debug)]
 pub enum Command {
@@ -333,8 +356,8 @@ pub enum Command {
     Spawn { slot: u32, node: u32, variant: u32 },
     /// `BRIDGE_CMD_DESPAWN`: undo whatever `Bind` or `Spawn` set up for `slot`.
     Despawn { slot: u32 },
-    /// `BRIDGE_CMD_RELOAD_SCENE`: throw the scene away and load it again.
-    ReloadScene,
+    /// `BRIDGE_CMD_RELOAD_SCENE`: throw the scene away and load this one.
+    ReloadScene { name: SceneName },
     /// `BRIDGE_CMD_SET_VISIBLE`: show or hide the subtree of node `node`.
     SetVisible { node: u32, visible: bool },
     /// `BRIDGE_CMD_SET_UNIFORM`: set f32 uniform `uniform` on the custom
@@ -395,10 +418,12 @@ impl Record {
     }
 
     /// `BRIDGE_SCENE_BEGIN`: a scene description follows. `used`: an earlier
-    /// app instance has driven this scene (the app was hot-swapped).
-    pub fn scene_begin(used: bool) -> Self {
+    /// app instance has driven this scene (the app was hot-swapped). `scene`:
+    /// its name, or `None` if it could not be loaded.
+    pub fn scene_begin(used: bool, scene: Option<&str>) -> Self {
         let mut record = Self::new(record_type::SCENE_BEGIN);
         record.payload[0] = u32::from(used);
+        record.payload[1] = scene.map_or(0, bridge_hash);
         record
     }
 
@@ -458,7 +483,9 @@ impl Record {
                 variant,
             },
             record_type::CMD_DESPAWN => Command::Despawn { slot },
-            record_type::CMD_RELOAD_SCENE => Command::ReloadScene,
+            record_type::CMD_RELOAD_SCENE => Command::ReloadScene {
+                name: SceneName::from_payload(&self.payload),
+            },
             record_type::CMD_SET_VISIBLE => Command::SetVisible {
                 node: slot,
                 visible: node != 0,

@@ -6,7 +6,7 @@ import { bestText, carried, clockText, standings } from '../hud.js';
 import { CAR, CUE, EVENT, HUD, MENU, PHASE, PICKUP, SCREEN } from '../layout.js';
 import { Lessons } from '../lessons.js';
 import { addScore, readScores } from '../scores.js';
-import { GameSettings } from '../settings.js';
+import { ARENAS, GameSettings } from '../settings.js';
 
 const named = (id) => ({ pad: false, name: id });
 
@@ -68,6 +68,17 @@ test('the sound is told its volumes, at the start and with every change', () => 
   assert.deepEqual(heard.at(-1), [0.8, 1, 0.4, 1]);
   settings.set('volume', 0);
   assert.deepEqual(heard.at(-1), [0, 1, 0.4, 1]);
+});
+
+test('the arena is remembered and told to the game, and one that is gone is forgotten', () => {
+  const s = storage({ game_settings: '{"arena":77}' });
+  const sent = new Map();
+  const settings = new GameSettings(s, (action, value) => sent.set(action, value));
+  assert.equal(settings.get('arena'), ARENAS[0].id);
+  settings.apply();
+  assert.equal(sent.get(MENU.ARENA), ARENAS[0].id);
+  assert.equal(ARENAS[0].scene, 'scene'); // what the page loads first
+  assert.equal(new Set(ARENAS.map((a) => a.scene)).size, ARENAS.length);
 });
 
 test('a lesson comes until it is done, and never again', () => {

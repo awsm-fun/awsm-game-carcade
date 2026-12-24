@@ -68,6 +68,9 @@ typedef struct game_state {
     int screen;  // game_screen
     int match;   // how many so far
     int skill;   // of the bots, 1 .. 3
+    int arena;   // ARENA_*, where the next match is
+    int asked;   // the arena whose scene was last asked for
+    bool plays;  // a match starts as soon as that is there
     int me;      // which car is mine
     float over;  // seconds since the match ended
     int killer;  // who wrecked me last, or -1

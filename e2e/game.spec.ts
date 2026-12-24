@@ -315,3 +315,35 @@ test('sound starts with the first key, and its volume stays', async ({ page }) =
   await expect(everything).toContainText('100%');
   expect(problems).toEqual([]);
 });
+
+// Another arena comes over the network only when it is played, on the same page. Here
+// it is the first one's scene under another name.
+test('another arena is loaded when a match in it starts', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push(e.message));
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await page.route('**/bundle/proving.toml', async (route) => route.fulfill({ response: await route.fetch({ url: `${GAME}/bundle/scene.toml` }) }));
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  const send = (action: 'ARENA' | 'PLAY', value: number) =>
+    page.evaluate(
+      async ([path, a, v]) => (window as any).__awsm.bridge.sendMenu((await import(path as string)).MENU[a as string], v),
+      ['./layout.js', action, value],
+    );
+  const isAsked = () => asked.some((path) => path.endsWith('/bundle/proving.toml'));
+
+  await page.goto(GAME);
+  await expect(page.locator('#loading .subtitle')).toHaveText('The Boardwalk');
+  await screen('title');
+  await send('ARENA', 1);
+  await page.waitForTimeout(500);
+  expect(isAsked()).toBe(false);
+  await send('PLAY', 1);
+  await expect(page.locator('#loading')).not.toHaveClass(/done/);
+  await screen('play');
+  await expect(page.locator('#loading')).toHaveClass(/done/, { timeout: 45_000 });
+  expect(isAsked()).toBe(true);
+  await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
+  expect(errors).toEqual([]);
+});

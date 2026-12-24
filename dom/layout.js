@@ -4,7 +4,9 @@ export const LAYOUT = {
   // game_screen
   game_screen: { TITLE: 0, PLAY: 1, PAUSED: 2, RESULTS: 3 },
   // GAME_MENU_*
-  game_menu: { PLAY: 1, PAUSE: 2, RESUME: 3, RESTART: 4, TITLE: 5, SHAKE: 16, CAMERA: 17, WIDE: 18 },
+  game_menu: { PLAY: 1, PAUSE: 2, RESUME: 3, RESTART: 4, TITLE: 5, SHAKE: 16, CAMERA: 17, WIDE: 18, ARENA: 19 },
+  // ARENA_*
+  arena: { BOARDWALK: 0, PROVING: 1 },
   // GAME_HUD_*: where each number is
   game_hud: {
     SCREEN: 0,
@@ -93,6 +95,7 @@ export const LAYOUT = {
 };
 
 export const SCREEN = LAYOUT.game_screen;
+export const ARENA = LAYOUT.arena;
 export const MENU = LAYOUT.game_menu;
 export const HUD = LAYOUT.game_hud;
 export const CAR = LAYOUT.game_hud_car;

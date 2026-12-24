@@ -256,13 +256,13 @@ function main() {
       case 'progress':
         loadingLog(msg.message);
         break;
-      // The scene is being loaded again (the app asked: R, or a hot swap).
+      // The app asked for another scene, or the same one again (a hot swap).
       // The same loading screen as at start-up, until the next `ready`.
       case 'loading':
         loadingStart();
         // No cue comes until the new scene is up: game.js stops whatever
         // would keep sounding.
-        onSceneGone(page);
+        onSceneGone(page, msg.scene);
         lastCue = null;
         setStatus('loading scene…');
         break;

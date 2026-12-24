@@ -13,7 +13,7 @@
 #include "runtime/runtime.h"
 
 void game_headless_scene(bridge_header *bridge, bool used) {
-    headless_scene_begin(bridge, used);
+    headless_scene_begin(bridge, used, "scene");
     headless_scene_ready(bridge, 0);
 }
 

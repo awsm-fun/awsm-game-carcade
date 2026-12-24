@@ -205,11 +205,23 @@ bool runtime_scene_ready(const runtime_state *runtime) {
     return runtime->scene_ready;
 }
 
-void runtime_reload_scene(runtime_state *runtime) {
+bool runtime_scene_is(const runtime_state *runtime, const char *name) {
+    return runtime->scene == bridge_hash(name);
+}
+
+void runtime_load_scene(runtime_state *runtime, const char *name) {
     if (runtime->reload_pending) {
         return; // already asked
     }
     bridge_record rec = {.type = BRIDGE_CMD_RELOAD_SCENE, .step = runtime->step};
+    size_t length = name != nullptr ? strlen(name) : 0;
+    if (length >= BRIDGE_SCENE_NAME) {
+        fprintf(stderr, "app: the name of scene %s is too long\n", name);
+        return;
+    }
+    if (length > 0) {
+        memcpy(rec.u, name, length);
+    }
     if (!bridge_ring_push(bridge_get_ring(runtime->bridge, BRIDGE_RING_APP_TO_RENDERER), &rec)) {
         fprintf(stderr, "app: command ring full, the scene was not reloaded\n");
         return;
@@ -220,10 +232,11 @@ void runtime_reload_scene(runtime_state *runtime) {
 
 // A scene description is starting: the world begins again from nothing, as
 // it was when the app started.
-static void scene_begin(runtime_state *runtime, bool used_by_a_previous_app) {
+static void scene_begin(runtime_state *runtime, bool used_by_a_previous_app, uint32_t scene) {
     // The renderer describes its scene from a clean baseline: anything bound
     // or spawned before is gone on its side, so forget it here too.
     empty_slots(runtime);
+    runtime->scene = scene;
     memset(runtime->last_cue_step, 0, sizeof runtime->last_cue_step);
     game_scene_begin(runtime, &runtime->game);
 
@@ -232,7 +245,7 @@ static void scene_begin(runtime_state *runtime, bool used_by_a_previous_app) {
     } else if (GAME_RELOAD_SCENE_ON_HOT_SWAP) {
         // This app was hot-swapped into a scene another build has been
         // playing with. Skip its description and ask for a clean one.
-        runtime_reload_scene(runtime);
+        runtime_load_scene(runtime, nullptr);
     }
 }
 
@@ -247,7 +260,7 @@ static void read_scene(runtime_state *runtime) {
     while (bridge_ring_pop(ring, &rec)) {
         switch (rec.type) {
         case BRIDGE_SCENE_BEGIN:
-            scene_begin(runtime, rec.u[0] != 0);
+            scene_begin(runtime, rec.u[0] != 0, rec.u[1]);
             break;
         case BRIDGE_SCENE_READY:
             if (!runtime->reload_pending) {

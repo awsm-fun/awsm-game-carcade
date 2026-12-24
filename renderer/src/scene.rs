@@ -1,6 +1,7 @@
 //! Loading the scene bundle, and working out what the app can address in it.
 //!
-//! The scene is an editor export: `bundle/scene.toml` plus `bundle/assets/…`.
+//! A scene is an editor export: `bundle/<name>.toml` plus what it uses of
+//! `bundle/assets/…`, which all scenes share.
 //! The renderer loads it and then tells the app two things about it, by name
 //! hash (strings never cross the bridge):
 //!
@@ -216,11 +217,18 @@ impl DrivableNode {
     }
 }
 
-/// Fetches the bundle under `base_url` (the absolute URL of the site root,
-/// ending in `/`), loads it into the renderer, and indexes it.
-pub async fn load(renderer: &mut AwsmRenderer, base_url: &str) -> Result<SceneIndex, String> {
+/// The scene the page starts with; `renderer/web/early.js` fetches it early.
+pub const FIRST: &str = "scene";
+
+/// Fetches the scene `name` from the bundle under `base_url` (the absolute URL of
+/// the site root, ending in `/`), loads it into the renderer, and indexes it.
+pub async fn load(
+    renderer: &mut AwsmRenderer,
+    base_url: &str,
+    name: &str,
+) -> Result<SceneIndex, String> {
     let bundle_url = format!("{base_url}bundle");
-    let scene_url = format!("{bundle_url}/scene.toml");
+    let scene_url = format!("{bundle_url}/{name}.toml");
 
     // The renderer built no pipelines yet, it only reserved them. Compiling
     // them is GPU-driver work and fetching the scene is network work, so the
@@ -246,7 +254,7 @@ pub async fn load(renderer: &mut AwsmRenderer, base_url: &str) -> Result<SceneIn
     scene.post_process.anti_aliasing = scene_anti_aliasing(&renderer.anti_aliasing);
 
     // The loader asks for bundle-relative paths (`assets/<id>.png`, …) and
-    // this fetches them from next to `scene.toml`, or takes them from the
+    // this fetches them from next to the scene's file, or takes them from the
     // worker's script, which started downloading the packs at once (see
     // crate::early).
     let assets = EarlyAssets::new(bundle_url);

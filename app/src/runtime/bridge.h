@@ -503,6 +503,9 @@ typedef struct bridge_message {
     uint32_t u[2];   //  8  two numbers that go with it
 } bridge_message;    // 16
 
+// The room for a scene's name in a record, with the 0 at its end.
+enum { BRIDGE_SCENE_NAME = 32 };
+
 enum { BRIDGE_HUD_WORDS = 254 };
 
 // What the page shows over the picture, as numbers: written whole by the app
@@ -586,6 +589,8 @@ enum {
     //         1: a previous app instance has driven this scene (the app was
     //            hot-swapped). The renderer has undone every bind and spawn,
     //            but the scene has been played with.
+    //   u[1]  hash of the scene's name (see BRIDGE_CMD_RELOAD_SCENE), or 0:
+    //         it could not be loaded, and there is nothing in it.
     BRIDGE_SCENE_BEGIN = 16,
     // One collider node, in WORLD space (node scale already folded into the
     // shape dimensions).
@@ -616,13 +621,16 @@ enum {
     // Remove whatever SPAWN created for this slot (or release a BIND).
     //   u[0]  pose slot
     BRIDGE_CMD_DESPAWN = 34,
-    // Throw the whole scene away and load it again from the bundle. The GPU
+    // Throw the whole scene away and load one from the bundle. The GPU
     // device, the canvas, the page and its Settings (resolution,
     // anti-aliasing) stay; every object, bind and spawn goes. The page shows
     // its loading screen meanwhile, and then the renderer describes the fresh
     // scene (BEGIN with u[0] = 0, COLLIDER…, READY) exactly as after the
     // first load. Commands sent after this one apply to the new scene.
-    // No payload.
+    //   u[0..7]   which: the name of its file, `bundle/<name>.toml`, as text of
+    //             BRIDGE_SCENE_NAME bytes that ends in a 0 (the renderer can't
+    //             make a file name from a hash). Empty: the same scene again.
+    //             The one that is loaded first is "scene".
     BRIDGE_CMD_RELOAD_SCENE = 35,
     // Show or hide a node and everything under it (meshes, lights, particle
     // emitters). Showing leaves alone descendants that were authored hidden.
