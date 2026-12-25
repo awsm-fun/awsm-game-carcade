@@ -30,12 +30,19 @@
 //! * **Thrown:** by a wave or a whirlpool. The slap of water against a floor of tin. The water
 //!   itself is another voice; only the whirlpool's **burst** is here, a geyser.
 //!
+//! And one that is none: **a car that just misses you.** Two tons push the air aside and pull it
+//! back, right beside your ear: a slap you feel more than hear, and a gust that falls in pitch as
+//! it goes away. Then your turbo takes a gulp of it, and that is the reward: two notes, a fifth
+//! apart, that jump up by more than an octave. No warning sounds like that.
+//!
 //! Aims at a gain of 1: a shot peaks at -8 dB, its crack within 1 ms, -20 dB after 60 ms,
 //! so that the next one has room. An explosion of 5 m peaks at -1, 0.9 .. 1.6 s to -40 dB,
 //! most of it under 400 Hz; a small one is 6 dB less and shorter. The bumper's bell rings
 //! 600 Hz up, over everything, for a second. The bolt is as loud as a rocket's launch, with
 //! its middle over 2.5 kHz; gum stays under 1.6 kHz and, but for a car that is caught,
-//! 6 dB under that.
+//! 6 dB under that. A near miss is there within 10 ms and gone in a fifth of a second; at
+//! 50 m/s it is 6 dB louder than at 20. The gulp in it is as loud at any speed, 1 .. 4 kHz, and
+//! after the slap 12 dB or more over the air.
 
 use dsp::*;
 
@@ -104,6 +111,8 @@ pub enum Kind {
     Spit = 33,
     /// It shuts on nothing.
     Shut = 34,
+    /// A car races past and doesn't touch. `power`: how fast, 1 is 50 m/s. `near`: it missed me.
+    Close = 35,
 }
 
 #[repr(usize)]
@@ -190,7 +199,7 @@ pub struct Weapon {
 impl Processor for Weapon {
     const PARAMS: &'static [ParamDesc] = &[
         ParamDesc::new("trigger", 0.0, 1.0e6, 0.0),
-        ParamDesc::new("kind", 0.0, 34.0, 0.0),
+        ParamDesc::new("kind", 0.0, 35.0, 0.0),
         ParamDesc::new("power", 0.0, 12.0, 1.0),
         ParamDesc::new("near", 0.0, 1.0, 1.0), // 1: it is on your own car
         ParamDesc::new("air", 0.0, 1.0, 0.0),
@@ -1076,6 +1085,42 @@ impl Weapon {
                 self.second = (0.19, Blow::new(0.0012, 0.9, sr));
                 goes_on = 1.1;
             }
+            35 => {
+                let fast = power.clamp(0.2, 1.2);
+                let level = 1.8 * loud * fast.powf(0.75);
+                // The wave in front of it, and the hole behind it.
+                self.drop(0, 0.0, 0.62 * level, (118.0 * v, 46.0), 0.045, 0.2, 0.1);
+                self.rush(
+                    0,
+                    3.0 * level,
+                    0.012,
+                    0.36 - 0.1 * fast,
+                    (lerp(900.0, 2100.0, fast) * v, 260.0),
+                    0.22,
+                    0.9,
+                    0.45,
+                );
+                // What it tears loose behind it.
+                let hz = lerp(1700.0, 3900.0, fast) * v;
+                self.rush(
+                    1,
+                    0.8 * fast * level,
+                    0.03,
+                    0.3,
+                    (hz, 0.45 * hz),
+                    0.25,
+                    0.8,
+                    0.9,
+                );
+                if near > 0.5 {
+                    // The gulp: the turbo is a little fuller. It sings, where neither the engines
+                    // nor the guns do.
+                    self.drop(1, 0.05, 0.40, (840.0, 2100.0), 0.09, 0.17, 0.3);
+                    self.drop(2, 0.07, 0.20, (1260.0, 3150.0), 0.09, 0.17, 0.2);
+                    self.rush(2, 1.1, 0.16, 0.14, (1300.0, 4200.0), 0.22, 2.6, 0.1);
+                }
+                goes_on = 0.7;
+            }
             _ => {
                 // Higher with every wall: you can hear how dangerous it has become.
                 let up = 2f32.powf(power.clamp(0.0, 8.0) * 2.0 / 12.0) * 830.0;
@@ -1215,6 +1260,31 @@ mod tests {
     }
 
     #[test]
+    fn the_gulp_of_a_near_miss_stands_out() {
+        // Between the slap and its end, at 20 m/s and at 50, with the turbo's part and without.
+        let loud = |fast: f32, near: f32| {
+            let values = [1.0, Kind::Close as u32 as f32, fast, near, 0.0, 1.0];
+            let mut weapon = Weapon::new(48_000.0);
+            let mut sum = 0.0;
+            for block in 0..60 {
+                let [mut l, mut r] = [[0.0f32; 128]; 2];
+                weapon.process(&[], &mut [&mut l, &mut r], &Params { values: &values });
+                if (30..56).contains(&block) {
+                    sum += l.iter().map(|x| x * x).sum::<f32>();
+                }
+            }
+            10.0 * sum.log10()
+        };
+        let over = |fast| loud(fast, 1.0) - loud(fast, 0.0);
+        assert!(
+            over(0.4) > 13.0 && over(1.0) > 8.0,
+            "{} {}",
+            over(0.4),
+            over(1.0)
+        );
+    }
+
+    #[test]
     fn a_sound_is_the_same_whatever_the_voice_has_played_before() {
         let before = [
             Kind::Shot,
@@ -1260,6 +1330,7 @@ mod tests {
             Kind::Chew,
             Kind::Spit,
             Kind::Shut,
+            Kind::Close,
         ];
         for old in before {
             let mut used = Weapon::new(48_000.0);

@@ -262,6 +262,8 @@ pub struct Director {
     /// When each ball last hit something, and how hard.
     balls: [(f32, f32); CARS],
     bullet: [f32; CARS],
+    /// Where each car is, and how fast.
+    moves: [(V3, V3); CARS],
     /// Whether each car still drove, and when it last fell into the sea.
     drove: [bool; CARS],
     splash: [f32; CARS],
@@ -364,6 +366,7 @@ impl Default for Director {
             chain: [0.0; CARS],
             balls: [(-1.0, 0.0); CARS],
             bullet: [-1.0; CARS],
+            moves: [([0.0; 3], [0.0; 3]); CARS],
             drove: [false; CARS],
             splash: [-10.0; CARS],
             water_at: [None; CARS],
@@ -660,6 +663,7 @@ impl Director {
         let at = v3(car);
         self.water(stage, index, get(game_sound_car::WATER), at);
         let velocity = v3(&car[game_sound_car::VELOCITY as usize..]);
+        self.moves[index] = (at, velocity);
         let mine = index == self.watched;
         let alive = health > 0.0;
         let engines = self.world * (1.0 - self.pressed);
@@ -1451,6 +1455,7 @@ impl Director {
                 let near = mine || cue.other() == self.watched as i32;
                 self.fire(stage, kind, 1.0, cue.at, near, &REACH_WEAPON);
             }
+            sim_event::CLOSE => self.missed(stage, cue),
             sim_event::REELS if self.screen == game_screen::PLAY => {
                 self.say(stage, Say::Reels, cue.value);
             }
@@ -1538,6 +1543,28 @@ impl Director {
         self.fire(stage, Fire::Zap, jumps as f32, at, mine, &REACH_WEAPON);
     }
 
+    /// A car just missed another. Only what misses the car you watch is worth a sound: the air
+    /// is heard on the side where it went by, and the faster the sharper. The gulp is for your
+    /// own turbo, so not for the car that wrecked you while you watch it, nor on the title.
+    fn missed(&mut self, stage: &mut impl Stage, cue: &Cue) {
+        let other = usize::try_from(cue.other()).ok().filter(|i| *i < CARS);
+        let Some(other) = other.filter(|_| cue.car() == self.watched as i32) else {
+            return;
+        };
+        let (_, mine) = self.moves[self.watched];
+        let (at, velocity) = self.moves[other];
+        let to = sub(at, cue.at);
+        // Between the two, but on its side. What the game says about it can come late.
+        let far = length(to).max(0.1);
+        let side = add_scaled(self.ear, cue.value.clamp(1.0, 4.0) / far, to);
+        let fast = length(sub(velocity, mine)) / 50.0;
+        let my_own = self.screen == game_screen::PLAY && self.watched == self.me;
+        self.fire(stage, Fire::Close, fast, side, my_own, &REACH_WEAPON);
+        if my_own {
+            self.bows = self.bows.max(0.4);
+        }
+    }
+
     fn blow(&mut self, stage: &mut impl Stage, kind: u32, speed: f32, at: V3, level: f32) {
         let (gain, air, _) = self.hear(at, [0.0; 3], &REACH_IMPACT);
         let gain = gain * level * self.events;
@@ -1574,7 +1601,8 @@ impl Director {
         reach: &Reach,
     ) {
         let (gain, air, _) = self.hear(at, [0.0; 3], reach);
-        let (gain, air, at) = if mine {
+        // What is mine is right in front of me, but for a car that goes by.
+        let (gain, air, at) = if mine && kind != Fire::Close {
             (0.8, 0.0, add_scaled(self.ear, BEHIND, self.ahead))
         } else {
             (gain, air, at)
@@ -1601,6 +1629,7 @@ impl Director {
             Fire::Part => (0.6, 0.4),
             Fire::Clang => (power.clamp(0.1, 1.0), 0.6),
             Fire::Bounce => (0.5, 0.4),
+            Fire::Close => (0.6, 0.3),
             _ => (0.3, 0.3),
         };
         let Some(index) = choose(&mut self.weapons, GUNS, self.now, gain * loud, long) else {
@@ -2775,6 +2804,67 @@ mod tests {
                 d.frame(&mut s, &h, 2.0 + i as f32);
             }
             assert_eq!(place(&s)[..], h[at..at + 3], "after {before}");
+        }
+    }
+
+    #[test]
+    fn a_car_that_just_misses_me_is_heard_where_it_goes_by() {
+        // Seen from behind me, along +Z, +X is on the left.
+        for (x, speed) in [(-2.5, 20.0), (2.5, 45.0)] {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            let mut h = hud(game_screen::PLAY);
+            let me = v3(&h[car_at(0, game_sound_car::AT)..]);
+            for (car, place) in [(1, 30.0), (2, 1.0)] {
+                h[car_at(car, game_sound_car::AT)] = me[0] + x;
+                h[car_at(car, game_sound_car::AT) + 2] = me[2] + place;
+            }
+            h[car_at(2, game_sound_car::VELOCITY) + 2] = -speed;
+            d.frame(&mut s, &h, 1.0);
+            let miss = |car: i32, other: u32| with(sim_event::CLOSE, car, other as i32, 2.7, me);
+            // Two others miss each other: that is theirs. Then it misses me, and that is one sound.
+            d.cue(&mut s, &miss(1, 2));
+            d.cue(&mut s, &miss(2, 0));
+            assert_eq!(s.triggers(Family::Weapon), 0.0);
+            d.cue(&mut s, &miss(0, 2));
+            assert_eq!(s.triggers(Family::Weapon), 1.0);
+            let index = (GUNS..11)
+                .find(|i| s.get(Family::Weapon, *i, "trigger") > 0.0)
+                .unwrap();
+            assert_eq!(
+                s.get(Family::Weapon, index, "kind"),
+                Fire::Close as u32 as f32
+            );
+            let fast = s.get(Family::Weapon, index, "power") * 50.0;
+            assert!((fast - speed).abs() < 0.1, "{fast} {speed}");
+            let place = s.places[&(Family::Weapon as usize, index)];
+            assert!((place[0] - d.ear[0]) * x > 1.0, "{place:?}");
+        }
+    }
+
+    #[test]
+    fn the_gulp_is_for_my_own_turbo() {
+        // On the title a bot drives the car I would have.
+        for (screen, watched, gulps) in [
+            (game_screen::PLAY, 0, 1.0),
+            (game_screen::PLAY, 1, 0.0), // it wrecked me, and I watch it
+            (game_screen::TITLE, 0, 0.0),
+            (game_screen::RESULTS, 0, 0.0),
+        ] {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            let mut h = hud(screen);
+            h[(game_hud::SOUND + game_sound::WATCHED) as usize] = watched as f32;
+            d.frame(&mut s, &h, 1.0);
+            let at = v3(&h[car_at(watched, game_sound_car::AT)..]);
+            let miss = with(sim_event::CLOSE, watched as i32, 2, 2.7, at);
+            d.cue(&mut s, &miss);
+            let index = (GUNS..11)
+                .find(|i| s.get(Family::Weapon, *i, "trigger") > 0.0)
+                .expect("the air is heard all the same");
+            assert_eq!(
+                s.get(Family::Weapon, index, "near"),
+                gulps,
+                "screen {screen}, watching {watched}"
+            );
         }
     }
 
