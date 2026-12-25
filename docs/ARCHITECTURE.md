@@ -1,11 +1,11 @@
 # Architecture
 
 How carcade is put together, and why. How players agree on one game without a
-server is in [MULTIPLAYER.md](MULTIPLAYER.md). The runtime's finer points are in
+server is in [MULTIPLAYER.md](MULTIPLAYER.md), and why the game is the way it is in
+[GAME.md](GAME.md). The runtime's finer points are in
 [TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
 
-**What exists today:** everything on this page except what is marked *planned*. The
-game itself is a match against three bots or three other people, with eight cars and two
+The game is a match against three bots or three other people, with eight cars and two
 arenas.
 
 ## The idea
@@ -188,7 +188,7 @@ away from where it is comes back somewhere else, like one that fell in the sea.
   damage gets some too. Wrecking yourself costs points. If a rival hit you just before you
   fell, it counts as theirs.
 - **Turbo** comes back by sliding, by flying, and at once for a near miss: two cars that race
-  past each other within a hand's breadth both get some.
+  past each other with less than a car's width between them both get some.
 - **The gun** never runs out, but it overheats, and it bends its aim a little towards what
   is in front. Weapons lie around the arena, the good ones where fetching them is risky.
   Whoever is far behind the leader sometimes finds a good one in an ordinary place, too.
@@ -261,9 +261,11 @@ collides with, as C data in the build, and the meshes that are drawn.
 
 Each arena has a scene file of its own, next to the others in `media/live/bundle/`. They
 share one `assets/` folder, so a browser that keeps what it downloaded gets the cars and
-effects once. The page starts with `scene.toml`, the Boardwalk. Another arena is only downloaded when someone plays in
-it: the game asks the renderer for that scene, waits, and then starts the match. If it
-doesn't arrive, the page says why and the game goes back to the Boardwalk.
+effects once. The page starts with `scene.toml`, the Boardwalk. While
+you play, it fetches the next arena into the browser's cache, and all of them while you wait
+for other players (`dom/ahead.js`). When it is time to play there, the game asks the renderer
+for that scene, waits, and then starts the match. If it doesn't arrive, the page says why and
+the game goes back to the Boardwalk.
 
 To add an arena: its shapes (`tools/art/<name>.py`), an `ARENA_*` with its numbers in
 `arena.c`, its scene's name and its place among the stages in `game.c`, what moves in it in `view.c`, and a line in
@@ -309,7 +311,8 @@ itself: pulling down brakes. It appears with the first touch and goes with the f
 
 It follows the car from behind, and it is part of the drawing, not of the match. It looks
 where the car is going rather than where it points, so you see your own slide. It opens up
-with speed, leans into a turn, and comes closer when something solid is in the way. The
+with speed, leans into a turn, and comes closer when something solid is in the way. If that
+would put it inside the car, it looks over the wall instead. The
 renderer blends it between two steps, like everything else.
 
 ## Drawing
