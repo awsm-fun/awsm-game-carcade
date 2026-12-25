@@ -140,9 +140,10 @@ export function onGameCue(record, page) {
   match.event(type, value, more);
   sound.cue(type, value, record.f(2), record.f(3), record.f(4), more);
   if (!page.hud) return;
+  if (page.hud[HUD.SCREEN] !== SCREEN.PLAY) return; // only shown: nobody learns or feels it
   lessons.event(type, more, page.hud[HUD.ME]);
   const felt = settings.get('rumble') === 1 ? feel(type, value, more, page.hud[HUD.ME]) : null;
-  if (felt && page.hud[HUD.SCREEN] === SCREEN.PLAY) rumble(felt, touch.used);
+  if (felt) rumble(felt, touch.used);
 }
 
 // The scene is going away (another one, or a new app worker): stop anything

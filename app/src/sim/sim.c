@@ -80,7 +80,9 @@ void sim_start(const sim_setup *setup) {
         create_prop(match, &arena->props[i]);
     }
     for (int i = 0; i < SIM_CARS; ++i) {
-        car_create(match, i, setup->cars[i], &arena->starts[i % arena->start_count]);
+        car_create(match, i, setup->cars[i],
+                   setup->places != nullptr ? &setup->places[i]
+                                            : &arena->starts[i % arena->start_count]);
         match->cars[i].bot.skill = setup->bots[i];
     }
     boss_start(match, setup->boss);
@@ -90,6 +92,9 @@ void sim_start(const sim_setup *setup) {
     match->clock = setup->length > 0 ? COUNTDOWN : 0;
     nav_build(match);
     fight_start(match);
+    for (int i = 0; setup->ready && i < SIM_CARS; ++i) {
+        match->cars[i].special = 1.0f;
+    }
     wheel_start(match);
     bots_start(match);
 }

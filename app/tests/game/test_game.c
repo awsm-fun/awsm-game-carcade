@@ -1035,6 +1035,72 @@ static void test_settings(void) {
     fixture_free(f);
 }
 
+// Each car shows its move there, twice, on whichever arena is loaded. What it does really
+// happens, nobody is wrecked by it, and nothing jumps while one can see it.
+static void test_the_garage_shows_the_move(int arena) {
+    static const int SEEN[CAR_KINDS] = {
+        [CAR_MARLIN] = SIM_EVENT_HOOK,   [CAR_ZEST] = SIM_EVENT_HURT,
+        [CAR_REPO] = SIM_EVENT_BALL,     [CAR_COMET] = SIM_EVENT_SPECIAL,
+        [CAR_KAHUNA] = SIM_EVENT_THROWN, [CAR_RIPTIDE] = SIM_EVENT_THROWN,
+        [CAR_STRETCH] = SIM_EVENT_HURT,  [CAR_MULCH] = SIM_EVENT_SPIT,
+    };
+    fixture *f = fixture_new();
+    if (arena != ARENA_BOARDWALK) {
+        headless_menu(f->bridge, GAME_MENU_ARENA, (uint32_t)arena);
+        headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+        run(f, 0.1f);
+        answer(f, "neon_mile", "neon_mile");
+    }
+    headless_menu(f->bridge, GAME_MENU_GARAGE, 0);
+    const game_state *game = &f->runtime.game;
+    const uint32_t *cues = f->outbox.cues_by_id;
+    for (int kind = 0; kind < CAR_KINDS; ++kind) {
+        headless_menu(f->bridge, GAME_MENU_CAR, (uint32_t)kind);
+        run(f, 1.0f / (float)APP_STEP_HZ);
+        CHECK(sim_get()->arena == arena && me(f)->kind == kind && game->garage.tick < 3);
+        vec3 home = runtime_get_slot(&f->runtime, SLOT_CARS)->position, was = home;
+        vec3 eye = runtime_get_camera(&f->runtime)->eye;
+        uint32_t wrecks = cues[SIM_EVENT_WRECK];
+        float farthest = 0.0f;
+        for (int round = 0; round < 2; ++round) {
+            uint32_t moves = cues[SIM_EVENT_SPECIAL], seen = cues[SEEN[kind]];
+            int ticks = 0;
+            do {
+                run(f, 1.0f / (float)APP_STEP_HZ);
+                vec3 is = runtime_get_slot(&f->runtime, SLOT_CARS)->position;
+                CHECK(vec3_length(vec3_sub(is, was)) < 1.0f || game->garage.away);
+                vec3 look = runtime_get_camera(&f->runtime)->eye;
+                CHECK(vec3_length(vec3_sub(look, eye)) < 0.5f);
+                farthest = fmaxf(farthest, vec3_length(vec3_sub(is, home)));
+                CHECK(!game->shown_crown);
+                was = is;
+                eye = look;
+                // Someone who looks at a car for five seconds has seen it.
+                CHECK(round > 0 || ticks != 5 * APP_STEP_HZ || cues[SEEN[kind]] > seen);
+            } while (++ticks < 1500 && game->garage.tick > 0);
+            CHECK(ticks < 1500 && cues[SIM_EVENT_SPECIAL] > moves && cues[SEEN[kind]] > seen);
+            CHECK(vec3_length(vec3_sub(was, home)) < 0.1f); // it is back
+        }
+        CHECK(kind != CAR_COMET || farthest > 20.0f);
+        CHECK(cues[SIM_EVENT_WRECK] == wrecks && game->follow.shake == 0.0f);
+        CHECK(cues[SIM_EVENT_TRAM] == 0); // it starts again before one would come
+    }
+    // With less motion the camera is in one place or the other, and nowhere between.
+    headless_menu(f->bridge, GAME_MENU_SHAKE, 0);
+    headless_menu(f->bridge, GAME_MENU_CAR, CAR_MARLIN);
+    run(f, 0.1f);
+    vec3 eye = runtime_get_camera(&f->runtime)->eye;
+    int moved = 0;
+    for (int i = 0; i < 400; ++i) {
+        run(f, 1.0f / (float)APP_STEP_HZ);
+        vec3 look = runtime_get_camera(&f->runtime)->eye;
+        moved += vec3_length(vec3_sub(look, eye)) > 0.001f;
+        eye = look;
+    }
+    CHECK(moved == 2);
+    fixture_free(f);
+}
+
 // In the garage nobody drives and my car turns before a camera that stands still. What I
 // choose there is what I drive, and the bots take the other three.
 static void test_the_garage(void) {
@@ -1537,6 +1603,8 @@ int main(void) {
     test_the_camera_at_a_wall();
     test_settings();
     test_the_garage();
+    test_the_garage_shows_the_move(ARENA_BOARDWALK);
+    test_the_garage_shows_the_move(ARENA_NEON_MILE);
     test_the_camera_looks_at_who_did_it();
     test_everything_that_moves_is_drawn();
     test_a_new_match_puts_the_old_one_away();

@@ -464,6 +464,10 @@ typedef struct sim_setup {
     uint32_t seed;
     uint32_t length; // ticks; 0: no countdown, no clock, no end
     uint8_t boss;    // SIM_BOSS_*
+    // Only for the garage: where each car starts, null for the arena's own places, and whether
+    // the special moves are ready at once.
+    const arena_place *places;
+    bool ready;
 } sim_setup;
 
 // Starts a match, dropping the one before it.

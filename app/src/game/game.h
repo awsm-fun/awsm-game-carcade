@@ -108,6 +108,14 @@ typedef struct game_tempo {
     int since;      // steps since a hit held it, up to where the next one may
 } game_tempo;
 
+// The turntable of the garage (garage.h).
+typedef struct game_garage {
+    int tick;  // since it began to turn
+    int turn;  // when it stops
+    bool away; // the car drove off, and comes back from somewhere else
+    bool cut;  // in this step things are at another place at once
+} game_garage;
+
 typedef struct game_tally {
     int score, wrecks, deaths;
 } game_tally;
@@ -145,6 +153,7 @@ typedef struct game_state {
     float wide;  // field of view, 1 = as made
     float shake; // 0 .. 1
     game_tempo tempo;
+    game_garage garage;
 
     // The mouse's buttons, and what was only tapped.
     uint32_t mouse, mouse_tapped; // BRIDGE_EV_POINTER_MOVE's bits

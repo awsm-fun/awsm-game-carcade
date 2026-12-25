@@ -251,6 +251,9 @@ numbers into the bridge (health, scores, where to draw the marks on rivals), and
 turns them into the HUD. What happened goes over as cues, one for each event of the match.
 Buttons go the other way, as a menu action and a number.
 
+In the garage a car shows its special move, and that is a real match too: `garage.c` puts
+rivals in its way and presses the button. Change what a move does, and look there as well.
+
 The numbers' order is in `app/src/game/hud.h` and `dom/layout.js`; a test compares them.
 
 What a car can do is a list of numbers in `cars.c`. The `drive` test measures the result
