@@ -158,6 +158,7 @@ static void step_bite(runtime_state *runtime, game_state *game) {
 }
 
 void storm_flash(game_state *game) {
+    // "Less motion" turns the shaking off, and whoever does it by hand misses little.
     game->flash = game->shake > 0.0f ? 1.0f : 0.0f;
 }
 

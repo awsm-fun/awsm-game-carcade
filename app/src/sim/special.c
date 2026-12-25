@@ -518,6 +518,9 @@ static sim_car *open_up(sim_match *m, sim_car *car) {
     car->meal = meal->inside = -1;
     car->special_left = 0;
     b3Body_Enable(meal->body);
+    // Wherever it comes out, and be it under water: that is the dustcart's work.
+    meal->last_by = (int8_t)(car - m->cars);
+    meal->last_tick = m->tick;
     return meal;
 }
 
