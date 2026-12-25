@@ -45,6 +45,12 @@ fn main() {
         "ignite",
         "thrown",
         "geyser",
+        "roof",
+        "jaws",
+        "swallow",
+        "chew",
+        "spit",
+        "shut",
     ];
     for (kind, name) in kinds.iter().enumerate() {
         match *name {

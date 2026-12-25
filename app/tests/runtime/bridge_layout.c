@@ -557,6 +557,7 @@ int main(void) {
     group("sim_shot");
     entry("pip", SIM_SHOT_PIP);
     entry("hook", SIM_SHOT_HOOK);
+    entry("star", SIM_SHOT_STAR);
 
     group("car_special");
     entry("harpoon", CAR_SPECIAL_HARPOON);
@@ -565,9 +566,12 @@ int main(void) {
     entry("afterburn", CAR_SPECIAL_AFTERBURN);
     entry("wipeout", CAR_SPECIAL_WIPEOUT);
     entry("undertow", CAR_SPECIAL_UNDERTOW);
+    entry("sunroof", CAR_SPECIAL_SUNROOF);
+    entry("compactor", CAR_SPECIAL_COMPACTOR);
 
     group("sim_how");
     entry("skyrocket", SIM_BY_SKYROCKET);
+    entry("roof", SIM_BY_ROOF);
 
     group("sim_weapon");
     entry("rocket", SIM_WEAPON_ROCKET);

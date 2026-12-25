@@ -192,7 +192,7 @@ typedef enum sim_event_type {
     SIM_EVENT_BURST,   // the whirlpool of a car burst
     SIM_EVENT_BOSS,    // other = sim_boss_news, car = whom it is about or -1
     SIM_EVENT_SWALLOW, // a dustcart swallowed a car (other)
-    SIM_EVENT_CHEW,    // and bites on it
+    SIM_EVENT_CHEW,    // and bites on it; other = -1: it caught nobody, and shuts on air
     SIM_EVENT_SPIT,    // and out it goes, along the normal
     SIM_EVENT_CLOSE,   // a near miss, and turbo for it: other = who came by, value = m between them
     SIM_EVENT_CRANE,   // its mark lights up: value = seconds until it grabs at `where`

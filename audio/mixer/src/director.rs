@@ -79,6 +79,7 @@ fn flight_of(weapon: i32) -> Option<Fly> {
         sim_weapon::SKYROCKET => Some(Fly::Skyrocket),
         sim_shot::PIP => Some(Fly::Pip),
         sim_shot::HOOK => Some(Fly::Hook),
+        sim_shot::STAR => Some(Fly::Skyrocket),
         _ => None,
     }
 }
@@ -1324,7 +1325,8 @@ impl Director {
                 self.fire(stage, Fire::Bounce, cue.value, cue.at, false, &REACH_WEAPON)
             }
             sim_event::EXPLODE => {
-                let kind = if cue.other() == sim_how::SKYROCKET as i32 {
+                let stars = [sim_how::SKYROCKET, sim_how::ROOF].map(|how| how as i32);
+                let kind = if stars.contains(&cue.other()) {
                     Fire::Stars
                 } else {
                     Fire::Explosion
@@ -1363,6 +1365,8 @@ impl Director {
                     Ok(car_special::PIPS) => Fire::Pips,
                     Ok(car_special::BALL) => Fire::Chain,
                     Ok(car_special::AFTERBURN) => Fire::Ignite,
+                    Ok(car_special::SUNROOF) => Fire::Roof,
+                    Ok(car_special::COMPACTOR) => Fire::Jaws,
                     // The water has a voice of its own.
                     Ok(car_special::WIPEOUT | car_special::UNDERTOW) => {
                         if let Some(at) = usize::try_from(car)
@@ -1435,6 +1439,17 @@ impl Director {
                 let press = 0.5 * (1.0 - far / 35.0).max(0.0);
                 self.pressed = self.pressed.max(press);
                 self.bows = self.bows.max(press);
+            }
+            sim_event::SWALLOW | sim_event::CHEW | sim_event::SPIT => {
+                let kind = match cue.kind {
+                    sim_event::SWALLOW => Fire::Swallow,
+                    sim_event::CHEW if cue.other() < 0 => Fire::Shut,
+                    sim_event::CHEW => Fire::Chew,
+                    _ => Fire::Spit,
+                };
+                // The one who chews hears it as near as the one between its teeth.
+                let near = mine || cue.other() == self.watched as i32;
+                self.fire(stage, kind, 1.0, cue.at, near, &REACH_WEAPON);
             }
             sim_event::REELS if self.screen == game_screen::PLAY => {
                 self.say(stage, Say::Reels, cue.value);
@@ -1566,6 +1581,8 @@ impl Director {
         };
         let gain = gain * level::WEAPON * self.events;
         let (loud, long) = match kind {
+            // From a roof fifteen of them burst in a second. The oldest makes way.
+            Fire::Stars if power < 3.0 => (0.3, 0.3),
             Fire::Explosion | Fire::Stars => (1.0, 0.5 + 0.2 * power),
             Fire::Splash => (0.8, 1.6),
             Fire::Parry => (0.9, 1.0),
@@ -1575,7 +1592,9 @@ impl Director {
             Fire::Snap => (0.6, 0.4),
             Fire::Harpoon | Fire::Ignite => (0.7, 0.6),
             Fire::Pips => (0.4, 0.7),
-            Fire::Thrown => (0.7, 0.5),
+            Fire::Roof => (0.5, 1.4),
+            Fire::Jaws | Fire::Chew | Fire::Shut => (0.6, 0.3),
+            Fire::Swallow | Fire::Spit | Fire::Thrown => (0.7, 0.5),
             Fire::Burst => (1.0, 1.2),
             Fire::Chain => (0.6, 0.6),
             Fire::Bite if power > 0.5 => (0.7, 0.9),
@@ -1772,11 +1791,9 @@ mod tests {
 
     #[test]
     fn every_car_has_an_engine_a_body_and_a_horn_of_its_own() {
-        // The last ones, Stretch and Mulch, still borrow the Marlin's.
-        const BORROWED: usize = 2;
         let kinds = crate::layout::car::KINDS as usize;
-        assert_eq!(engine::CARS + BORROWED, kinds, "a row in SPECS");
-        assert_eq!(road::CARS + BORROWED, kinds, "a row in BODIES");
+        assert_eq!(engine::CARS, kinds, "a row in SPECS");
+        assert_eq!(road::CARS, kinds, "a row in BODIES");
         let (mut d, mut s) = (Director::default(), Heard::default());
         let mut h = hud(game_screen::PLAY);
         for i in 0..CARS {
@@ -2332,6 +2349,38 @@ mod tests {
     }
 
     #[test]
+    fn fireworks_from_a_roof_leave_room() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        for i in 0..10 {
+            d.frame(&mut s, &hud(game_screen::PLAY), 1.0 + i as f32 / 15.0);
+            let star = with(
+                sim_event::EXPLODE,
+                1,
+                sim_how::ROOF as i32,
+                2.5,
+                [12.0, 0.0, 0.0],
+            );
+            d.cue(&mut s, &star);
+        }
+        assert_eq!(s.triggers(Family::Weapon), 10.0, "all of them burst");
+        let has = |s: &Heard, kind: Fire| {
+            (GUNS..11).any(|i| s.get(Family::Weapon, i, "kind") == kind as u32 as f32)
+        };
+        d.cue(&mut s, &with(sim_event::CHEW, 0, 1, 0.0, [0.0; 3]));
+        assert!(has(&s, Fire::Chew), "my jaws");
+        let rocket = with(
+            sim_event::LAUNCH,
+            0,
+            sim_weapon::ROCKET as i32,
+            1.0,
+            [0.0; 3],
+        );
+        d.cue(&mut s, &rocket);
+        assert!(has(&s, Fire::Rocket), "my rocket");
+    }
+
+    #[test]
     fn lightning_jumps_from_car_to_car() {
         let (mut d, mut s) = (Director::default(), Heard::default());
         d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
@@ -2730,15 +2779,22 @@ mod tests {
     }
 
     #[test]
-    fn what_water_does_to_a_car_is_heard() {
+    fn every_special_move_is_heard() {
         let at = [6.0, 0.0, 0.0];
         for (event, other, kind) in [
+            (sim_event::SPECIAL, car_special::SUNROOF, Fire::Roof),
+            (sim_event::SPECIAL, car_special::COMPACTOR, Fire::Jaws),
+            (sim_event::SWALLOW, 3, Fire::Swallow),
+            (sim_event::CHEW, 3, Fire::Chew),
+            (sim_event::CHEW, u32::MAX, Fire::Shut), // -1: nobody
+            (sim_event::SPIT, 3, Fire::Spit),
             (sim_event::THROWN, 3, Fire::Thrown),
             (sim_event::BURST, 0, Fire::Burst),
+            (sim_event::EXPLODE, sim_how::ROOF, Fire::Stars),
         ] {
             let (mut d, mut s) = (Director::default(), Heard::default());
             d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
-            d.cue(&mut s, &with(event, 2, other, 1.0, at));
+            d.cue(&mut s, &with(event, 2, other as i32, 1.0, at));
             let heard = (GUNS..11).any(|i| {
                 s.get(Family::Weapon, i, "kind") == kind as u32 as f32
                     && s.get(Family::Weapon, i, "trigger") > 0.0

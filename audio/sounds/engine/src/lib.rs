@@ -18,6 +18,8 @@
 //! that stays where it is, Comet sings a few clean lines that climb with the revs.
 //! Big Kahuna is as far down as the Marlin, but fires half as often and beats on tin around
 //! 640 Hz; Riptide barks around 1600 Hz, with its middle at 950 .. 1050.
+//! Stretch and Mulch are both near the Marlin, at 300 .. 420: Stretch fires so often that it
+//! hums, Mulch so seldom that you can count along.
 //!
 //! Aims, Marlin, at a gain of 1:
 //! * pulling: -20 dB rms, middle of the energy 250 .. 700 Hz, under -20 dB above 1600 Hz
@@ -101,7 +103,7 @@ struct Horn {
     loud: f32,
 }
 
-pub const CARS: usize = 6;
+pub const CARS: usize = 8;
 const SPECS: [Spec; CARS] = [
     // Marlin: a big old V8 (1-8-4-3-6-5-7-2, odd numbers on the left), an automatic with
     // three long gears, and mufflers that have seen better days.
@@ -153,7 +155,8 @@ const SPECS: [Spec; CARS] = [
         idle: 1400.0,
         top: 14_400.0,
         slip: 4600.0,
-        gears: &[1500.0, 980.0, 680.0, 480.0, 335.0],
+        // A little longer than they were, or Stretch would fire too nearly as often.
+        gears: &[1426.0, 931.0, 646.0, 456.0, 319.0],
         flywheel: 0.55,
         shift: 0.5,
         sigh: [0.0055, 0.0016],
@@ -352,6 +355,91 @@ const SPECS: [Spec; CARS] = [
             loud: 1.7,
         },
         level: 0.72,
+    },
+    // Stretch: sixteen small cylinders, so evenly that nothing beats any more. It hums, far
+    // away under a long bonnet, and changes gear when nobody is looking.
+    Spec {
+        order: &[0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+        strength: &[
+            1.0, 0.98, 1.02, 0.99, 1.01, 0.98, 1.0, 1.02, 0.99, 1.01, 0.98, 1.02, 1.0, 0.99, 1.01,
+            0.98,
+        ],
+        idle: 480.0,
+        top: 5500.0,
+        slip: 1400.0,
+        gears: &[505.0, 274.0, 181.0, 130.0],
+        flywheel: 1.6,
+        shift: 1.6,
+        sigh: [0.012, 0.004],
+        front: [500.0, 1400.0],
+        headers: 3,
+        loose: 1.5,
+        pipe: [500, 470],
+        joined: 0.9,
+        muffler: [380.0, 640.0, 1200.0],
+        rasp: 0.25,
+        boom: [(72.0, 1.8, 0.7), (150.0, 1.5, 0.5), (300.0, 1.2, 0.2)],
+        intake: (180.0, 0.35),
+        clatter: Clatter {
+            hz: 2600.0,
+            loud: 0.01,
+            pulling: 0.2,
+            far: 0.0,
+        },
+        whine: 0.7,
+        whistle: 0.0,
+        crackle: 0.0,
+        lope: 0.2,
+        // A whole chord, as if somebody important were inside.
+        horn: Horn {
+            notes: [262.0, 330.0, 392.0],
+            swap: 0.0,
+            swell: 0.06,
+            bell: 900.0,
+            loud: 1.3,
+        },
+        level: 0.67,
+    },
+    // Mulch: four cylinders like buckets, so slow that each stroke is a thump, and a pump
+    // for its teeth that moans along.
+    Spec {
+        order: &[0, 1, 0, 1],
+        strength: &[1.1, 1.0, 0.72, 1.06],
+        idle: 380.0,
+        top: 2000.0,
+        slip: 420.0,
+        gears: &[172.0, 103.0, 72.0, 56.0],
+        flywheel: 3.0,
+        shift: 2.4,
+        sigh: [0.040, 0.018],
+        front: [420.0, 1500.0],
+        headers: 28,
+        loose: 30.0,
+        pipe: [640, 640],
+        joined: 1.0,
+        muffler: [500.0, 1000.0, 1900.0],
+        rasp: 1.2,
+        boom: [(46.0, 2.4, 0.3), (92.0, 2.0, 0.5), (560.0, 2.6, 5.0)],
+        intake: (115.0, 0.5),
+        clatter: Clatter {
+            hz: 1700.0,
+            loud: 1.4,
+            pulling: 0.9,
+            far: 0.7,
+        },
+        whine: 0.45,
+        whistle: 0.9,
+        crackle: 0.0,
+        lope: 2.6,
+        // A ship that wants to leave.
+        horn: Horn {
+            notes: [110.0, 139.0, 165.0],
+            swap: 0.0,
+            swell: 0.16,
+            bell: 560.0,
+            loud: 1.6,
+        },
+        level: 0.85,
     },
 ];
 
@@ -972,7 +1060,7 @@ mod tests {
     use dsp::measure::{db, report, Report, SR};
 
     /// `turbo_speed` in app/src/sim/cars.c, m/s.
-    const TURBO_SPEED: [f32; CARS] = [44.0, 43.0, 38.0, 52.0, 39.5, 40.5];
+    const TURBO_SPEED: [f32; CARS] = [44.0, 43.0, 38.0, 52.0, 39.5, 40.5, 41.0, 35.0];
 
     /// Two seconds of a car at one speed, and how often it fires.
     fn at(car: usize, set: &[(P, f32)]) -> (Report, f32) {

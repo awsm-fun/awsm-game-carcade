@@ -482,16 +482,24 @@ static void test_compactor(void) {
     printf("the compactor: %.0f, up to %.1f m, %.0f m/s; the next one %.0f\n", (double)hurt[1],
            (double)highest, (double)fastest, (double)hurt[2]);
     CHECK(seen[SIM_EVENT_SPIT] == 1 && car(0)->meal < 0 && car(1)->inside < 0);
+    CHECK(seen[SIM_EVENT_CHEW] == CHEW_TICKS / CHEW_EVERY - 1 && last[SIM_EVENT_CHEW].other == 1);
     CHECK(hurt[1] >= SPIT_DAMAGE && hurt[2] >= SPAT_DAMAGE && hurt[0] < 5.0f);
     CHECK(highest > 2.5f && highest < 8.0f && fastest > 0.9f * SPIT_SPEED);
     CHECK(car(2)->last_by == 0); // the dustcart's hit, not the car's that flew
     run(120);
     CHECK(car(1)->grounded > 0); // and it drives on
 
-    // Nobody there: it bites the air. A shield keeps one out.
+    // Nobody there: it bites the air, once, as the mouth shuts. A shield keeps one out.
     duel(CAR_MULCH, 12.0f);
     press(0, SIM_BUTTON_SPECIAL);
-    run(GULP_TICKS + 5);
+    while (car(0)->special_left > 1) {
+        run(1);
+    }
+    CHECK(seen[SIM_EVENT_CHEW] == 0);
+    run(1);
+    CHECK(seen[SIM_EVENT_CHEW] == 1 && last[SIM_EVENT_CHEW].other == -1);
+    run(GULP_TICKS);
+    CHECK(seen[SIM_EVENT_CHEW] == 1);
     CHECK(seen[SIM_EVENT_SWALLOW] == 0 && car(0)->special_left == 0);
     duel(CAR_MULCH, 5.5f);
     car(1)->shield = 200;
@@ -512,6 +520,7 @@ static void test_compactor(void) {
         run(GULP_TICKS + 5);
         CHECK(seen[SIM_EVENT_SWALLOW] == 0 && car(1)->inside < 0 && car(0)->special_left == 0);
         CHECK(seen[SIM_EVENT_PARRY] >= 2); // pressed, and it did something
+        CHECK(seen[SIM_EVENT_CHEW] == 0);  // on the bumper, not on air
     }
 
     // Wrecked with its mouth full, it lets go.
