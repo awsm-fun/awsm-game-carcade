@@ -1329,6 +1329,18 @@ static void test_the_crane_is_drawn(void) {
         }
     }
     CHECK(marked > 8.0f && marked < 32.0f && lowest < 10.0f);
+    // Online a rewind can change where it goes after the mark is lit.
+    crane_now now;
+    while (crane_look(sim_get(), &now) && !now.warns) {
+        run(f, 0.1f);
+    }
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->crane_mark = match->crane_mark == 0 ? 1 : 0;
+    float was = now.from.x;
+    run(f, 0.1f);
+    CHECK(crane_look(sim_get(), &now) && now.from.x != was);
+    CHECK_NEAR(slot_position(f, SLOT_MARK).x, now.from.x, 0.01);
+    CHECK_NEAR(slot_position(f, SLOT_MARK).z, now.from.z, 0.01);
     fixture_free(f);
 }
 

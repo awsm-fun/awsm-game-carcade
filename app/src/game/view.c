@@ -300,6 +300,8 @@ static void step_crane(runtime_state *runtime, bool teleport) {
              quat_identity());
     }
     if (marked) {
+        // A rewind may have changed which one it is.
+        runtime_set_pose(runtime, SLOT_MARK, to_vec3(now.from), quat_identity(), true);
         float beat = now.until > 1.5f ? 0.5f : 0.2f;
         bool on = now.warns && fmodf(now.until, beat) > 0.4f * beat;
         runtime_set_slot_uniform(runtime, SLOT_MARK, "strength", on ? 5.0f : 0.8f);

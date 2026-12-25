@@ -23,7 +23,7 @@ static bool look_at_tick(const arena_crane *crane, uint32_t tick, int mark, cran
     float since = (float)(tick % CRANE_EVERY);
     b3Vec3 from = place(crane->marks[mark]);
     b3Vec3 to = place(crane->drops[run % (uint32_t)crane->drop_count]);
-    b3Vec3 last = from; // where it was the last time
+    b3Vec3 last = place(crane->marks[0]); // where it was the last time, or starts
     if (run > 0) {
         last = place(crane->drops[(run - 1) % (uint32_t)crane->drop_count]);
     }

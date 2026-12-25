@@ -644,6 +644,12 @@ body:not([data-screen='play']) .match {
   --sea: linear-gradient(180deg, #7a2170 0%, #1c0d38 24%, #07060f 72%);
 }
 
+#loading[data-scene='drydock'] {
+  --sun: #fffaf0;
+  --sky: linear-gradient(180deg, #4d5a66 0%, #7f8b92 40%, #b9bdb9 64%, #dcd6c8 74%);
+  --sea: linear-gradient(180deg, #8b8f8e 0%, #4a4a58 26%, var(--plum) 76%);
+}
+
 /* The sun, low over the horizon, and what lies below it. */
 #loading::before {
   content: '';

@@ -115,6 +115,24 @@ static void test_it_warns(void) {
     CHECK(!crane_look(match(), &now));
 }
 
+// Also while it chooses its first mark: it has weight, and one sees it from the start.
+static void test_it_never_jumps(void) {
+    for (uint32_t seed = 1; seed < 7; ++seed) {
+        sim_start(&(sim_setup){.arena = ARENA_DRYDOCK, .seed = seed, .bots = {2, 2, 2, 2}});
+        memset(in, 0, sizeof in);
+        crane_now now;
+        CHECK(crane_look(match(), &now));
+        float most = 0.0f;
+        for (uint32_t t = 0; t < 3 * CRANE_EVERY; ++t) {
+            b3Vec3 before = now.magnet;
+            run(1);
+            CHECK(crane_look(match(), &now));
+            most = b3MaxFloat(most, b3Distance(before, now.magnet));
+        }
+        CHECK(most > 0.1f && most < 1.0f);
+    }
+}
+
 // Every pair of a mark and a drop, every car, from the middle and a corner of the mark,
 // and in low gravity.
 static void test_every_ride_ends_where_it_should(void) {
@@ -536,6 +554,7 @@ static void test_bots_leave_a_lit_mark(void) {
 
 int main(void) {
     test_it_warns();
+    test_it_never_jumps();
     test_it_goes_where_the_cars_are();
     test_every_ride_ends_where_it_should();
     test_only_on_the_mark();
