@@ -63,7 +63,8 @@ enum {
     GAME_SOUND_TRAM,                         // GAME_SOUND_TRAM_*, and in the Drydock:
     GAME_SOUND_CRANE = GAME_SOUND_TRAM,      // GAME_SOUND_CRANE_*. No arena has both.
     GAME_SOUND_WAITS = GAME_SOUND_TRAM + 5,  // 1: a match with others stands, and waits for them
-    GAME_SOUND_COUNT,
+    GAME_SOUND_BOSS,                         // GAME_SOUND_BOSS_*
+    GAME_SOUND_COUNT = GAME_SOUND_BOSS + 8,
 };
 
 enum {
@@ -85,6 +86,15 @@ enum {
     GAME_SOUND_CRANE_AT,                              // three, the magnet
     GAME_SOUND_CRANE_UNTIL = GAME_SOUND_CRANE_AT + 3, // seconds until it grabs, while it warns
     GAME_SOUND_CRANE_HOLDS, // 0: the magnet is off, 1: it is on, 2: something hangs from it
+};
+
+// All 0 while there is no boss. Which one it is, and how often it was hurt, the HUD says.
+enum {
+    GAME_SOUND_BOSS_STATE,                               // sim_boss_state
+    GAME_SOUND_BOSS_AT,                                  // three
+    GAME_SOUND_BOSS_VELOCITY = GAME_SOUND_BOSS_AT + 3,   // three, m/s
+    GAME_SOUND_BOSS_LEFT = GAME_SOUND_BOSS_VELOCITY + 3, // seconds until it strikes, once it
+                                                         // aims no more; before that 0
 };
 
 // What something is made of: first the ARENA_SURFACE_*, then a car, then the ARENA_PROP_*.

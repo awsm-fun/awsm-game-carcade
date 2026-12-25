@@ -336,6 +336,7 @@ int main(void) {
     entry("boss", GAME_HUD_BOSS);
     entry("boss_here", GAME_HUD_BOSS_HERE);
     entry("boss_hit", GAME_HUD_BOSS_HIT);
+    entry("count", GAME_HUD_COUNT);
 
     group("game_hud_car");
     entry("score", GAME_HUD_CAR_SCORE);
@@ -373,12 +374,19 @@ int main(void) {
     entry("tram", GAME_SOUND_TRAM);
     entry("crane", GAME_SOUND_CRANE);
     entry("waits", GAME_SOUND_WAITS);
+    entry("boss", GAME_SOUND_BOSS);
     entry("count", GAME_SOUND_COUNT);
 
     group("game_sound_wheel");
     entry("at", GAME_SOUND_WHEEL_AT);
     entry("there", GAME_SOUND_WHEEL_THERE);
     entry("rolls", GAME_SOUND_WHEEL_ROLLS);
+
+    group("game_sound_boss");
+    entry("state", GAME_SOUND_BOSS_STATE);
+    entry("at", GAME_SOUND_BOSS_AT);
+    entry("velocity", GAME_SOUND_BOSS_VELOCITY);
+    entry("left", GAME_SOUND_BOSS_LEFT);
 
     group("game_sound_tram");
     entry("gate", GAME_SOUND_TRAM_GATE);
@@ -617,6 +625,16 @@ int main(void) {
     entry("lands", SIM_WHEEL_LANDS);
     entry("crashes", SIM_WHEEL_CRASHES);
     entry("splashes", SIM_WHEEL_SPLASHES);
+
+    group("sim_boss");
+    entry("claw", SIM_BOSS_CLAW);
+    entry("runaway", SIM_BOSS_RUNAWAY);
+
+    group("sim_boss_state");
+    entry("aims", SIM_BOSS_AIMS);
+    entry("charges", SIM_BOSS_CHARGES);
+    entry("lifts", SIM_BOSS_LIFTS);
+    entry("carries", SIM_BOSS_CARRIES);
 
     group("sim_boss_news");
     entry("warns", SIM_BOSS_WARNS);

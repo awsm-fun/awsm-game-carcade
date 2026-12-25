@@ -1723,6 +1723,68 @@ static void test_sound_hears_the_crane(void) {
     fixture_free(f);
 }
 
+// Where a boss is, how fast, and how long until it strikes.
+static void test_sound_hears_a_boss(void) {
+    fixture *f = fixture_driving();
+    const int at = GAME_HUD_SOUND + GAME_SOUND_BOSS;
+    run(f, 1.0f);
+    for (int i = 0; i < GAME_SOUND_COUNT - GAME_SOUND_BOSS; ++i) {
+        CHECK_NEAR(hud(f, at + i), 0.0, 0.0);
+    }
+    static const struct {
+        uint8_t arena, boss;
+        float most, warns; // m/s, seconds
+    } BOSSES[] = {{ARENA_BOARDWALK, SIM_BOSS_CLAW, 24.0f, 0.9f},
+                  {ARENA_NEON_MILE, SIM_BOSS_RUNAWAY, 31.0f, 0.6f}};
+    for (int b = 0; b < 2; ++b) {
+        sim_start(&(sim_setup){.arena = BOSSES[b].arena,
+                               .cars = {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+                               .length = 2 * 60 * SIM_HZ,
+                               .boss = BOSSES[b].boss});
+        const sim_boss *boss = &sim_get()->boss;
+        float fastest = 0.0f, longest = 0.0f, left = 0.0f;
+        int struck = 0;
+        for (int i = 0; i < 40 * 60; ++i) {
+            run(f, 1.0f / 60.0f);
+            CHECK_NEAR(hud(f, at + GAME_SOUND_BOSS_STATE), boss->state, 0.0);
+            CHECK_NEAR(hud(f, at + GAME_SOUND_BOSS_AT + 2), boss->at.z, 0.0);
+            float x = hud(f, at + GAME_SOUND_BOSS_VELOCITY);
+            float z = hud(f, at + GAME_SOUND_BOSS_VELOCITY + 2);
+            fastest = fmaxf(fastest, sqrtf(x * x + z * z));
+            float now = hud(f, at + GAME_SOUND_BOSS_LEFT);
+            if (left > 0.0f) { // it runs down, and then it strikes
+                CHECK_NEAR(now, left - 1.0f / 60.0f, 0.001);
+                CHECK(now > 0.001f || boss->state != SIM_BOSS_AIMS);
+                struck += now > 0.001f ? 0 : 1;
+            }
+            left = now > 0.001f ? now : 0.0f;
+            longest = fmaxf(longest, now);
+        }
+        CHECK(struck >= 2);
+        CHECK(fastest > 10.0f && fastest < BOSSES[b].most + 0.1f);
+        CHECK_NEAR(longest, BOSSES[b].warns, 0.02);
+        // The clock runs out while it aims or charges: nothing of that is heard for ever.
+        static const uint8_t STATES[] = {SIM_BOSS_AIMS, SIM_BOSS_CHARGES, SIM_BOSS_BEATEN};
+        for (int i = 0; i < 3; ++i) {
+            sim_match *match = (sim_match *)(uintptr_t)sim_get();
+            match->phase = SIM_PHASE_PLAY;
+            match->clock = 1000;
+            boss_turn_to(&match->boss, STATES[i], 30);
+            run(f, 1.0f / 60.0f);
+            CHECK_NEAR(hud(f, at + GAME_SOUND_BOSS_STATE), STATES[i], 0.0);
+            CHECK((hud(f, at + GAME_SOUND_BOSS_LEFT) > 0.0f) == (i == 0));
+            match->clock = 1;
+            run(f, 0.2f);
+            CHECK(sim_get()->phase == SIM_PHASE_OVER);
+            // But when it is beaten, it stays so.
+            int state = i == 2 ? SIM_BOSS_BEATEN : SIM_BOSS_LOOKS;
+            CHECK_NEAR(hud(f, at + GAME_SOUND_BOSS_STATE), state, 0.0);
+            CHECK_NEAR(hud(f, at + GAME_SOUND_BOSS_LEFT), 0.0, 0.0);
+        }
+    }
+    fixture_free(f);
+}
+
 static void test_sound_hears_a_wave_and_a_whirlpool(void) {
     fixture *f = fixture_driving();
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
@@ -1865,6 +1927,7 @@ int main(void) {
     test_sound_hears_the_wheel();
     test_sound_hears_the_tram();
     test_sound_hears_the_crane();
+    test_sound_hears_a_boss();
     test_sound_hears_a_wave_and_a_whirlpool();
     test_sound_knows_what_was_hit();
     test_sound_hears_the_rocket_behind_the_gum();

@@ -7,6 +7,7 @@
 #include "game/online.h"
 #include "sim/cars.h"
 #include "sim/crane.h"
+#include "sim/runaway.h"
 #include "sim/special.h"
 #include "sim/tram.h"
 #include "sim/tuning.h"
@@ -184,6 +185,36 @@ static void put_crane(float *out, const sim_match *match) {
     out[GAME_SOUND_CRANE_HOLDS] = holds ? 2.0f : now.carries ? 1.0f : 0.0f;
 }
 
+// How fast it is, from where it was a step ago: it is moved by hand, not by forces.
+static void put_boss(float *out, const sim_match *match) {
+    static struct {
+        uint32_t tick;
+        b3Vec3 at, velocity;
+    } was;
+    const sim_boss *boss = &match->boss;
+    const uint32_t ticks = match->tick - was.tick;
+    if (ticks > 0) {
+        b3Vec3 way = b3Sub(boss->at, was.at);
+        // Longer ago than that, or in another match.
+        was.velocity = ticks > 4 ? b3Vec3_zero : b3MulSV((float)SIM_HZ / (float)ticks, way);
+        was.at = boss->at;
+        was.tick = match->tick;
+    }
+    if (boss->kind == SIM_BOSS_NONE) {
+        return;
+    }
+    // When the clock has run out it stands still in the middle of what it did.
+    const bool goes_on = match->phase == SIM_PHASE_PLAY || boss->state == SIM_BOSS_BEATEN;
+    const int state = goes_on ? boss->state : SIM_BOSS_LOOKS;
+    out[GAME_SOUND_BOSS_STATE] = (float)state;
+    put(&out[GAME_SOUND_BOSS_AT], boss->at);
+    put(&out[GAME_SOUND_BOSS_VELOCITY], was.velocity);
+    const bool still_turns = boss->kind == SIM_BOSS_RUNAWAY && boss->ticks > RUNAWAY_LOCKED;
+    if (state == SIM_BOSS_AIMS && !still_turns) {
+        out[GAME_SOUND_BOSS_LEFT] = (float)boss->ticks * SIM_DT;
+    }
+}
+
 void sound_step(float *out, const game_state *game, const view_camera *camera) {
     const sim_match *match = sim_get();
     for (int i = 0; i < GAME_SOUND_COUNT; ++i) {
@@ -203,6 +234,7 @@ void sound_step(float *out, const game_state *game, const view_camera *camera) {
     put_crane(&out[GAME_SOUND_CRANE], match);
     const agree_status online = online_status();
     out[GAME_SOUND_WAITS] = online.held || online.joining ? 1.0f : 0.0f;
+    put_boss(&out[GAME_SOUND_BOSS], match);
     bool taken[SIM_SHOTS] = {0};
     for (int n = 0; n < GAME_SOUND_SHOTS; ++n) {
         int nearest = -1;

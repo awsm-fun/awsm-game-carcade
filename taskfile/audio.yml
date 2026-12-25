@@ -69,7 +69,7 @@ tasks:
     desc: "Audio: write every sound to a file and say how loud, how long and how bright it is, e.g. `task audio:render -- engine` (OUT=<folder>)"
     vars:
       OUT: '{{.OUT | default (joinPath .ROOT_DIR "media/original/audio/renders" (now | date "2006-01-02"))}}'
-      SOUNDS: '{{.CLI_ARGS | default "engine road impact weapon flight interface place music wheel tram water crane"}}'
+      SOUNDS: '{{.CLI_ARGS | default "engine road impact weapon flight interface place music wheel tram water claw runaway crane"}}'
     cmds:
       - for: { var: SOUNDS }
         task: cargo
@@ -83,10 +83,10 @@ tasks:
         vars: { PRESET: release }
       - cd "{{.ROOT_DIR}}/app" && cmake --build --preset release --target record_match
       - mkdir -p "{{.OUT}}"
-      - '"{{.ROOT_DIR}}/app/build/release/record_match" "{{.OUT}}/match.bin" 90 {{.SEED}} {{if eq .ARENA "neon-mile"}}2{{else if eq .ARENA "drydock"}}3{{else}}0{{end}} {{.CARS}}'
+      - '"{{.ROOT_DIR}}/app/build/release/record_match" "{{.OUT}}/match.bin" 90 {{.SEED}} {{if eq .ARENA "neon-mile"}}2{{else if eq .ARENA "drydock"}}3{{else}}0{{end}} {{.CARS}} {{if .BOSS}}boss{{end}}'
 
   cost:
-    desc: "Audio: what the sound costs in the browser, on average over a match and in its busiest second (SEED=<n> ARENA=<boardwalk, drydock or neon-mile> CARS=<four of 0 .. 5, e.g. 4501> OUT=<folder>)"
+    desc: "Audio: what the sound costs in the browser, on average over a match and in its busiest second (SEED=<n> ARENA=<boardwalk, drydock or neon-mile> CARS=<four of 0 .. 5, e.g. 4501> BOSS=1 for the arena's boss OUT=<folder>)"
     vars:
       SEED: '{{.SEED | default "7"}}'
       ARENA: '{{.ARENA | default "boardwalk"}}'
@@ -95,11 +95,11 @@ tasks:
     cmds:
       - task: build
       - task: record
-        vars: { SEED: "{{.SEED}}", ARENA: "{{.ARENA}}", CARS: "{{.CARS}}", OUT: "{{.OUT}}" }
+        vars: { SEED: "{{.SEED}}", ARENA: "{{.ARENA}}", CARS: "{{.CARS}}", BOSS: "{{.BOSS}}", OUT: "{{.OUT}}" }
       - node "{{.ROOT_DIR}}/tools/sound-cost.mjs" "{{.AUDIO_OUT}}/mixer.wasm" "{{.OUT}}/match.bin"
 
   mix:
-    desc: "Audio: record a match of four bots and write all of its sound to a file, with levels and costs (SEED=<n> ARENA=<boardwalk, drydock or neon-mile> CARS=<four of 0 .. 5, e.g. 4501> OUT=<folder>)"
+    desc: "Audio: record a match of four bots and write all of its sound to a file, with levels and costs (SEED=<n> ARENA=<boardwalk, drydock or neon-mile> CARS=<four of 0 .. 5, e.g. 4501> BOSS=1 for the arena's boss OUT=<folder>)"
     vars:
       SEED: '{{.SEED | default "7"}}'
       ARENA: '{{.ARENA | default "boardwalk"}}'
@@ -107,7 +107,7 @@ tasks:
       OUT: '{{.OUT | default (joinPath .ROOT_DIR "media/original/audio/renders" (now | date "2006-01-02") (printf "mix-%s-%s" (.ARENA | default "boardwalk") (.SEED | default "7")))}}'
     cmds:
       - task: cost
-        vars: { SEED: "{{.SEED}}", ARENA: "{{.ARENA}}", CARS: "{{.CARS}}", OUT: "{{.OUT}}" }
+        vars: { SEED: "{{.SEED}}", ARENA: "{{.ARENA}}", CARS: "{{.CARS}}", BOSS: "{{.BOSS}}", OUT: "{{.OUT}}" }
       - task: cargo
         vars: { ARGS: 'run -q --release --target {{.AUDIO_HOST}} -p mixer --example mix -- "{{.OUT}}/match.bin" "{{.OUT}}" 3 80' }
 

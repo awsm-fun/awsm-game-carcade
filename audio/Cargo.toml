@@ -13,6 +13,8 @@
 #   sounds/place      the sea and the gulls, a street at night, or a harbour
 #   sounds/tram       Neon Mile's tram
 #   sounds/crane      the crane of the Drydock
+#   sounds/claw       the boss of the Boardwalk: a prize machine's claw, as big as a truck
+#   sounds/runaway    the boss of Neon Mile: the last tram, off its rails
 #   sounds/wheel      the Ferris wheel, when it breaks loose
 #   sounds/master     the last thing before the speakers: nothing gets louder than it may
 #   sounds/dsp        what they share: noise, filters, resonators; and the measuring
@@ -21,7 +23,7 @@
 # `cargo build --release -p engine --features module`.
 #
 # It is one node and not one for each voice: a node with parameters costs the browser about
-# a third of a percent of a core even when it is silent, and there are 47 voices.
+# a third of a percent of a core even when it is silent, and there are 49 voices.
 [workspace]
 members = ["mixer", "sounds/*"]
 default-members = ["mixer"]
@@ -46,6 +48,8 @@ place = { path = "sounds/place" }
 road = { path = "sounds/road" }
 tram = { path = "sounds/tram" }
 crane = { path = "sounds/crane" }
+claw = { path = "sounds/claw" }
+runaway = { path = "sounds/runaway" }
 water = { path = "sounds/water" }
 weapon = { path = "sounds/weapon" }
 wheel = { path = "sounds/wheel" }

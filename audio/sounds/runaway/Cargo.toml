@@ -1,0 +1,27 @@
+[package]
+name = "runaway"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[[example]]
+name = "runaway-render"
+path = "examples/render.rs"
+
+[features]
+# Built as a module of its own, for the editor.
+module = []
+
+[dependencies]
+awsm-audio-worklet.workspace = true
+dsp.workspace = true
+
+[dev-dependencies]
+dsp = { workspace = true, features = ["measure"] }

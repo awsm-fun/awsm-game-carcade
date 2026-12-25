@@ -9,9 +9,10 @@
 //! least left to say, and if it is quieter itself, it isn't played.
 
 use crate::layout::{
-    arena, car_special, game_cue, game_hud, game_hud_car, game_screen, game_sound, game_sound_car,
-    game_sound_crane, game_sound_of, game_sound_shot, game_sound_tram, game_sound_wheel, sim_event,
-    sim_how, sim_jackpot, sim_phase, sim_shot, sim_weapon, sim_wheel_news,
+    arena, car_special, game_cue, game_hud, game_hud_car, game_screen, game_sound, game_sound_boss,
+    game_sound_car, game_sound_crane, game_sound_of, game_sound_shot, game_sound_tram,
+    game_sound_wheel, sim_boss, sim_boss_news, sim_boss_state, sim_event, sim_how, sim_jackpot,
+    sim_phase, sim_shot, sim_weapon, sim_wheel_news,
 };
 use crate::voices::{Family, Stage, Voice, V3};
 use dsp::settle;
@@ -102,6 +103,8 @@ mod level {
     /// The horn at its mark.
     pub const CRANE_WARNS: f32 = 0.65;
     pub const WATER: f32 = 0.8;
+    pub const CLAW: f32 = 1.1;
+    pub const RUNAWAY: f32 = 0.62;
     pub const INTERFACE: f32 = 0.8;
     pub const MUSIC: f32 = 0.7;
     pub const MUSIC_TITLE: f32 = 1.1;
@@ -136,6 +139,16 @@ const MARK_WIDE: f32 = 6.0;
 /// The magnet is on so long before it grabs, seconds.
 const MAGNET_KNOWS: f32 = 0.5;
 const REACH_WATER: Reach = Reach(16.0);
+const REACH_CLAW: Reach = Reach(18.0);
+const REACH_RUNAWAY: Reach = Reach(40.0);
+/// It blows its horn at you, however far away you are.
+const REACH_HORN: Reach = Reach(90.0);
+/// Half of its length, m: so much nearer than its middle it begins.
+const RUNAWAY_HALF: f32 = 4.0;
+/// The claw warns so long at most, seconds.
+const CLAW_WARNS: f32 = 0.9;
+/// A blow that takes so much from a car while the runaway charges is the runaway's.
+const RAMS: f32 = 40.0;
 /// Seconds before the tram comes in: the rails begin to sing.
 const RAILS_KNOW: f32 = 4.0;
 /// The Ferris wheel is big: so much nearer than its middle it begins, m.
@@ -265,6 +278,10 @@ pub struct Director {
     mark: Option<V3>,
     holds: f32,
     crane_news: [f32; 2],
+    /// Which boss is here, whether it charges, and how often each of its news came.
+    boss: u32,
+    charges: bool,
+    boss_news: [f32; 6],
     // What the interface has said already.
     count: i32,
     hot: bool,
@@ -297,6 +314,14 @@ const MARK: Voice = Voice {
 };
 const TRAM: Voice = Voice {
     family: Family::Tram,
+    index: 0,
+};
+const CLAW: Voice = Voice {
+    family: Family::Claw,
+    index: 0,
+};
+const RUNAWAY: Voice = Voice {
+    family: Family::Runaway,
     index: 0,
 };
 /// Seconds: points count double, and the music knows it.
@@ -349,6 +374,9 @@ impl Default for Director {
             mark: None,
             holds: 0.0,
             crane_news: [0.0; 2],
+            boss: 0,
+            charges: false,
+            boss_news: [0.0; 6],
             count: 0,
             hot: false,
             low: 0,
@@ -372,7 +400,7 @@ impl Director {
 
     /// `hud`: all the game's numbers. `now`: seconds, on a clock of the page's own.
     pub fn frame(&mut self, stage: &mut impl Stage, hud: &[f32], now: f32) {
-        if hud.len() < (game_hud::SOUND + game_sound::COUNT) as usize {
+        if hud.len() < game_hud::COUNT as usize {
             return;
         }
         let dt = (now - self.now).clamp(0.0, 0.1);
@@ -453,6 +481,7 @@ impl Director {
         } else {
             self.pass(stage, &sound[game_sound::TRAM as usize..]);
         }
+        self.boss(stage, hud, &sound[game_sound::BOSS as usize..]);
         self.ambience(stage, sound[game_sound::ARENA as usize] as u32);
         self.music(stage, hud);
         if self.screen == game_screen::PLAY && !paused {
@@ -484,6 +513,8 @@ impl Director {
         stage.set(TRAM, "gain", 0.0);
         stage.set(MAGNET, "gain", 0.0);
         stage.set(MARK, "gain", 0.0);
+        stage.set(CLAW, "gain", 0.0);
+        stage.set(RUNAWAY, "gain", 0.0);
         self.world = 0.0;
         self.events = 0.0;
         self.back = None;
@@ -568,6 +599,7 @@ impl Director {
         stage.set(MARK, "still", self.stills);
         self.magnet = None;
         self.holds = 0.0;
+        self.no_boss(stage);
         for index in 0..CARS {
             let water = Voice {
                 family: Family::Water,
@@ -986,6 +1018,117 @@ impl Director {
         }
     }
 
+    fn no_boss(&self, stage: &mut impl Stage) {
+        for param in ["runs", "lifts", "load", "warn"] {
+            stage.set(CLAW, param, 0.0);
+        }
+        for param in ["rolls", "looks", "locks", "charges"] {
+            stage.set(RUNAWAY, param, 0.0);
+        }
+        stage.set(CLAW, "still", self.stills);
+        stage.set(RUNAWAY, "still", self.stills);
+    }
+
+    /// The boss at the end of a stage: what it does now, and when it strikes. Its blows are news.
+    fn boss(&mut self, stage: &mut impl Stage, hud: &[f32], boss: &[f32]) {
+        let get = |i: u32| boss[i as usize];
+        let here = if hud[game_hud::BOSS_HERE as usize] > 0.5 {
+            hud[game_hud::BOSS as usize] as u32
+        } else {
+            0
+        };
+        if here != self.boss {
+            self.no_boss(stage);
+            self.boss = here;
+        }
+        self.charges = false;
+        if self.boss == 0 {
+            return;
+        }
+        let there = self.events > 0.0;
+        let on = |yes: bool| f32::from(yes && there);
+        let state = get(game_sound_boss::STATE) as u32;
+        let left = get(game_sound_boss::LEFT);
+        let hurt = hud[game_hud::BOSS_HIT as usize];
+        let at = v3(&boss[game_sound_boss::AT as usize..]);
+        let velocity = v3(&boss[game_sound_boss::VELOCITY as usize..]);
+        let along = length([velocity[0], 0.0, velocity[2]]);
+        if self.boss == sim_boss::CLAW {
+            let (gain, air, doppler) = self.hear(at, velocity, &REACH_CLAW);
+            let holds = [sim_boss_state::LIFTS, sim_boss_state::CARRIES].contains(&state);
+            let warns = if left > 0.0 {
+                (1.0 - left / CLAW_WARNS).clamp(0.01, 1.0)
+            } else {
+                0.0
+            };
+            stage.place(CLAW, at);
+            stage.set(CLAW, "air", air);
+            stage.set(CLAW, "doppler", doppler);
+            stage.set(CLAW, "gain", gain * level::CLAW * self.events);
+            stage.set(CLAW, "worn", hurt);
+            stage.set(CLAW, "load", on(holds));
+            stage.set(CLAW, "runs", on(true) * along);
+            stage.set(CLAW, "lifts", on(true) * velocity[1]);
+            stage.set(CLAW, "warn", on(true) * warns);
+            if warns > 0.0 && there {
+                self.pressed = self.pressed.max(WARNING);
+            }
+        } else if self.boss == sim_boss::RUNAWAY {
+            // It is long: what is nearest of it counts.
+            let to = sub(at, self.ear);
+            let near = (1.0 - RUNAWAY_HALF / length(to).max(0.1)).max(0.0);
+            let (aims, locks) = (state == sim_boss_state::AIMS, left > 0.0);
+            let reach = if locks { &REACH_HORN } else { &REACH_RUNAWAY };
+            let (gain, air, doppler) = self.hear(add_scaled(self.ear, near, to), velocity, reach);
+            self.charges = state == sim_boss_state::CHARGES;
+            stage.place(RUNAWAY, at);
+            stage.set(RUNAWAY, "air", air);
+            stage.set(RUNAWAY, "doppler", doppler);
+            stage.set(RUNAWAY, "gain", gain * level::RUNAWAY * self.events);
+            stage.set(RUNAWAY, "worn", hurt);
+            stage.set(RUNAWAY, "rolls", on(true) * along);
+            stage.set(RUNAWAY, "looks", on(aims && !locks));
+            stage.set(RUNAWAY, "locks", on(locks));
+            stage.set(RUNAWAY, "charges", on(self.charges));
+            // Now or never: everything else steps back.
+            if locks && there {
+                self.pressed = self.pressed.max(0.7);
+                self.bows = 1.0;
+            } else if self.charges && there {
+                self.bows = self.bows.max(0.7);
+            }
+        }
+    }
+
+    /// What there is to say about it.
+    fn boss_says(&mut self, stage: &mut impl Stage, cue: &Cue) {
+        let claw = self.boss == sim_boss::CLAW;
+        let (voice, trigger, press) = match (u32::try_from(cue.other()), claw) {
+            (Ok(sim_boss_news::SLAMS), true) => (CLAW, "slam", 0.5),
+            (Ok(sim_boss_news::DROPS), true) => (CLAW, "drop", 0.0),
+            (Ok(sim_boss_news::HURT), true) => (CLAW, "press", 0.3),
+            (Ok(sim_boss_news::FALLS), true) => (CLAW, "tilt", 0.6),
+            _ if self.boss == 0 => return,
+            (Ok(sim_boss_news::SLAMS), false) => (RUNAWAY, "slam", 0.6),
+            (Ok(sim_boss_news::HURT), false) => (RUNAWAY, "hurt", 0.6),
+            (Ok(sim_boss_news::FALLS), false) => (RUNAWAY, "falls", 0.6),
+            _ => return,
+        };
+        let news = cue.other() as usize;
+        self.boss_news[news] += 1.0;
+        if trigger == "press" {
+            stage.set(CLAW, "worn", cue.value);
+        }
+        stage.set(voice, trigger, self.boss_news[news]);
+        if trigger == "slam" && claw && cue.car() >= 0 {
+            self.boss_news[5] += 1.0;
+            stage.set(CLAW, "catch", self.boss_news[5]);
+        }
+        let far = length(sub(cue.at, self.ear));
+        self.pressed = self.pressed.max(press * (1.0 - far / 60.0).max(0.0));
+        self.bows = self.bows.max(press);
+    }
+
     fn ambience(&mut self, stage: &mut impl Stage, arena: u32) {
         let voice = Voice {
             family: Family::Place,
@@ -1278,6 +1421,11 @@ impl Director {
             sim_event::WHEEL => self.wheel(stage, cue),
             sim_event::CRANE => self.mark = Some(cue.at),
             sim_event::GRAB => self.grab(stage, cue),
+            sim_event::BOSS => self.boss_says(stage, cue),
+            // It isn't solid for a car, so there is no HIT.
+            sim_event::HURT if self.charges && cue.value >= RAMS => {
+                self.blow(stage, Blow::Car as u32, 20.0, cue.at, level::IMPACT);
+            }
             sim_event::THROWN => {
                 self.fire(stage, Fire::Thrown, cue.value, cue.at, mine, &REACH_WEAPON)
             }
@@ -1563,13 +1711,16 @@ mod tests {
     #[test]
     fn what_happens_right_after_a_pause_is_as_loud_as_ever() {
         // Whatever voice hears of it: also one that plays something lasting as well.
-        let gains = |pause: bool, cue: &Cue| {
+        let gains = |boss: u32, pause: bool, cue: &Cue| {
             let (mut d, mut s) = (Director::default(), Heard::default());
-            // Where the crane is.
+            let charges = sim_boss_state::CHARGES;
             let [play, paused] = [game_screen::PLAY, game_screen::PAUSED].map(|screen| {
-                let mut hud = hud(screen);
-                let arena = (game_hud::SOUND + game_sound::ARENA) as usize;
-                hud[arena] = arena::DRYDOCK as f32;
+                let mut hud = with_boss(screen, boss, charges, 0.0);
+                if boss == 0 {
+                    // Where the crane is.
+                    let arena = (game_hud::SOUND + game_sound::ARENA) as usize;
+                    hud[arena] = arena::DRYDOCK as f32;
+                }
                 hud
             });
             d.frame(&mut s, &play, 1.0);
@@ -1586,12 +1737,12 @@ mod tests {
                 .collect::<HashMap<_, _>>()
         };
         let mut families = std::collections::BTreeSet::new();
-        for kind in 0..64 {
-            for other in -1..12 {
-                let mut cue = cue(kind, 0, 9.0, [3.0, 0.0, 4.0]);
+        for boss in [0, sim_boss::CLAW, sim_boss::RUNAWAY] {
+            for (kind, other) in (0..64).flat_map(|kind| (-1..12).map(move |other| (kind, other))) {
+                let mut cue = cue(kind, 0, 45.0, [3.0, 0.0, 4.0]);
                 cue.more[game_cue::OTHER as usize] = other as f32;
-                let [on, paused] = [false, true].map(|pause| gains(pause, &cue));
-                assert_eq!(on, paused, "{kind} {other}");
+                let [on, paused] = [false, true].map(|pause| gains(boss, pause, &cue));
+                assert_eq!(on, paused, "{boss} {kind} {other}");
                 families.extend(on.keys().map(|(family, _)| *family));
             }
         }
@@ -1601,6 +1752,8 @@ mod tests {
             Family::Weapon,
             Family::Interface,
             Family::Wheel,
+            Family::Claw,
+            Family::Runaway,
             Family::Crane,
         ] {
             assert!(families.contains(&(family as usize)), "{family:?}");
@@ -1830,6 +1983,118 @@ mod tests {
         let loud = s.get(Family::Weapon, GUNS, "gain");
         d.frame(&mut s, &with_others(false), 2.02);
         assert_eq!(s.get(Family::Weapon, GUNS, "gain"), loud);
+    }
+
+    /// A boss in this state, 20 m ahead of me, and so many seconds until it strikes.
+    fn with_boss(screen: u32, boss: u32, state: u32, left: f32) -> Vec<f32> {
+        let mut h = hud(screen);
+        h[game_hud::BOSS as usize] = boss as f32;
+        h[game_hud::BOSS_HERE as usize] = 1.0;
+        let at = (game_hud::SOUND + game_sound::BOSS) as usize;
+        h[at + game_sound_boss::STATE as usize] = state as f32;
+        h[at + game_sound_boss::AT as usize + 2] = 20.0;
+        h[at + game_sound_boss::VELOCITY as usize + 2] = -12.0;
+        h[at + game_sound_boss::LEFT as usize] = left;
+        h
+    }
+
+    #[test]
+    fn a_boss_is_heard_in_its_own_voice_and_says_when_it_strikes() {
+        let play = game_screen::PLAY;
+        let aims = sim_boss_state::AIMS;
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &with_boss(play, sim_boss::CLAW, 0, 0.0), 1.0);
+        assert_eq!(s.get(Family::Claw, 0, "runs"), 12.0);
+        assert_eq!(s.get(Family::Claw, 0, "warn"), 0.0);
+        let mut before = 0.0;
+        for left in [0.9, 0.5, 0.1] {
+            d.frame(&mut s, &with_boss(play, sim_boss::CLAW, aims, left), 1.1);
+            let warns = s.get(Family::Claw, 0, "warn");
+            assert!(warns > before, "{warns} {before}");
+            before = warns;
+        }
+        assert!(s.get(Family::Claw, 0, "gain") > 0.0);
+        assert_eq!(s.get(Family::Runaway, 0, "gain"), 0.0);
+
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let told = |s: &Heard| {
+            ["rolls", "looks", "locks", "charges"].map(|p| s.get(Family::Runaway, 0, p))
+        };
+        let runaway = |state, left| with_boss(play, sim_boss::RUNAWAY, state, left);
+        d.frame(&mut s, &runaway(0, 0.0), 1.0);
+        assert_eq!(told(&s), [12.0, 0.0, 0.0, 0.0]);
+        let engine = s.get(Family::Engine, 1, "gain");
+        d.frame(&mut s, &runaway(aims, 0.0), 1.1);
+        assert_eq!(told(&s), [12.0, 1.0, 0.0, 0.0]);
+        d.frame(&mut s, &runaway(aims, 0.6), 1.2);
+        d.frame(&mut s, &runaway(aims, 0.6), 1.22);
+        assert_eq!(told(&s), [12.0, 0.0, 1.0, 0.0]);
+        // Everything else steps back.
+        assert!(s.get(Family::Engine, 1, "gain") < 0.5 * engine);
+        assert!(s.get(Family::Music, 0, "duck") > 0.9);
+        // Being rammed is a blow, though no HIT says so.
+        let hurt = cue(sim_event::HURT, 0, 45.0, [0.0, 0.0, 2.0]);
+        d.cue(&mut s, &hurt);
+        assert_eq!(s.triggers(Family::Impact), 0.0);
+        d.frame(&mut s, &runaway(sim_boss_state::CHARGES, 0.0), 1.9);
+        assert_eq!(told(&s), [12.0, 0.0, 0.0, 1.0]);
+        d.cue(&mut s, &hurt);
+        assert_eq!(s.triggers(Family::Impact), 1.0);
+        assert_eq!(s.get(Family::Claw, 0, "gain"), 0.0);
+        // A pause ends what it does.
+        let paused = with_boss(game_screen::PAUSED, sim_boss::RUNAWAY, aims, 0.3);
+        d.frame(&mut s, &paused, 2.0);
+        assert_eq!(told(&s), [0.0; 4]);
+        assert_eq!(s.get(Family::Runaway, 0, "gain"), 0.0);
+    }
+
+    #[test]
+    fn each_news_of_a_boss_is_heard_once() {
+        for (boss, family, news, trigger) in [
+            (sim_boss::CLAW, Family::Claw, sim_boss_news::SLAMS, "slam"),
+            (sim_boss::CLAW, Family::Claw, sim_boss_news::DROPS, "drop"),
+            (sim_boss::CLAW, Family::Claw, sim_boss_news::HURT, "press"),
+            (sim_boss::CLAW, Family::Claw, sim_boss_news::FALLS, "tilt"),
+            (
+                sim_boss::RUNAWAY,
+                Family::Runaway,
+                sim_boss_news::SLAMS,
+                "slam",
+            ),
+            (
+                sim_boss::RUNAWAY,
+                Family::Runaway,
+                sim_boss_news::HURT,
+                "hurt",
+            ),
+            (
+                sim_boss::RUNAWAY,
+                Family::Runaway,
+                sim_boss_news::FALLS,
+                "falls",
+            ),
+        ] {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            d.frame(&mut s, &with_boss(game_screen::PLAY, boss, 0, 0.0), 1.0);
+            let mut says = cue(sim_event::BOSS, -1, 1.0, [0.0, 0.0, 20.0]);
+            says.more[game_cue::OTHER as usize] = news as f32;
+            for times in 1..3 {
+                d.cue(&mut s, &says);
+                assert_eq!(s.get(family, 0, trigger), times as f32, "{trigger}");
+            }
+            assert_eq!(s.get(Family::Claw, 0, "catch"), 0.0);
+        }
+        // With a car between its fingers it sounds different.
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(
+            &mut s,
+            &with_boss(game_screen::PLAY, sim_boss::CLAW, 0, 0.0),
+            1.0,
+        );
+        let mut says = cue(sim_event::BOSS, 2, 0.0, [0.0, 0.0, 20.0]);
+        says.more[game_cue::OTHER as usize] = sim_boss_news::SLAMS as f32;
+        d.cue(&mut s, &says);
+        assert_eq!(s.get(Family::Claw, 0, "catch"), 1.0);
     }
 
     #[test]

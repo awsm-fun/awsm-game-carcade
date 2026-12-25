@@ -1,6 +1,7 @@
 // record_match.c — a match of four bots as the page's sound is told of it, written to a
-// file: `record_match <file> <seconds> <seed> <arena> <cars>`, where the arena is its
-// number, and the cars are four: 0123. `task audio:mix` makes the whole mix of it, without a
+// file: `record_match <file> <seconds> <seed> <arena> <cars> [boss]`, where the arena is its
+// number, and the cars are four: 0123. With `boss` it is the fight at the end of a stage: the
+// first car then belongs to somebody who turns left and right. `task audio:mix` makes the whole mix of it, without a
 // browser. No test: nothing here checks anything.
 //
 // The file: how many numbers a frame has; then for every step those numbers, how many
@@ -32,8 +33,9 @@ static void step(runtime_state *runtime, bridge_header *bridge) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 6 || strlen(argv[5]) != SIM_CARS) {
-        fprintf(stderr, "usage: record_match <file> <seconds> <seed> <arena> <cars>\n");
+    const bool boss = argc == 7 && strcmp(argv[6], "boss") == 0;
+    if ((argc != 6 && !boss) || strlen(argv[5]) != SIM_CARS) {
+        fprintf(stderr, "usage: record_match <file> <seconds> <seed> <arena> <cars> [boss]\n");
         return 2;
     }
     FILE *file = fopen(argv[1], "wb");
@@ -56,10 +58,18 @@ int main(int argc, char **argv) {
             return 2;
         }
     }
+    game_state *game = &runtime.game;
+    if (boss) { // which one it is, the game knows
+        game->run.stages = 1;
+        game->run.arenas[0] = (uint8_t)atoi(argv[4]);
+        game->run.boss = true;
+        headless_key(bridge, BRIDGE_KEY_FORWARD, true);
+    }
     sim_start(&(sim_setup){.arena = (uint8_t)atoi(argv[4]),
                            .cars = {kinds[0], kinds[1], kinds[2], kinds[3]},
                            .seed = (uint32_t)strtoul(argv[3], nullptr, 10),
-                           .bots = {3, 2, 3, 2},
+                           .bots = {boss ? 0 : 3, 2, 3, 2},
+                           .boss = (uint8_t)(boss ? game_boss(game) : SIM_BOSS_NONE),
                            .length = 2 * 60 * SIM_HZ}); // so that the last minute is in it
 
     const float words = (float)GAME_HUD_COUNT;
@@ -70,6 +80,10 @@ int main(int argc, char **argv) {
         bridge_record record;
         float cues[256][11];
         int count = 0;
+        if (boss && i % 90 == 0) { // for a third of the time to one side
+            headless_key(bridge, BRIDGE_KEY_LEFT, i / 90 % 3 == 1);
+            headless_key(bridge, BRIDGE_KEY_RIGHT, i / 90 % 3 == 2);
+        }
         step(&runtime, bridge);
         while (bridge_ring_pop(bridge_get_ring(bridge, BRIDGE_RING_APP_TO_DOM), &record)) {
             if (record.type == BRIDGE_CUE && count < 256) {
