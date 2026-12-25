@@ -154,6 +154,7 @@ typedef struct game_state {
     int killer;  // who wrecked me last, or -1
     int watched; // whom the camera follows
     float time;
+    uint32_t steps; // drawn so far: see every() in view.c
 
     follow_camera follow;
     float wide;  // field of view, 1 = as made
@@ -174,6 +175,7 @@ typedef struct game_state {
     int next_skid;
     // What each slot shows now, or 0: a kind, plus one.
     uint8_t shown_shots[SIM_SHOTS], shown_pickups[SIM_PICKUPS];
+    bool shown_lit[SIM_SHOTS];      // the bomb's lamp
     uint8_t shown_bodies[SIM_CARS]; // game_body
     // How it looked when parts last came off or it was repaired, and since which tick it has
     // looked different, or 0. See shed() in view.c.
@@ -182,8 +184,8 @@ typedef struct game_state {
     uint8_t shown_burns[SIM_CARS];
     bool shown_shields[SIM_CARS], shown_turbos[SIM_CARS], shown_gummed[SIM_CARS], shown_crown;
     uint8_t shown_ropes[SIM_CARS]; // 1: a rope, 2: a chain
-    bool shown_balls[SIM_CARS], shown_water[SIM_CARS], shown_lids[SIM_CARS],
-        shown_flames[SIM_FLAMES];
+    bool shown_balls[SIM_CARS], shown_water[SIM_CARS], shown_lids[SIM_CARS];
+    uint16_t shown_flames[SIM_FLAMES];        // how long it still burnt, or 0
     float lids[SIM_CARS];                     // 0: closed, 1: open
     float shield_flare[SIM_CARS];             // 1 .. 0, bright when it comes up
     float gates;                              // how far the tram's gates are open: 0 .. 1

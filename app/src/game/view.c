@@ -177,6 +177,13 @@ static float water(void) {
 static void add_puff(runtime_state *runtime, game_state *game, const char *node, vec3 at,
                      float size, int life);
 
+// Whether it is time again for something that comes every `steps` steps. It counts what is
+// drawn, not the match's ticks: online, a picture shows several ticks at once, all of them as
+// the newest one. At 30 pictures a second that can always be an odd one.
+static bool every(const game_state *game, uint32_t steps) {
+    return game->steps % steps == 0;
+}
+
 // The Ferris wheel's gondolas burst, dust comes from under it, and the ground shakes for
 // whoever is near.
 static void step_rolling(runtime_state *runtime, game_state *game) {
@@ -187,13 +194,13 @@ static void step_rolling(runtime_state *runtime, game_state *game) {
                      2.6f, 50);
         }
     }
-    if (!wheel_is_loose(match) || match->wheel.speed < 4.0f || match->tick % 7 != 0) {
+    if (!wheel_is_loose(match) || match->wheel.speed < 4.0f || !every(game, 7)) {
         return;
     }
     vec3 foot = to_vec3(wheel_look(match).hub);
     foot.y -= WHEEL_RADIUS;
     if (foot.y > water()) {
-        add_puff(runtime, game, match->tick % 3 == 0 ? "fx_spark" : "fx_dust",
+        add_puff(runtime, game, every(game, 3) ? "fx_spark" : "fx_dust",
                  vec3_add(foot, (vec3){0.0f, 0.6f, 0.0f}), 2.4f, 48);
         float far = vec3_length(vec3_sub(foot, to_vec3(match->cars[game->me].position)));
         follow_shake(&game->follow, 0.3f * clampf(1.0f - far / 45.0f, 0.0f, 1.0f) * game->shake);
@@ -264,15 +271,15 @@ static void step_runaway(runtime_state *runtime, game_state *game) {
         return;
     }
     vec3 way = {sinf(boss->way), 0.0f, cosf(boss->way)}, at = to_vec3(boss->at);
-    if (boss->state == SIM_BOSS_CHARGES && match->tick % 4 == 0) {
-        float side = match->tick % 8 == 0 ? 1.2f : -1.2f;
+    if (boss->state == SIM_BOSS_CHARGES && every(game, 4)) {
+        float side = every(game, 8) ? 1.2f : -1.2f;
         vec3 wheel = vec3_add(at, (vec3){side * way.z, 0.4f, -side * way.x});
         add_puff(runtime, game, "fx_spark", wheel, 1.5f, 26);
         float far = b3Distance(boss->at, match->cars[game->me].position);
         follow_shake(&game->follow, 0.25f * clampf(1.0f - far / 40.0f, 0.0f, 1.0f) * game->shake);
     }
     int hurts = boss_hurts(boss);
-    if (hurts > 0 && match->tick % (uint32_t)(36 / hurts) == 0) {
+    if (hurts > 0 && every(game, (uint32_t)(36 / hurts))) {
         vec3 nose = vec3_add(at, vec3_scale(way, 3.6f));
         nose.y += 2.6f;
         add_puff(runtime, game, "fx_dust", nose, 1.0f + 0.5f * (float)hurts, 70);
@@ -391,7 +398,7 @@ void view_begin(runtime_state *runtime, game_state *game) {
         }
     }
     for (int i = 0; i < SIM_FLAMES; ++i) {
-        game->shown_flames[i] = false;
+        game->shown_flames[i] = 0;
         runtime_release_slot(runtime, (uint32_t)(SLOT_FLAMES + i));
     }
     for (int i = 0; i < GAME_SKIDS; ++i) {
@@ -697,13 +704,14 @@ static void step_specials(runtime_state *runtime, game_state *game) {
         uint32_t slot = (uint32_t)(SLOT_FLAMES + i);
         bool burns = flame->left > 0;
         vec3 at = vec3_add(to_vec3(flame->position), (vec3){0.0f, 0.08f, 0.0f});
-        // Its place in the list may be used again while it still burns.
-        if (burns != game->shown_flames[i] || flame->left == FLAME_LASTS - 1) {
-            game->shown_flames[i] = burns;
+        // Its place in the list may be used again while it still burns: then it has more left.
+        uint16_t was = game->shown_flames[i];
+        game->shown_flames[i] = flame->left;
+        if (burns != (was > 0) || flame->left > was) {
             show(runtime, slot, burns ? "road_fire" : nullptr, at, to_camera(runtime, at));
         } else if (burns) {
             runtime_set_pose(runtime, slot, at, to_camera(runtime, at), false);
-            if (flame->left < 60 && flame->left % 6 == 0) {
+            if (flame->left < 60 && every(game, 6)) {
                 runtime_set_scale(runtime, slot, 0.2f + 0.8f * (float)flame->left / 60.0f);
             }
         }
@@ -890,6 +898,7 @@ static void step_shots(runtime_state *runtime, game_state *game) {
         // A place that is used again at once must not glide from the old shot.
         if (shows != game->shown_shots[i] || (shows != 0 && shot->age <= 1 && !shot->stuck)) {
             game->shown_shots[i] = shows;
+            game->shown_lit[i] = false;
             const char *node = patch ? "gum_patch" : SHOT_NODES[shot->kind];
             show(runtime, slot, shows != 0 ? node : nullptr, position, rotation);
         } else if (shows != 0) {
@@ -898,15 +907,16 @@ static void step_shots(runtime_state *runtime, game_state *game) {
         if (shows != 0 && shot->kind == SIM_WEAPON_REMOTE && shot->stuck) {
             // Blinks, and faster towards the end.
             int beat = shot->age > REMOTE_LASTS - 180 ? 10 : 30;
-            if (shot->age % (beat / 2) == 0) {
-                bool lit = shot->age % beat == 0;
+            bool lit = shot->age % beat < beat / 2;
+            if (lit != game->shown_lit[i]) {
+                game->shown_lit[i] = lit;
                 runtime_set_slot_uniform(runtime, slot, "strength", lit ? 14.0f : 0.6f);
             }
         }
         bool burns = shot->kind == SIM_WEAPON_ROCKET || shot->kind == SIM_WEAPON_SEEKER ||
                      shot->kind == SIM_WEAPON_SKYROCKET || shot->kind == SIM_SHOT_PIP ||
                      shot->kind == SIM_SHOT_STAR;
-        if (shows != 0 && burns && shot->age % (shot->kind == SIM_WEAPON_SKYROCKET ? 6 : 3) == 1) {
+        if (shows != 0 && burns && every(game, shot->kind == SIM_WEAPON_SKYROCKET ? 6 : 3)) {
             vec3 back = vec3_scale(vec3_normalize(to_vec3(shot->velocity)), -0.6f);
             add_puff(runtime, game, "fx_trail", vec3_add(position, back), 1.0f, 42);
         }
@@ -1065,6 +1075,7 @@ static void shed(runtime_state *runtime, game_state *game, int index, game_body 
 void view_step(runtime_state *runtime, game_state *game, const sim_events *events, uint32_t settled,
                float dt) {
     const sim_match *match = sim_get();
+    game->steps += 1;
     bool cut = game->screen == GAME_SCREEN_GARAGE && game->garage.cut;
     bool jumped[SIM_CARS] = {cut, cut, cut, cut};
     read_events(runtime, game, events, jumped);

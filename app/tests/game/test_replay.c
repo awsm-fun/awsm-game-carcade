@@ -15,6 +15,7 @@
 #include "runtime/check.h"
 #include "runtime/headless.h"
 #include "runtime/runtime.h"
+#include "sim/tuning.h"
 
 enum { TICKS = 1500, CUES_MAX = 20000, LIST_MAX = 20000 };
 
@@ -635,6 +636,62 @@ static void test_a_bomb_rides_along(void) {
     fixture_free(f);
 }
 
+// A slow screen shows several ticks at once, and perhaps only the odd ones. What comes every
+// few ticks is still there, and as much of it.
+static void test_a_slow_screen_misses_nothing(int ticks, uint16_t first, int trail, int blinks) {
+    fixture *f = fixture_new();
+    game_state *game = &f->runtime.game;
+    const sim_input none[SIM_CARS] = {0};
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->shots[0] = (sim_shot){.live = true,
+                                 .kind = SIM_WEAPON_SKYROCKET,
+                                 .target = -1,
+                                 .age = first,
+                                 .position = {0.0f, 60.0f, 0.0f},
+                                 .velocity = {0.0f, 20.0f, 0.0f}};
+    match->shots[1] = bomb_on(0);
+    match->shots[1].age = (uint16_t)(REMOTE_LASTS - 120 + first);
+    int puffs = 0, blinked = 0;
+    for (int t = 0; t < 48; t += ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            replay_step(&f->runtime, none);
+        }
+        int effect = game->next_effect;
+        bool lit = game->shown_lit[1];
+        replay_show(&f->runtime, game, 0);
+        puffs += (game->next_effect - effect + GAME_EFFECTS) % GAME_EFFECTS;
+        blinked += lit != game->shown_lit[1] ? 1 : 0;
+    }
+    CHECK(match->shots[0].live && match->shots[1].live);
+    CHECK(puffs == trail);
+    CHECK(abs(blinked - blinks) <= 1);
+    printf("%d ticks a picture, from %u: %d puffs, %d blinks\n", ticks, first, puffs, blinked);
+    fixture_free(f);
+}
+
+// A fire takes the place of one that burns down, between two pictures: it is a new one, not
+// the small rest of the old one.
+static void test_a_new_fire_is_a_new_one(int ticks, uint16_t left) {
+    fixture *f = fixture_new();
+    const sim_input none[SIM_CARS] = {0};
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->flames[0] = (sim_flame){.left = left, .position = {0.0f, 60.0f, 0.0f}};
+    for (int pictures = 0; pictures < 12; ++pictures) {
+        if (pictures == 8) {
+            match->flames[0].left = FLAME_LASTS;
+        }
+        shown(f);
+        for (int i = 0; i < ticks; ++i) {
+            replay_step(&f->runtime, none);
+        }
+        replay_show(&f->runtime, &f->runtime.game, 0);
+        const runtime_slot *fire = runtime_get_slot(&f->runtime, SLOT_FLAMES);
+        CHECK(fire->active);
+        CHECK(fire->teleported == (pictures == 0 || pictures == 8));
+    }
+    fixture_free(f);
+}
+
 // A whole match of four busy cars fits, with room to spare.
 static void test_saves_fit(uint8_t arena) {
     size_t most = 0;
@@ -661,6 +718,12 @@ int main(void) {
     test_a_leap_doesnt_glide();
     test_shots_dont_change_places();
     test_a_bomb_rides_along();
+    for (uint16_t first = 0; first < 2; ++first) {
+        for (int ticks = 1; ticks <= 4; ticks *= 2) {
+            test_a_slow_screen_misses_nothing(ticks, first, 8, 48 / 5);
+            test_a_new_fire_is_a_new_one(ticks, (uint16_t)(40 + first));
+        }
+    }
     test_saves_fit(ARENA_BOARDWALK);
     test_saves_fit(ARENA_NEON_MILE);
     test_saves_fit(ARENA_DRYDOCK);
