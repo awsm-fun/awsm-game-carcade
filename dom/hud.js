@@ -25,6 +25,11 @@ const WEAPON_ICONS = [
 // How a rival was wrecked (sim_how).
 const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the deep', 'pipped', 'hooked', 'flattened', 'fried', 'wheeled away', 'met the tram', 'wiped out', 'pulled under', 'celebrated', 'compacted', 'struck down'];
 const FELL = HOW.indexOf('into the deep');
+
+// What happened to a car, and in Gladeport there is no deep to fall into.
+export function howLine(by, arena) {
+  return by === FELL && arena === ARENA.GLADEPORT ? 'into the mud' : (HOW[by] ?? 'wrecked');
+}
 // Who waits at the end of an arena, in the order of SIM_BOSS_*: how often it must be
 // hit, what to say then, and what helps whoever doesn't find out how.
 export const BOSSES = [
@@ -405,7 +410,7 @@ export class MatchHud {
         }
         break;
       case EVENT.WRECK: {
-        const how = value === FELL && hud[HUD.ARENA] === ARENA.GLADEPORT ? 'into the mud' : (HOW[value] ?? 'wrecked');
+        const how = howLine(value, hud[HUD.ARENA]);
         if (who === me) {
           this.shout('Wrecked', 'bad', 2200, other >= 0 ? `by ${nameOf(hud, other)}` : how);
         } else if (other === me) {

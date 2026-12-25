@@ -16,9 +16,10 @@ static constexpr float RAIN_FALLS = 19.5f;
 static constexpr float RAIN_DRIFTS = 13.0f; // m/s, in the storm
 static constexpr float STREAK = 0.030f;     // s, how long a drop is seen in one place
 
-static constexpr int BITES = 80; // steps, from the mud and back
-static constexpr int SNAPS = 26; // when it closes its jaws
-static constexpr float FLASH = 7.0f;
+static constexpr int BITES = 80;     // steps, from the mud and back
+static constexpr int SNAPS = 26;     // when it closes its jaws
+static constexpr float FLASH = 7.0f; // and what is always there of its light, as in storm_light.py
+static constexpr float SKYLIGHT = 2.6f;
 
 static constexpr vec3 UP = {0.0f, 1.0f, 0.0f};
 static constexpr vec3 ACROSS = {1.0f, 0.0f, 0.0f};
@@ -199,7 +200,7 @@ void storm_step(runtime_state *runtime, game_state *game, bool teleport) {
         // Two beats, as lightning has, and gone after a third of a second.
         game->flash = teleport ? 0.0f : fmaxf(game->flash - 0.05f, 0.0f);
         float beat = game->flash > 0.70f && game->flash < 0.82f ? 0.25f : 1.0f;
-        runtime_set_light(runtime, "flash", FLASH * beat * game->flash * game->flash);
+        runtime_set_light(runtime, "flash", SKYLIGHT + FLASH * beat * game->flash * game->flash);
     }
 }
 

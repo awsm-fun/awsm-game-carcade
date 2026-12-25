@@ -23,6 +23,7 @@ SKIN, RED, GOLD, RUST = (0.74, 0.76, 0.77), (0.50, 0.050, 0.035), (0.80, 0.44, 0
 CREAM, TEAL, FADED, INK, IVORY = (0.62, 0.57, 0.44), (0.09, 0.27, 0.25), (0.66, 0.65, 0.58), (0.030, 0.034, 0.036), (0.78, 0.76, 0.68)
 YELLOW = (0.72, 0.43, 0.025)
 LEAF = ((0.040, 0.070, 0.024), (0.060, 0.088, 0.028), (0.085, 0.100, 0.034), (0.032, 0.056, 0.030))
+THICKET = (0.095, 0.145, 0.050)
 SINKS = -1.2  # where the mud is: water() in app/src/game/view.c
 SOCKS = ((33.0, 0.0, -30.0), (-30.0, 0.0, 15.0), (HANGAR[1] - 1.0, HANGAR[3], HANGAR[2] + 1.0))  # as in view.c
 POLE = 5.0
@@ -124,6 +125,15 @@ def markings(art):
     dashes(art, (-50, -30), (-50, 16), 0.10, YELLOW, 3.0, 0.4)
     dashes(art, (WEST + 8, 40.5), (EAST - 18, 40.5), 0.09, FADED)
     dashes(art, (40, -28), (40, 18), 0.09, FADED)
+    # The way up the wing, to be seen from the runway.
+    foot, turn = gladeport.on_plane(gladeport.WING, gladeport.FOOT), HEADING - 90
+    s, c = math.sin(math.radians(turn)), math.cos(math.radians(turn))
+    for i in range(4):
+        far = 2.0 + 3.2 * i
+        for side in (-1, 1):
+            corners = [(0, 1.5 - far), (side * 2.2, -far), (side * 2.2, -0.9 - far), (0, 0.6 - far)]
+            corners = [(foot[0] + u * c + w * s, foot[1] - u * s + w * c) for u, w in corners]
+            flat(art, corners if side < 0 else corners[::-1], YELLOW, 0.016)
     lying(art, "SLOW", 2.6, 27, 16, 0)
     lying(art, "TOO LATE", 1.6, 27, 22, 0)
     lying(art, "SLOW", 2.6, -30, 16, 0)
@@ -378,6 +388,9 @@ def wing(art, piece, upper):
             corners = [(0, y + 0.014, at + 1.3 * way), (s * 1.7, y + 0.014, at), (s * 1.7, y + 0.014, at - 0.62), (0, y + 0.014, at + 0.68)]
             m.face(corners if s > 0 else corners[::-1], RED)
             art.put("paint", m, frame=piece)
+    for s in (-1, 1):  # lamps along its edges, all the way up
+        for i in range(round(2 * z / 1.8)):
+            art.put("glow", beam((0.07, 0.03, 0.16), 0, (1.0, 0.62, 0.16)), (s * (x - 0.22), y + 0.02, -z + 0.9 + i * 1.8), frame=piece)
     if upper:
         art.put("paint", beam((x - 0.1, 0.003, 0.55), 0, RED, faces="Y"), (0, y + 0.013, z - 0.6), frame=piece)
         for s in (-1, 1):
@@ -607,31 +620,31 @@ def foliage(mesh, r):
         far = math.dist(a, b)
         dx, dz = (b[0] - a[0]) / far, (b[1] - a[1]) / far
         nx, nz = dz, -dx  # inwards
-        wide, high = round(far / 1.6), 7
+        wide, high = round(far / 1.6), 6
         for i in range(wide):
             for k in range(high):
-                corners = []
+                corners, colors = [], []
                 for u, v in ((i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1)):
                     t, y = -far / 2 + far * u / wide, canopy(far / 2 - far * u / wide) * v / high
                     deep = 0.30 + 1.6 * (v / high) ** 2 + 0.4 * math.sin(u * 2.4 + v * 1.7)
                     corners.append(((a[0] + b[0]) / 2 + dx * t - nx * deep, y, (a[1] + b[1]) / 2 + dz * t - nz * deep))
-                mesh.face(corners, shade(LEAF[(i + k * 3) % 4], r.uniform(0.18, 0.42)), normals=[(0, 1, 0)] * 4, uvs=[(0, 0)] * 4)
-        for _ in range(round(far * 27)):
-            t = r.uniform(-far / 2, far / 2)
-            y = 1.9 + (canopy(-t) - 1.5) * r.random() ** 0.85
-            deep = 0.05 + 1.6 * (y / 8.2) ** 2 * 0.9
+                    # In folds: dark where it lies deep, and lighter towards its top.
+                    colors.append(shade(THICKET, (0.45 + 0.75 * v / high) * (1.0 - 0.45 * math.sin(u * 2.4 + v * 1.7))))
+                mesh.face(corners, THICKET, normals=[(0, 1, 0)] * 4, uvs=[(1, 0)] * 4)
+                mesh.colors[-4:] = colors
+        for i in range(round(far * 12)):  # real leaves only where it ends, above and over the wall
+            t, above = r.uniform(-far / 2, far / 2), i % 8 > 0
+            y = canopy(-t) + r.uniform(-0.7, 0.05) if above else r.uniform(2.0, 2.9)
+            deep = 0.05 + 1.45 * (y / 8.2) ** 2
             root = ((a[0] + b[0]) / 2 + dx * t - nx * deep, y, (a[1] + b[1]) / 2 + dz * t - nz * deep)
-            long, wide, side = r.uniform(0.8, 2.0), r.uniform(0.07, 0.14), r.uniform(-0.55, 0.55)
-            up = r.uniform(-0.55, 0.25) if y < 6.5 else r.uniform(-0.2, 1.0)
-            out = 0.25 + 0.3 * r.random()
-            tip = (root[0] + (nx * out + dx * side) * long, root[1] + (up - 0.35) * long, root[2] + (nz * out + dz * side) * long)
-            bend = (root[0] + (nx * out * 0.8 + dx * side * 0.5) * long, root[1] + (up + 0.15) * long * 0.55, root[2] + (nz * out * 0.8 + dz * side * 0.5) * long)
-            color = shade(r.choice(LEAF), r.uniform(0.7, 1.5) * (0.55 + 0.09 * y))
-            c, s = dx * wide, dz * wide
-            left, right = (bend[0] - c, bend[1] + wide * 0.5, bend[2] - s), (bend[0] + c, bend[1] - wide * 0.5, bend[2] + s)
-            sways = 0.12 * long
+            long, side = r.uniform(0.35, 0.85), r.uniform(-0.6, 0.6)
+            up = r.uniform(-0.1, 1.0) if above else r.uniform(-0.9, -0.3)
+            tip = (root[0] + (nx * 0.3 + dx * side) * long, root[1] + up * long, root[2] + (nz * 0.3 + dz * side) * long)
+            w = r.uniform(0.035, 0.07)
+            bend = tuple((root[j] + tip[j]) / 2 for j in range(3))
+            left, right = (bend[0] - dx * w, bend[1] + w * 0.5, bend[2] - dz * w), (bend[0] + dx * w, bend[1] - w * 0.5, bend[2] + dz * w)
+            color, sways = shade(THICKET, r.choice((0.35, 0.5, 0.65, 0.8, 1.0))), 0.25 * long
             mesh.face([root, right, tip, left], color, normals=[(0, 1, 0)] * 4, uvs=[(0, 0), (0, sways * 0.6), (0, sways * 1.6), (0, sways * 0.6)])
-            mesh.colors[-4:] = [shade(color, 0.35), color, shade(color, 1.25), shade(color, 0.85)]
 
 
 def mound(art, piece):
@@ -705,7 +718,7 @@ def reeds():
                 up = (hy * t if piece.shape == "WEDGE" else hy) - 0.03
                 p = rotate(piece.rotation, (s * hx, up, t * hz))
                 clump(*(p[i] + piece.position[i] for i in (0, 2)), p[1] + piece.position[1], r.uniform(0.25, 0.5), 7, 0.16, low)
-    return mesh
+    return snapped(mesh, 128)
 
 
 SOLID = None
@@ -723,7 +736,7 @@ def inside_something(x, z, room=0.5):
     return False
 
 
-def cypress(art, x, z, high, r, tone):
+def cypress(art, x, z, high, r, tone, close):
     """Its foot spreads in the water, its branches lie in layers, and moss hangs from them."""
     bark = shade((0.105, 0.088, 0.068), tone)
     leaf = [shade(c, tone * 0.95) for c in LEAF]
@@ -731,7 +744,8 @@ def cypress(art, x, z, high, r, tone):
     art.put("plain", tube([(x, SINKS, z), (x + lean * 0.1, SINKS + high * 0.09, z), (x + lean * 0.4, high * 0.45, z), (x + lean, high * 0.97, z)], [w * 3.0, w * 1.2, w * 0.8, w * 0.2], bark, 6, caps=False))
     n = r.randint(9, 13)
     turn = r.uniform(0, math.tau)
-    m = Mesh()
+    leaves, moss = Mesh(), Mesh()
+    tufts, grid = (4, 32) if close else (3, 16)
     for i in range(n):
         t = 0.36 + 0.62 * (i + r.uniform(-0.3, 0.3)) / n
         turn += 2.4 + r.uniform(-0.5, 0.5)
@@ -739,33 +753,43 @@ def cypress(art, x, z, high, r, tone):
         s, c = math.sin(turn), math.cos(turn)
         root = (x + lean * t, high * t, z)
         tip = (root[0] + s * reach, root[1] + high * r.uniform(-0.03, 0.05), z + c * reach)
-        art.put("plain", tube([root, tip], [w * 0.35, w * 0.10], bark, 3, caps=False))
-        for k in range(5):  # tufts along the branch, each a few ragged leaves of its own
-            part = 0.35 + 0.16 * k + r.uniform(-0.05, 0.05)
+        art.put("plain", snapped(tube([root, tip], [w * 0.35, w * 0.10], bark, 3, caps=False), grid))
+        for k in range(tufts):  # along the branch, each a few ragged leaves of its own
+            part = 0.35 + 0.80 * k / tufts + r.uniform(-0.05, 0.05)
             px, py, pz = (root[j] + (tip[j] - root[j]) * part for j in range(3))
-            size = high * r.uniform(0.055, 0.095) * (1.25 - 0.4 * part)
-            tuft(m, px, py, pz, size, leaf[r.randrange(4)], r)
-            if r.random() < 0.55:  # moss
+            size = high * r.uniform(0.055, 0.095) * (1.25 - 0.4 * part) * (1.0 if close else 1.3)
+            tuft(leaves, px, py, pz, size, leaf[r.randrange(4)], r, 7 if close else 5)
+            if r.random() < 0.55 and high < 26:  # moss, where one can see it
                 b, long = r.uniform(0, math.tau), high * r.uniform(0.05, 0.13)
                 a1, a2 = math.sin(b) * size * 0.30, math.cos(b) * size * 0.30
                 mid = py - long * 0.35
-                m.face([(px - a1, py, pz - a2), (px + a1 * 0.5, mid, pz + a2 * 0.5), (px + a1 * 0.1, py - long, pz), (px - a1 * 1.1, mid * 0.6 + py * 0.4 - long * 0.2, pz - a2)],
+                moss.face([(px - a1, py, pz - a2), (px + a1 * 0.5, mid, pz + a2 * 0.5), (px + a1 * 0.1, py - long, pz), (px - a1 * 1.1, mid * 0.6 + py * 0.4 - long * 0.2, pz - a2)],
                        shade((0.13, 0.14, 0.095), tone * r.uniform(0.7, 1.1)))
-    art.put("plain", two_sided(m))
+    art.put("plain", snapped(leaves, grid))
+    art.put("plain", snapped(two_sided(moss), grid))
 
 
-def tuft(mesh, x, y, z, size, color, r):
-    """Flat and ragged, light on its top."""
-    n, start = 7, r.uniform(0, math.tau)
-    rim = []
+def snapped(mesh, steps):
+    """On a grid of so many steps a metre: nobody sees it, and it takes far less to send."""
+    mesh.positions = [tuple(round(v * steps) / steps for v in p) for p in mesh.positions]
+    mesh.uvs = [tuple(round(v * steps) / steps for v in uv) for uv in mesh.uvs]
+    return mesh
+
+
+def tuft(mesh, x, y, z, size, color, r, n):
+    """Flat and ragged, light on its top. Its faces share their corners: there are thousands."""
+    start = r.uniform(0, math.tau)
+    rim, tones = [], []
     for k in range(n):
         a, far = start + math.tau * k / n, size * (1.25 if k % 2 else 0.62) * r.uniform(0.75, 1.25)
+        tones.append(shade(color, r.choice((0.75, 0.9, 1.05, 1.2, 1.35))))
         rim.append((x + math.sin(a) * far, y - size * r.uniform(0.05, 0.40), z + math.cos(a) * far))
     top, low = (x, y + size * 0.42, z), (x, y - size * 0.18, z)
     for k in range(n):
-        p, q = rim[k], rim[(k + 1) % n]
-        mesh.face([top, p, q], shade(color, r.uniform(0.85, 1.25)), normals=[(0, 1, 0)] * 3)
-        mesh.face([low, q, p], shade(color, 0.35), normals=[(0, -1, 0)] * 3)
+        p, q = k, (k + 1) % n
+        mesh.face([top, rim[p], rim[q]], normals=[(0, 1, 0)] * 3, uvs=[(0, 0)] * 3)
+        mesh.colors[-3:] = [color, tones[p], tones[q]]
+        mesh.face([low, rim[q], rim[p]], shade(color, 0.35), normals=[(0, -1, 0)] * 3, uvs=[(0, 0)] * 3)
 
 
 def far_away():
@@ -780,7 +804,7 @@ def far_away():
             z = {0: NORTH + out, 1: NORTH + out - wide_z * along, 2: SOUTH - out, 3: SOUTH - out + wide_z * along}[side]
             if side == 3 and near < 60 and -30 < z < -5:
                 continue  # the sun looks in here, over the runway's end
-            cypress(art, x, z, r.uniform(*high), r, tone)
+            cypress(art, x, z, r.uniform(*high), r, tone, near < 20)
     # Lights that would lead an airliner in, sunk to their knees.
     for i in range(5):
         for x, s in ((EAST, 1), (WEST, -1)):
@@ -936,6 +960,8 @@ def build():
             art.put("steel", beam(piece.half, 0.03, shade(TEAL, 0.9), step=2.0), frame=piece)
         elif tag == "tower":
             tower(art, piece)
+        elif tag == "parapet":
+            art.put("paint", beam(piece.half, 0.03, YELLOW, step=2.4), frame=piece)
         elif tag == "tank":
             tank(art, piece)
         elif tag == "pad":

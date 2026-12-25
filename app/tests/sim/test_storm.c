@@ -168,11 +168,25 @@ static void test_it_jumps_to_who_is_near(void) {
     CHECK_NEAR(car(3)->health, whole, 0.01); // a shield keeps it off
 }
 
+// In the garage one looks at a car, and no storm carries it off meanwhile.
+static void test_it_rests_in_the_garage(void) {
+    sim_setup setup = {.arena = ARENA_GLADEPORT, .seed = 3, .ready = true};
+    sim_start(&setup);
+    memset(seen, 0, sizeof seen);
+    storm_now now;
+    for (uint32_t t = 0; t <= storm()->every; ++t) {
+        CHECK(!storm_look(match(), &now));
+        run(1);
+    }
+    CHECK(seen[SIM_EVENT_STORM] == 0 && seen[SIM_EVENT_CHARGE] == 0 && seen[SIM_EVENT_BOLT] == 0);
+}
+
 int main(void) {
     test_it_warns();
     test_it_carries_off_who_is_in_the_air();
     test_it_strikes_the_highest();
     test_it_can_be_passed_on_until_it_settles();
     test_it_jumps_to_who_is_near();
+    test_it_rests_in_the_garage();
     return check_report();
 }

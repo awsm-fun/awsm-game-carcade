@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boltLine, Stuck } from '../hud.js';
+import { ARENA } from '../layout.js';
+import { boltLine, howLine, Stuck } from '../hud.js';
 
 test('whoever gets nowhere with a boss gets a hint, also after a countdown', () => {
   const stuck = new Stuck();
@@ -20,4 +21,11 @@ test('whoever the lightning is on hears what to do while there is time', () => {
   assert.equal(boltLine(2.6), 'Lightning in 3: get down');
   assert.equal(boltLine(0.6), 'Lightning in 1: get down');
   assert.equal(boltLine(0.4), 'Hold on');
+});
+
+test('one falls into the deep, but into the mud at the airfield', () => {
+  const falls = [...Array(40).keys()].filter((by) => howLine(by, ARENA.BOARDWALK) !== howLine(by, ARENA.GLADEPORT));
+  assert.equal(falls.length, 1);
+  assert.equal(howLine(falls[0], ARENA.DRYDOCK), 'into the deep');
+  assert.equal(howLine(falls[0], ARENA.GLADEPORT), 'into the mud');
 });

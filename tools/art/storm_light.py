@@ -37,5 +37,6 @@ def light(scene):
     }
     scene.sun(SUN_YAW, SUN_UP, (1.0, 0.60, 0.26), 9.0, resolution=2048, max_distance=90.0, cascade_count=2,
               cascade_split_lambda=0.75)
-    # The lightning. Dark until the game makes it flash.
-    scene.sun(40, 62, (0.72, 0.84, 1.0), 0.0, name="flash", cast=False)
+    # The lightning. Until it flashes, a little of it is the sky's own light: without that,
+    # nobody sees in the shade where one can drive. As in storm_view.c.
+    scene.sun(40, 62, (0.72, 0.84, 1.0), 2.6, name="flash", cast=False)

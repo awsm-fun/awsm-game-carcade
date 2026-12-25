@@ -26,7 +26,7 @@ static const struct {
     [ARENA_PROVING] = {{0.0f, 0.0f, 0.0f}, 1.35f},
     [ARENA_NEON_MILE] = {{-46.0f, 0.0f, 9.0f}, 1.57f},
     [ARENA_DRYDOCK] = {{-62.0f, 0.0f, 0.0f}, 0.45f},
-    [ARENA_GLADEPORT] = {{-44.0f, 0.0f, 6.0f}, -1.0f},
+    [ARENA_GLADEPORT] = {{-44.0f, 0.0f, -44.0f}, -2.32f},
 };
 
 // How each car shows its move. Metres and degrees, as my car sees them.

@@ -29,7 +29,7 @@ static const char *const SCENES[ARENA_COUNT] = {
 };
 
 // The order in which Arcade goes through them; it can begin with any. The night comes last.
-static const uint8_t STAGES[] = {ARENA_BOARDWALK, ARENA_DRYDOCK, ARENA_NEON_MILE};
+static const uint8_t STAGES[] = {ARENA_BOARDWALK, ARENA_DRYDOCK, ARENA_GLADEPORT, ARENA_NEON_MILE};
 
 // Who waits there at the end.
 static const uint8_t BOSSES[ARENA_COUNT] = {[ARENA_BOARDWALK] = SIM_BOSS_CLAW,

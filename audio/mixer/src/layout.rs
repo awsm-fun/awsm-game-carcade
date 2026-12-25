@@ -38,7 +38,7 @@ pub mod game_cue {
     pub const OTHER: u32 = 1;
     pub const NORMAL: u32 = 2;
     pub const MADE_OF: u32 = 5;
-    pub const BOUNCE: u32 = 39;
+    pub const BOUNCE: u32 = 42;
 }
 pub mod sim_points {
     pub const DOUBLE_FOR: u32 = 60;
@@ -122,6 +122,8 @@ pub mod sim_event {
     pub const CLOSE: u32 = 35;
     pub const CRANE: u32 = 36;
     pub const GRAB: u32 = 37;
+    pub const CHARGE: u32 = 40;
+    pub const BOLT: u32 = 41;
 }
 pub mod sim_boss {
     pub const CLAW: u32 = 1;

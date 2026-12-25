@@ -172,14 +172,14 @@ typedef struct game_state {
     int wheel;                    // -1, 0, 1
 
     // Gladeport's weather (storm_view.c).
-    float wind;                  // how hard it blows, 0 .. 1,
-    vec3 blows;                  // and the same with its way
-    float rain;                  // how much of it there is, 0 .. 1
-    vec3 rain_eye, rain_gone;    // where the camera was, and how far the wind has carried it
-    float flash;                 // 1 .. 0, after lightning
-    vec3 lurks;                  // where the eyes in the mud are,
-    float lurks_deep;            // and whether one sees them: 0 .. 1, not
-    int bite;                    // steps left of it
+    float wind;               // how hard it blows, 0 .. 1,
+    vec3 blows;               // and the same with its way
+    float rain;               // how much of it there is, 0 .. 1
+    vec3 rain_eye, rain_gone; // where the camera was, and how far the wind has carried it
+    float flash;              // 1 .. 0, after lightning
+    vec3 lurks;               // where the eyes in the mud are,
+    float lurks_deep;         // and whether one sees them: 0 .. 1, not
+    int bite;                 // steps left of it
     vec3 bite_at;
     float bite_yaw;
 

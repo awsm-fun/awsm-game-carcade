@@ -66,7 +66,7 @@ def build():
     for x in (WEST - 2, EAST):
         a.box(x, x + 2, DEEP, 9, SOUTH, NORTH, CONCRETE, "edge")
         a.box(x, x + 2, 9, SKY, SOUTH, NORTH, CONCRETE, "sky")
-    for x in ((bx0, CAUSEWAYS[0][0]), (CAUSEWAYS[0][1], -14), (6, CAUSEWAYS[1][0]), (CAUSEWAYS[1][1], bx1)):  # open where one lands
+    for x in ((bx0, CAUSEWAYS[0][0]), (CAUSEWAYS[0][1], CAUSEWAYS[1][0]), (CAUSEWAYS[1][1], bx1)):
         a.wall((x[0], bz1 + 0.3), (x[1], bz1 + 0.3), 0, 0.9, 0.5, CONCRETE, "kerb")
     for x in ((bx0, CAUSEWAYS[0][0]), (CAUSEWAYS[0][1], -8), (CAUSEWAYS[1][1], bx1)):
         a.wall((x[0], bz0 - 0.3), (x[1], bz0 - 0.3), 0, 0.9, 0.5, CONCRETE, "kerb")
@@ -74,14 +74,16 @@ def build():
     for x in (bx0, bx1):
         a.wall((x, bz0), (x, bz1), 0, 0.9, 0.5, CONCRETE, "kerb")
     for x in sum(CAUSEWAYS, ()):  # open in the middle, to push someone off
-        for z in ((bz0, bz0 + 3), (bz1 - 3, bz1)):
+        for z in ((bz0, bz0 + 5.5), (bz1 - 5.5, bz1)):
             a.wall((x, z[0]), (x, z[1]), 0, 0.9, 0.5, CONCRETE, "kerb")
     a.wall((ARM[0], ARM[2]), (ARM[1], ARM[2]), 0, 0.9, 0.5, CONCRETE, "kerb")
 
     # ── The runway: where it is broken, its ends stick up ──
     middle = sum(RUNWAY) / 2
     for x, yaw in ((ARM[0] - 4.5, 90), (ARM[1] + 4.5, -90)):
-        a.ramp(x, 0, (SOUTH + ARM[2]) / 2, yaw, ARM[2] - SOUTH, 9, 1.9, CONCRETE, "lip")
+        a.ramp(x, 0, (SOUTH + RUNWAY[1]) / 2, yaw, RUNWAY[1] - SOUTH, 9, 1.9, CONCRETE, "lip")
+    for x in ARM[:2]:  # beside the runway nobody is fast enough
+        a.wall((x, RUNWAY[1]), (x, ARM[2]), 0, 0.9, 0.5, CONCRETE, "kerb")
     for x, yaw in ((EAST - 4, 90), (WEST + 4, -90)):  # to swing around at its ends
         a.ramp(x, 0, middle, yaw, 20, 8, 3.2, SAND, "bank")
     for x, side in ((WEST, 1), (EAST, -1)):  # nobody gets stuck in a corner
@@ -111,6 +113,7 @@ def build():
     a.box(hx0, hx1, top - 0.5, top, hz, NORTH, METAL, "hangar_roof")
     for x in ((hx0, -12), (-3, hx1)):
         a.box(*x, 0, top - 0.5, hz, hz + 0.5, METAL, "hangar_wall")
+    a.wall((hx0, hz + 0.2), (hx1, hz + 0.2), top, 0.7, 0.4, METAL, "parapet")  # or they drive into the bog
     a.ramp((hx0 + hx1) / 2, top, NORTH - 2.5, 0, hx1 - hx0, 5, 2.6, METAL, "hangar_bank")  # catches who jumps too far
     a.slab((hx0 + 0.1, top, 51), (hx0 - 20, 0, 51), 9, 0.5, METAL, "gangway")
     a.ramp(hx0 - 15, 0, 51, 90, 8.8, 10, 2.45, METAL, "gangway_foot")
@@ -157,13 +160,13 @@ def build():
         a.prop("BARREL", x + 0.3, y + 0.56, z + 0.95)
 
     # ── Things to pick up: weak ones on the way, good ones where it costs you ──
-    for x, z in ((-50, -45), (-20, -36), (24, -45), (56, -45), (-75, 0), (-44, 10), (-30, 29), (27, 29), (40, 2), (68, -14), (56, 38), (-66, 42),
+    for x, z in ((-54, -35.5), (-20, -36), (24, -45), (56, -45), (-75, 0), (-44, 10), (-30, 29), (27, 29), (40, 2), (68, -14), (56, 38), (-66, 42),
                  (-36, 42), (32, 42), (58, 18), (0, -14)):
         a.pickup(x, 0, z)
     a.pickup(*on_plane(6, 0)[:1], 0, on_plane(6, 0)[1])  # in the airliner
     a.pickup(-7, 0, 52)  # in the hangar
     a.pickup(-7, HANGAR[3], 48, good=True)  # where a good jump ends
-    a.pickup(on_plane(13, 0)[0], BODY, on_plane(13, 0)[1], good=True)
+    a.pickup(on_plane(WING, 17)[0], BODY + (HIGH - BODY) * (17 - root) / (TIP - root), on_plane(WING, 17)[1], good=True)  # up the wing
     a.pickup(-64, TERMINAL[4], 0, good=True)
     a.pickup(65, PAD[4], 51, good=True)
 

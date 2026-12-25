@@ -661,6 +661,12 @@ body:not([data-screen='play']) .match {
   --sea: linear-gradient(180deg, #8b8f8e 0%, #4a4a58 26%, var(--plum) 76%);
 }
 
+#loading[data-scene='gladeport'] {
+  --sun: #ffd27a;
+  --sky: linear-gradient(180deg, #0b1614 0%, #16302a 38%, #35463a 55%, #b8742c 66%, #f2b04a 74%);
+  --sea: linear-gradient(180deg, #7a4a1e 0%, #241d10 26%, #0c0f0a 76%);
+}
+
 /* The sun, low over the horizon, and what lies below it. */
 #loading::before {
   content: '';

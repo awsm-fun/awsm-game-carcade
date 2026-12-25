@@ -362,8 +362,31 @@ return VertexDisplaceOutput(p + vec3<f32>(bend.x, -0.45 * dot(bend, bend) / max(
 """
 
 REEDS = """
-let c = material_vertex_color(input, 0u).rgb;
+var c = material_vertex_color(input, 0u).rgb;
 let v = input.surface_to_camera;
+if (material_uv(input, 0u).x > 0.5) {
+    // The thicket over the walls: small leaves in three layers, the lighter ones in front.
+    // Far away they are only its colour.
+    let away = length(camera_from_raw(camera_raw).position - input.world_position);
+    var p = vec2<f32>(input.world_position.x + input.world_position.z, input.world_position.y);
+    p += 0.13 * vec2<f32>(sin(p.y * 2.3 + p.x * 0.7), sin(p.x * 1.9 - p.y * 0.8)); // or one sees their rows
+    let clump = 0.5 + 0.5 * sin(p.x * 0.8 + 1.7 * sin(p.y * 0.9)) * sin(p.y * 1.3 + 2.1 * sin(p.x * 0.37));
+    var leaves = 0.12;
+    for (var i = 0; i < 3; i = i + 1) {
+        let g = (p + f32(i) * vec2<f32>(0.37, 0.21)) * array<f32, 3>(2.0, 2.6, 3.1)[i];
+        let cell = floor(g);
+        let dice = fract(sin(vec3<f32>(dot(cell, vec2<f32>(12.99, 78.23)), dot(cell, vec2<f32>(39.35, 11.14)), dot(cell, vec2<f32>(73.16, 52.24))) + f32(i)) * 43758.5453);
+        let turn = (dice.z - 0.5) * 2.6;
+        let d = fract(g) - 0.5 - (dice.xy - 0.5) * 0.42;
+        let q = vec2<f32>(d.x * cos(turn) - d.y * sin(turn), d.x * sin(turn) + d.y * cos(turn));
+        let part = clamp(q.y / 0.84 + 0.5, 0.0, 1.0);
+        let wide = 0.21 * sin(3.1416 * sqrt(part));
+        let leaf = smoothstep(0.0, 0.03 + away * 0.004, wide - abs(q.x));
+        let light = (0.30 + 0.32 * f32(i)) * (0.6 + 0.8 * dice.x) * (0.75 + 0.5 * step(0.0, q.x));
+        leaves = mix(leaves, light, leaf);
+    }
+    c *= mix(leaves, 0.42, smoothstep(18.0, 60.0, away)) * (0.55 + 0.6 * clump);
+}
 var light = sample_ibl_diffuse(vec3<f32>(0.0, 1.0, 0.0));
 let info = get_lights_info();
 for (var i = 0u; i < info.n_lights; i = i + 1u) {
@@ -475,7 +498,7 @@ return OpaqueShadingOutput(color * light * (1.0 - mirror) + sky * mirror + glint
 
 
 def add_weather(scene):
-    lit = ["vertex_color", "ibl", "camera", "frame_globals"]
+    lit = ["vertex_color", "textures", "ibl", "camera", "frame_globals"]
     zeros = lambda names: [(name, "f32", 0.0) for name in names.split()]
     return {
         "reeds": scene.shader("reeds", REEDS, zeros("wind_x wind_z"), lit, ["view_dir"], double_sided=True, vertex=REEDS_VERTEX),

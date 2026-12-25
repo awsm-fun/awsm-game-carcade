@@ -475,6 +475,24 @@ test('the Drydock comes after Neon Mile, and can be played', async ({ page }) =>
   expect(problems).toEqual([]);
 });
 
+test('Gladeport comes last, and can be played', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
+  page.on('pageerror', (e) => problems.push(e.message));
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  const arena = page.getByRole('button', { name: /^Arena/ });
+
+  await page.goto(GAME);
+  await screen('title');
+  for (let i = 0; i < 3; i++) await arena.click();
+  await expect(arena).toContainText('Gladeport');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.locator('#loading .subtitle')).toHaveText('Gladeport');
+  await screen('play');
+  await expect(page.locator('.match-clock')).toHaveText(/2:5\d/, { timeout: 15_000 });
+  expect(problems).toEqual([]);
+});
+
 // Choosing a car with the keys and with the mouse, driving it, and finding it again later.
 test('the garage: another car, and it is remembered', async ({ page }) => {
   const problems: string[] = [];
