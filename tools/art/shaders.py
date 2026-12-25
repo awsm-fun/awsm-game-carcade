@@ -154,13 +154,19 @@ return TransparentShadingOutput(vec4<f32>(mix(smoke, fire, glow) * alpha, alpha)
 
 # The light over a pickup. It only adds, and is gone where one looks through its edge.
 BEAM = """
-let up = material_uv(input, 0u).y;
+let uv = material_uv(input, 0u);
+let up = uv.y;
 let c = material_vertex_color(input, 0u).rgb;
 let facing = abs(dot(normalize(input.world_normal), input.surface_to_camera));
 // Not in the way when it stands between the camera and one's own car.
 let away = length(camera_from_raw(camera_raw).position - input.world_position);
-let left = pow(1.0 - up, 1.6) * pow(facing, 2.5) * smoothstep(5.0, 13.0, away);
-return TransparentShadingOutput(vec4<f32>(c * left * 0.40, 0.0));
+let open = max(smoothstep(5.0, 13.0, away), input.material.close);
+// Or it lies on a wall, and is as bright from everywhere.
+let side = mix(pow(facing, 2.5), pow(sin(3.1416 * clamp(uv.x, 0.0, 1.0)), 2.0), input.material.wall);
+let left = pow(1.0 - up, 1.6) * side * open;
+// In white air light alone is not to be seen: there it also covers what is behind it.
+let hides = left * input.material.cover;
+return TransparentShadingOutput(vec4<f32>(c * left * (0.40 * input.material.strength + hides), hides));
 """
 
 FX_UNIFORMS = [
@@ -305,6 +311,40 @@ return TransparentShadingOutput(vec4<f32>(mix(water, white, foam) * alpha, alpha
 """
 
 
+# What moves by itself in the wind. Gulls: a mesh of birds around one point, each with
+# three random numbers as its normal. A flag hangs along +X. A lamp turns its light around.
+ALIVE_VERTEX = """
+let m = input.material;
+let time = input.globals.time;
+let p = input.position;
+if (m.lamp > 0.0) { return VertexDisplaceOutput(p, input.normal, input.tangent); }
+if (m.flag > 0.0) {
+    let wave = sin(p.x * 2.6 - time * 5.0) * 0.16 + sin(p.x * 1.1 - time * 3.1 + p.y) * 0.12;
+    return VertexDisplaceOutput(p + vec3<f32>(0.0, -0.05 * p.x * p.x, wave * min(p.x, 1.6)), input.normal, input.tangent);
+}
+let dice = input.normal * 0.5 + 0.5;
+let turn = dice.y * 6.28 + time * (0.16 + 0.12 * dice.x);
+let far = 9.0 + 17.0 * dice.z;
+// They beat their wings for a while, and glide for a while.
+let beats = smoothstep(-0.3, 0.4, sin(time * 0.7 + dice.y * 40.0));
+let wing = abs(p.x);
+let q = vec3<f32>(p.x, p.y + wing * (0.16 + beats * 0.55 * sin(time * (8.0 + 3.0 * dice.x) + dice.z * 9.0)) + 0.30 * p.x, p.z);
+let ahead = vec3<f32>(-sin(turn), 0.0, cos(turn));
+let out = vec3<f32>(cos(turn), 0.0, sin(turn));
+let at = out * far + vec3<f32>(0.0, 5.0 * dice.x + 1.2 * sin(time * 0.4 + dice.y * 11.0), 0.0);
+return VertexDisplaceOutput(at + out * q.x + ahead * q.z + vec3<f32>(0.0, q.y, 0.0), input.normal, input.tangent);
+"""
+
+ALIVE = """
+let c = material_vertex_color(input, 0u).rgb;
+if (input.material.lamp > 0.0) {
+    let time = frame_globals_from_raw(frame_globals_raw).time;
+    return OpaqueShadingOutput(c * (0.7 + input.material.lamp * pow(max(sin(time * 4.2 + input.world_position.z), 0.0), 8.0)), 1.0);
+}
+return OpaqueShadingOutput(c * sample_ibl_diffuse(vec3<f32>(0.0, 1.0, 0.0)) * 1.3, 1.0);
+"""
+
+
 def add(scene):
     lit = ["vertex_color", "textures", "camera", "frame_globals"]
     return {
@@ -316,9 +356,11 @@ def add(scene):
                              ["vertex_color", "ibl"], ["normals"], vertex=ROPE_VERTEX),
         "shield": scene.shader("shield", SHIELD, [("color", "color3", [0.10, 0.75, 1.0]), ("strength", "f32", 3.0)], lit,
                                ["normals", "view_dir"], alpha="blend", double_sided=True),
-        "beam": scene.shader("beam", BEAM, [], lit, ["normals", "view_dir"], alpha="blend", double_sided=True),
+        "beam": scene.shader("beam", BEAM, [("strength", "f32", 1.0), ("cover", "f32", 0.0), ("close", "f32", 0.0), ("wall", "f32", 0.0)], lit,
+                             ["normals", "view_dir"], alpha="blend", double_sided=True),
         "wave": scene.shader("wave", WAVE, [("whole", "f32", 1.0), ("reach", "f32", 1.0), ("high", "f32", 1.0), ("left", "f32", 1.0)],
                              lit, ["normals", "view_dir"], alpha="blend", double_sided=True, vertex=WAVE_VERTEX),
         "pool": scene.shader("pool", POOL, [("age", "f32", 0.5)], lit, ["normals", "view_dir"], alpha="blend", double_sided=True, vertex=POOL_VERTEX),
+        "alive": scene.shader("alive", ALIVE, [("flag", "f32", 0.0), ("lamp", "f32", 0.0)], ["vertex_color", "ibl", "frame_globals"], double_sided=True, vertex=ALIVE_VERTEX),
         "skid": scene.shader("skid", SKID, [("age", "f32", 0.0)], lit, alpha="blend"),
     }

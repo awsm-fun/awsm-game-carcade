@@ -181,6 +181,28 @@ def asphalt(size=1024):
     return base, height, 1 - crack * 0.4, rough, np.zeros_like(tone)
 
 
+def ribbed(size=512):
+    """Corrugated steel, as wide and as high as a container: ten ribs, dents, and rust that
+    runs down and gathers at the bottom."""
+    rng = np.random.default_rng(83)
+    v, u = np.mgrid[0:size, 0:size].astype(np.float32) / size
+    big, mid, fine = fbm(rng, size, 3, 3, 4), fbm(rng, size, 14, 14, 4, 0.6), fbm(rng, size, 60, 60, 3)
+    wave = np.abs((u * 10) % 1 * 2 - 1)
+    rib = smooth(0.28, 0.62, wave)
+    runs = smooth(0.52, 0.80, fbm(rng, size, 70, 2, 3, 0.6))
+    low = smooth(0.72, 1.0, v + 0.25 * (mid - 0.5)) + 0.6 * smooth(0.06, 0.0, v)
+    chip = smooth(0.66, 0.70, mid * 0.6 + big * 0.35 + 0.16 * low)
+    tone = 0.84 + 0.16 * (big - 0.5) + 0.08 * (mid - 0.5) + 0.05 * (rib - 0.5)
+    base = tone[..., None] * color(1.0, 0.99, 0.97)
+    base = mix(base, base * color(0.66, 0.52, 0.42), np.clip(runs * (0.25 + 0.5 * low) + 0.35 * low, 0, 0.8))
+    rust = (0.45 + 0.6 * (fine - 0.3))[..., None] * color(0.62, 0.36, 0.22)
+    base = mix(base, rust, chip)
+    dents = fbm(rng, size, 4, 4, 2)
+    height = rib * 5.0 + dents * 3.0 + (1 - chip) * 0.3
+    rough = 0.46 + 0.16 * (mid - 0.5) + 0.22 * runs * low + 0.36 * chip
+    return base, height, 0.86 + 0.14 * rib - 0.1 * chip, rough, np.zeros_like(u)
+
+
 def weather(size=512):
     """Neutral is mid-grey. Green is roughness: dark spots are wet."""
     rng = np.random.default_rng(41)
@@ -219,7 +241,8 @@ def save(name, picture, srgb=False, quality=180):
 
 
 def main(only):
-    for name, make in (("planks", planks), ("concrete", concrete), ("paint", paint), ("asphalt", asphalt)):
+    for name, make in (("planks", planks), ("concrete", concrete), ("paint", paint), ("asphalt", asphalt),
+                       ("ribbed", ribbed)):
         if only and name not in only:
             continue
         base, height, occlusion, rough, metal = make()

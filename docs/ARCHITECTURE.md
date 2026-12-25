@@ -5,7 +5,7 @@ server is in [MULTIPLAYER.md](MULTIPLAYER.md), and why the game is the way it is
 [GAME.md](GAME.md). The runtime's finer points are in
 [TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
 
-The game is a match against three bots or three other people, with eight cars and two
+The game is a match against three bots or three other people, with eight cars and three
 arenas.
 
 ## The idea
@@ -282,6 +282,14 @@ can push: it wrecks the car it meets, or throws it if that has a shield, and the
 to whoever last hit that car, as for a fall. Four seconds before it comes in there is an
 event, and from then on the lamps along the rails flash and the gates open. Bots know the
 timetable, and the good ones look at it sooner.
+
+The Drydock has a crane (`crane.c`), and when it does what follows from the tick as well.
+Every twenty seconds it looks where the most cars are, goes to the mark nearest to them,
+grabs what stands on it, cars and crates, carries it across the port and lets go, three
+times in seven over the empty dock. The mark lights up four seconds before. Which mark it
+is belongs to the match, so it is saved and goes back with everything else. What it holds hangs on ropes in the physics: whoever is carried can swing, aim and
+shoot, and can be shot. A car that it drops into the dock has fallen, and the points go to
+whoever hit that car last.
 
 An arena can have a boss, which comes in Arcade when its three minutes are over: two more
 minutes in the same place, with the same rivals and everyone's points. A boss is a short

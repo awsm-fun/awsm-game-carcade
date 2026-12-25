@@ -456,6 +456,25 @@ test('sound that does not load is only missing', async ({ page }) => {
   expect(said).toEqual([expect.stringContaining('No sound: CompileError')]);
 });
 
+test('the Drydock comes after Neon Mile, and can be played', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(m.text()));
+  page.on('pageerror', (e) => problems.push(e.message));
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  const arena = page.getByRole('button', { name: /^Arena/ });
+
+  await page.goto(GAME);
+  await screen('title');
+  await arena.click();
+  await arena.click();
+  await expect(arena).toContainText('The Drydock');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.locator('#loading .subtitle')).toHaveText('The Drydock');
+  await screen('play');
+  await expect(page.locator('.match-clock')).toHaveText(/2:5\d/, { timeout: 15_000 });
+  expect(problems).toEqual([]);
+});
+
 // Choosing a car with the keys and with the mouse, driving it, and finding it again later.
 test('the garage: another car, and it is remembered', async ({ page }) => {
   const problems: string[] = [];
@@ -558,21 +577,21 @@ test('the results lead to the next arena', async ({ page }) => {
     }, { stage, stages, points, next, match, paths: ['./screens.js', './layout.js'] });
   const mine = page.locator('#mine');
 
-  await results(1, 2, 700, 2);
-  await expect(mine).toContainText('Stage 1 of 2: The Boardwalk');
+  await results(1, 3, 700, 3);
+  await expect(mine).toContainText('Stage 1 of 3: The Boardwalk');
   await expect(mine).toContainText('Your points so far: 700');
   await expect(mine.locator('input')).toHaveCount(0); // not a high score yet
-  await expect(mine.getByRole('button', { name: 'On to Neon Mile' })).toBeFocused();
+  await expect(mine.getByRole('button', { name: 'On to The Drydock' })).toBeFocused();
   await page.keyboard.press('Enter');
   const next = await page.evaluate(async (path) => (await import(path)).MENU.NEXT as number, './layout.js');
   expect(await page.evaluate(() => (window as any).sent)).toEqual([next]);
   // But no arena comes: the way ends here, and what one has counts.
   await results(1, 1, 700, -1, 2);
-  await expect(mine.getByRole('button', { name: 'On to Neon Mile' })).toHaveCount(0);
+  await expect(mine.getByRole('button', { name: 'On to The Drydock' })).toHaveCount(0);
   await expect(mine.locator('input')).toBeFocused();
   await expect(mine.getByRole('button', { name: 'Play again' })).toBeVisible();
 
-  await results(2, 2, 1150, -1);
+  await results(3, 3, 1150, -1);
   await expect(mine).toContainText('Your points: 1150');
   await expect(mine.locator('input')).toBeFocused();
   await expect(mine.getByRole('button', { name: 'Play again' })).toBeVisible();

@@ -13,6 +13,7 @@
 #include "sim/arena.h"
 #include "sim/boss.h"
 #include "sim/cars.h"
+#include "sim/crane.h"
 #include "sim/drive.h"
 #include "sim/special.h"
 #include "sim/tram.h"
@@ -92,7 +93,9 @@ static const char *const PICKUP_NODES[SIM_PICKUP_KINDS] = {
 static const vec3 CAROUSEL = {-22.0f, 0.0f, 24.0f};
 constexpr float CAROUSEL_SPEED = 0.42f;
 
-constexpr float GATE_LIFT = 4.1f; // m, as high as the gates of the tram are
+constexpr float CRANE_BEAM = 27.0f; // m, where the cables come out of its trolley
+constexpr float CRANE_TOP = 0.9f;   // and where they end, on the magnet
+constexpr float GATE_LIFT = 4.1f;   // m, as high as the gates of the tram are
 
 static vec3 to_vec3(b3Vec3 v) {
     return (vec3){v.x, v.y, v.z};
@@ -276,6 +279,44 @@ static void step_runaway(runtime_state *runtime, game_state *game) {
     }
 }
 
+static void step_crane(runtime_state *runtime, bool teleport) {
+    crane_now now;
+    if (!crane_look(sim_get(), &now)) {
+        return;
+    }
+    vec3 magnet = to_vec3(now.magnet);
+    vec3 trolley = {magnet.x, CRANE_BEAM, magnet.z};
+    const quat down = quat_from_axis_angle((vec3){1.0f, 0.0f, 0.0f}, 0.5f * MATH3D_PI);
+    runtime_set_pose(runtime, SLOT_BRIDGE, (vec3){magnet.x, 0.0f, 0.0f}, quat_identity(), teleport);
+    runtime_set_pose(runtime, SLOT_TROLLEY, trolley, quat_identity(), teleport);
+    runtime_set_pose(runtime, SLOT_CABLES, trolley, down, teleport);
+    runtime_set_slot_uniform(runtime, SLOT_CABLES, "long", CRANE_BEAM - CRANE_TOP - magnet.y);
+    runtime_set_pose(runtime, SLOT_MAGNET, magnet, quat_identity(), teleport);
+
+    // One always sees where it goes next. Lit, it blinks, faster towards the end.
+    bool marked = now.chosen && now.until > 0.0f;
+    if (marked != runtime_get_slot(runtime, SLOT_MARK)->active) {
+        show(runtime, SLOT_MARK, marked ? "crane_mark" : nullptr, to_vec3(now.from),
+             quat_identity());
+    }
+    if (marked) {
+        // A rewind may have changed which one it is.
+        runtime_set_pose(runtime, SLOT_MARK, to_vec3(now.from), quat_identity(), true);
+        float beat = now.until > 1.5f ? 0.5f : 0.2f;
+        bool on = now.warns && fmodf(now.until, beat) > 0.4f * beat;
+        runtime_set_slot_uniform(runtime, SLOT_MARK, "strength", on ? 5.0f : 0.8f);
+    }
+}
+
+static void begin_crane(runtime_state *runtime) {
+    static const char *const PARTS[] = {"crane_bridge", "crane_trolley", "crane_cables",
+                                        "crane_magnet"};
+    for (uint32_t i = 0; i < 4; ++i) {
+        runtime_spawn_node(runtime, SLOT_BRIDGE + i, PARTS[i], (vec3){}, quat_identity());
+    }
+    runtime_release_slot(runtime, SLOT_MARK);
+}
+
 // What moves in an arena besides the match.
 static void step_scenery(runtime_state *runtime, game_state *game, bool teleport) {
     if (sim_get()->arena == ARENA_BOARDWALK) {
@@ -286,6 +327,7 @@ static void step_scenery(runtime_state *runtime, game_state *game, bool teleport
             runaway_step(runtime, game, teleport);
             step_runaway(runtime, game);
         }
+        step_crane(runtime, teleport);
     }
 }
 
@@ -363,6 +405,8 @@ void view_begin(runtime_state *runtime, game_state *game) {
     } else if (match->arena == ARENA_NEON_MILE) {
         begin_tram(runtime);
         runaway_begin(runtime, game);
+    } else if (match->arena == ARENA_DRYDOCK) {
+        begin_crane(runtime);
     }
     step_scenery(runtime, game, true);
 }
@@ -794,7 +838,7 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
             break;
         }
         case SIM_EVENT_WRECK:
-            if ((int)event->value != SIM_BY_FALL) {
+            if ((int)event->value != SIM_BY_FALL || arena_get_spec(match->arena)->dry) {
                 add_puff(runtime, game, "fx_blast", to_vec3(event->where), 1.7f, 120);
             } else {
                 add_puff(runtime, game, "fx_splash",
@@ -960,7 +1004,7 @@ static void step_burns(runtime_state *runtime, game_state *game) {
         const car_spec *spec = car_get_spec(car->kind);
         float whole = spec->health;
         uint8_t burns = NOTHING;
-        if (car->position.y < water() + 2.0f) {
+        if (car->position.y < water() + 2.0f && !arena_get_spec(sim_get()->arena)->dry) {
             burns = NOTHING; // the water puts it out
         } else if (car->wrecked > 0) {
             burns = FIRE;

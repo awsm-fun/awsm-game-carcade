@@ -5,6 +5,8 @@
 
 #include <math.h>
 
+#include "sim/arena.h"
+#include "sim/crane.h"
 #include "sim/drive.h"
 #include "sim/jackpot.h"
 #include "sim/special.h"
@@ -182,6 +184,7 @@ void fight_wreck(sim_match *m, int victim, int by, sim_how how, sim_events *even
     if (by < 0 && car->last_by >= 0 && m->tick - car->last_tick < BLAME) {
         by = car->last_by;
     }
+    crane_let_go(m, victim, events);
     car->wrecked = WRECKED;
     car->health = 0.0f;
     car->shield = 0;
@@ -200,7 +203,7 @@ void fight_wreck(sim_match *m, int victim, int by, sim_how how, sim_events *even
                          .where = car->position,
                          .normal = b3Vec3_axisY});
     count_wreck(m, victim, by, how, events);
-    if (how != SIM_BY_FALL) {
+    if (how != SIM_BY_FALL || arena_get_spec(m->arena)->dry) {
         b3Vec3 up = {0.0f, 7.0f * car_get_spec(car->kind)->mass, 0.0f};
         b3Pos at = b3OffsetPos(b3Body_GetWorldCenter(car->body),
                                b3RotateVector(car->rotation, (b3Vec3){0.5f, 0.0f, 0.6f}));
@@ -1016,6 +1019,9 @@ void fight_rams(sim_match *m, const b3Vec3 before[SIM_CARS], const sim_events *h
                 continue; // a burnt-out hull is only in the way
             }
             m->cars[a].touched[b] = m->cars[b].touched[a] = 30;
+            if (crane_holds(m, a) && crane_holds(m, b)) {
+                continue; // they swing against each other
+            }
             // Any shove counts, if it ends in the sea.
             m->cars[a].last_by = (int8_t)find_shover(m, a, b);
             m->cars[b].last_by = (int8_t)find_shover(m, b, a);

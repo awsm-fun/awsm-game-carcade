@@ -654,5 +654,6 @@ int main(void) {
     test_a_bomb_rides_along();
     test_saves_fit(ARENA_BOARDWALK);
     test_saves_fit(ARENA_NEON_MILE);
+    test_saves_fit(ARENA_DRYDOCK);
     return check_report();
 }

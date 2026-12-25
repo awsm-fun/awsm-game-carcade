@@ -3,9 +3,11 @@
 Eight ridiculous cars, big weapons, and no game server: a car combat game for the
 browser, played straight between the players. [Play it](https://awsm.fun/games/carcade/).
 
-Play Arcade, against three bots: three minutes on a pier at golden hour, three on a hotel
-strip after the rain with a tram that doesn't stop, each with a boss at the end. Or play five
-minutes against whoever is online, or friends you send a link.
+Play Arcade, against three bots: three minutes on a pier at golden hour, three in a
+container port in the morning haze, where a crane picks up whoever stands on its marks, and
+three on a hotel strip after the rain with a tram that doesn't stop. The pier and the strip
+have a boss at the end. Or play five minutes against whoever is online, or friends you send
+a link.
 
 Every car has a special move of its own: the Marlin, a muscle car; Zest, a furious city car;
 Repo, a rusty tow truck; Comet, a supercar with a rocket at its back; Big Kahuna, a surfers'
@@ -57,9 +59,9 @@ flowchart LR
 - `app/tests/`: tests without a browser. `test_drive` prints how each car handles,
   `test_bots 200` how often each one wins.
 - `tools/art/`: scripts that make the arenas, for the match and for the drawing alike.
-  `boardwalk.py` and `neon_mile.py` write the shapes the match uses (`python3
-  tools/art/neon_mile.py`). `task media:scene` builds everything one sees, with Blender:
-  `pier.py` the Boardwalk, `strip.py` Neon Mile, `marlin.py`, `zest.py`, `repo.py`,
+  `boardwalk.py`, `neon_mile.py` and `drydock.py` write the shapes the match uses (`python3
+  tools/art/drydock.py`). `task media:scene` builds everything one sees, with Blender:
+  `pier.py` the Boardwalk, `strip.py` Neon Mile, `port.py` the Drydock, `marlin.py`, `zest.py`, `repo.py`,
   `comet.py`, `kahuna.py`, `riptide.py`, `stretch.py` and `mulch.py` the cars, `coach.py`
   what they share, `things.py` props and effects, `shaders.py` what glows, burns and
   shimmers.

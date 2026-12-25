@@ -5,6 +5,7 @@
 #include "sim/sim.h"
 
 #include "sim/arena_boardwalk.inc"
+#include "sim/arena_drydock.inc"
 #include "sim/arena_neon_mile.inc"
 
 static const arena_piece PROVING_PIECES[] = {
@@ -65,8 +66,30 @@ static const arena_spec ARENAS[ARENA_COUNT] = {
                      .every = 1800,
                      .warn = 240},
         },
+    [ARENA_DRYDOCK] =
+        {
+            .name = "Drydock",
+            .fall = -8.0f,
+            .dry = true,
+            .pieces = DRYDOCK_PIECES,
+            .piece_count = COUNT(DRYDOCK_PIECES),
+            .props = DRYDOCK_PROPS,
+            .prop_count = COUNT(DRYDOCK_PROPS),
+            .starts = DRYDOCK_STARTS,
+            .start_count = COUNT(DRYDOCK_STARTS),
+            .pickups = DRYDOCK_PICKUPS,
+            .pickup_count = COUNT(DRYDOCK_PICKUPS),
+            .mapped = true,
+            .crane = {.marks = DRYDOCK_MARKS,
+                      .mark_count = COUNT(DRYDOCK_MARKS),
+                      .drops = DRYDOCK_DROPS,
+                      .drop_count = COUNT(DRYDOCK_DROPS),
+                      .high = 21.0f},
+        },
 };
 
+static_assert(COUNT(DRYDOCK_PROPS) <= SIM_PROPS, "too many loose things");
+static_assert(COUNT(DRYDOCK_PICKUPS) <= SIM_PICKUPS, "too many pickups");
 static_assert(COUNT(BOARDWALK_PROPS) <= SIM_PROPS, "too many loose things");
 static_assert(COUNT(BOARDWALK_PICKUPS) <= SIM_PICKUPS, "too many pickups");
 static_assert(COUNT(NEON_MILE_PROPS) <= SIM_PROPS, "too many loose things");

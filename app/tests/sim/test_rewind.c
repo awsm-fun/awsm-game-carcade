@@ -26,7 +26,7 @@ static const struct {
     uint64_t hash;
     uint8_t boss;
 } EXPECTED[] = {
-    {ARENA_BOARDWALK, {0}, 0x7f5b29c9f4aa14f4ull, SIM_BOSS_NONE},
+    {ARENA_BOARDWALK, {0}, 0xf7efba6d04fe91f0ull, SIM_BOSS_NONE},
     // And with one of each car.
     {ARENA_BOARDWALK,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
@@ -35,19 +35,23 @@ static const struct {
     // The other cars.
     {ARENA_BOARDWALK,
      {CAR_KAHUNA, CAR_RIPTIDE, CAR_KAHUNA, CAR_RIPTIDE},
-     0x527b22552f70f2e6ull,
+     0xdab4541b46467ec7ull,
      SIM_BOSS_NONE},
     {ARENA_BOARDWALK,
      {CAR_STRETCH, CAR_KAHUNA, CAR_STRETCH, CAR_STRETCH},
-     0xa8542563c4ce5d2eull,
+     0x58a9d1c0dc6f3ed6ull,
      SIM_BOSS_NONE},
     {ARENA_BOARDWALK,
      {CAR_MULCH, CAR_STRETCH, CAR_STRETCH, CAR_MULCH},
-     0x53beca277722f96full,
+     0x3db5159ab5806656ull,
      SIM_BOSS_NONE},
     {ARENA_NEON_MILE,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0x1335a09d56a902e2ull,
+     0x84de58286b1b9373ull,
+     SIM_BOSS_NONE},
+    {ARENA_DRYDOCK,
+     {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+     0x4297c4ca817303ddull,
      SIM_BOSS_NONE},
     // And with a boss there. No match with others has one, but the promise is for all.
     {ARENA_BOARDWALK,
@@ -56,7 +60,7 @@ static const struct {
      SIM_BOSS_CLAW},
     {ARENA_NEON_MILE,
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
-     0xa4050ca9d74e77d4ull,
+     0x621378ddd0b02e2cull,
      SIM_BOSS_RUNAWAY},
 };
 
@@ -64,6 +68,7 @@ enum {
     TICKS = 60 * 90,
     DEEPEST = 30, // half a second
     MEAL = 600,   // when Mulch gets one served
+    LIFT = 1660,  // when the crane is about to grab
 };
 
 static uint32_t next(uint32_t *s) {
@@ -89,6 +94,7 @@ static sim_input input_at(int tick, int car, uint32_t salt) {
 }
 
 static int swallowed; // cars that were taken out of the world for a while
+static int lifted;    // and by the crane
 
 static void play(int tick, bool guess) {
     sim_input in[SIM_CARS];
@@ -105,10 +111,16 @@ static void play(int tick, bool guess) {
     } else if (m->cars[0].kind == CAR_MULCH && tick == MEAL + 1) {
         in[0].buttons = SIM_BUTTON_SPECIAL;
     }
+    // Nor does it stand on the crane's mark.
+    if (m->arena == ARENA_DRYDOCK && tick == LIFT) {
+        const float *mark = arena_get_spec(ARENA_DRYDOCK)->crane.marks[m->crane_mark];
+        car_place(&m->cars[0], (b3Vec3){mark[0], mark[1] + 0.02f, mark[2]}, arena_yaw(0.0f));
+    }
     sim_events events;
     sim_step(in, &events);
     for (int i = 0; i < events.count; ++i) {
         swallowed += events.list[i].type == SIM_EVENT_SWALLOW ? 1 : 0;
+        lifted += events.list[i].type == SIM_EVENT_GRAB && events.list[i].car == 0 ? 1 : 0;
     }
 }
 
@@ -170,7 +182,8 @@ int main(void) {
     for (size_t i = 0; i < sizeof EXPECTED / sizeof EXPECTED[0]; ++i) {
         test_match(EXPECTED[i].arena, EXPECTED[i].cars, EXPECTED[i].boss, EXPECTED[i].hash);
     }
-    CHECK(swallowed > 0);
-    printf("swallowed %d times, the rewound ones included\n", swallowed);
+    CHECK(swallowed > 0 && lifted > 1);
+    printf("swallowed %d times and lifted %d times, the rewound ones included\n", swallowed,
+           lifted);
     return check_report();
 }

@@ -7,6 +7,7 @@
 #include "sim/block.h"
 #include "sim/boss.h"
 #include "sim/bots.h"
+#include "sim/crane.h"
 #include "sim/drive.h"
 #include "sim/fight.h"
 #include "sim/nav.h"
@@ -87,6 +88,8 @@ void sim_start(const sim_setup *setup) {
     }
     boss_start(match, setup->boss);
     tram_start(match);
+    match->crane_rests = setup->ready;
+    crane_start(match);
     match->length = setup->length;
     match->phase = setup->length > 0 ? SIM_PHASE_COUNTDOWN : SIM_PHASE_FREE;
     match->clock = setup->length > 0 ? COUNTDOWN : 0;
@@ -192,6 +195,7 @@ static void bring_back(int index, bool wreck, sim_events *events) {
     b3Vec3 at = {start->position[0], start->position[1] + 0.05f, start->position[2]};
     sim_car *car = &match->cars[index];
     special_drop(match, index, events);
+    crane_let_go(match, index, events);
     car_place(car, at, arena_yaw(start->yaw));
     if (wreck) {
         car->health = car_get_spec(car->kind)->health;
@@ -289,6 +293,7 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
     }
     tram_move(match, events);
     boss_move(match, events);
+    crane_move(match, events);
     b3World_Step(match->world, SIM_DT, SIM_SUB_STEPS);
     sim_events hits = {0};
     read_hits(&hits);
@@ -311,7 +316,7 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
             fight_wreck(match, i, -1, SIM_BY_FALL, events);
         }
         // Nobody loses points for being stuck.
-        if (!sim_is_out(car) && car_is_stranded(car)) {
+        if (!sim_is_out(car) && !crane_holds(match, i) && car_is_stranded(car)) {
             bring_back(i, false, events);
         } else if (car->wrecked > 0 && --car->wrecked == 0) {
             bring_back(i, true, events);
@@ -439,6 +444,14 @@ uint64_t sim_hash(void) {
                          (float)boss->holds, (float)boss->ticks, (float)boss->near,
                          (float)boss->rammed};
         mix(&hash, after, sizeof after);
+    }
+    if (B3_IS_NON_NULL(match->magnet)) {
+        mix_body(&hash, match->magnet);
+        mix(&hash, &match->crane_mark, sizeof match->crane_mark);
+        for (int i = 0; i < SIM_HELD; ++i) {
+            float held[] = {(float)match->held[i].tag, match->held[i].rope};
+            mix(&hash, held, sizeof held);
+        }
     }
     return hash;
 }

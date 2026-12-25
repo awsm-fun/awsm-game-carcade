@@ -48,6 +48,9 @@ def write(layout):
     for position, good in layout.pickups:
         out.append(f"    {{{numbers(position)}, {'true' if good else 'false'}}},")
     out += ["};", ""]
+    for name, places in (("MARKS", layout.marks), ("DROPS", layout.drops)):
+        if places:
+            out += [f"static const float {upper}_{name}[][3] = {{"] + [f"    {numbers(p)}," for p in places] + ["};", ""]
     path = ROOT / "app" / "src" / "sim" / f"arena_{layout.name}.inc"
     path.write_text("\n".join(out))
     print(f"{path.relative_to(ROOT)}: {len(layout.pieces)} pieces, {len(layout.props)} props")

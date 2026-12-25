@@ -23,6 +23,7 @@ tasks:
     cmds:
       - sh tools/art/bake_sky.sh
       - sh tools/art/bake_sky.sh blue
+      - sh tools/art/bake_sky.sh white
 
   scene:
     desc: Build the scenes the game loads into media/live/bundle/ (needs Blender, and media:surfaces and media:sky once)

@@ -22,6 +22,7 @@ import kit  # noqa: E402
 import marlin  # noqa: E402
 import mulch  # noqa: E402
 import pier  # noqa: E402
+import port  # noqa: E402
 import repo  # noqa: E402
 import riptide  # noqa: E402
 import runaway  # noqa: E402
@@ -29,6 +30,7 @@ import shaders  # noqa: E402
 import stretch  # noqa: E402
 import strip  # noqa: E402
 import things  # noqa: E402
+import white_haze  # noqa: E402
 import zest  # noqa: E402
 from bundle import Mesh, Scene  # noqa: E402
 
@@ -147,10 +149,10 @@ def boss(scene, shader):
         scene.mesh(name, claw.ring(red), template=True, **glowing(shader, 3.0 if red else 2.6))
 
 
-def match(scene, shader, smoke=None):
+def match(scene, shader, smoke=None, cover=0.0):
     """What every arena needs: cars, and what flies, lies about and burns."""
     cars(scene, shader)
-    things.add(scene, shader, lambda name, metres, normal=1.0: surface(scene, name, metres, normal, worn=False), smoke)
+    things.add(scene, shader, lambda name, metres, normal=1.0: surface(scene, name, metres, normal, worn=False), smoke, cover)
 
 
 def together(surfaces, names):
@@ -165,10 +167,10 @@ def solid(art):
     return {name: mesh for name, mesh in art.surfaces.items() if name != "glow"}
 
 
-def shaded(*arts):
+def shaded(*arts, floor=0.32):
     meshes = [mesh for art in arts for mesh in solid(art).values()]
     print("shading", sum(len(m.positions) for m in meshes), "corners")
-    kit.occlude(meshes)
+    kit.occlude(meshes, floor=floor)
 
 
 def vivid(mesh, power=1.8):
@@ -248,7 +250,56 @@ def neon_mile():
     return scene
 
 
-SCENES = {"scene": boardwalk, "neon_mile": neon_mile}
+def drydock():
+    scene = Scene("drydock", white_haze.settings())
+    white_haze.light(scene)
+    shader = shaders.add(scene)
+    art, far = port.build(), port.far_away()
+    shaded(art, floor=0.22)
+    near, distant = solid(art), solid(far)
+
+    # Damp from the haze: the asphalt mirrors the white sky.
+    scene.mesh("dock_asphalt", near["asphalt"], **{**surface(scene, "asphalt", 6.0, 0.55), "roughness": 0.85})
+    scene.mesh("dock_concrete", near["concrete"], **surface(scene, "concrete", 5.0, 0.8))
+    scene.mesh("dock_boxes", near["ribbed"], **surface(scene, "ribbed", port.BOX, 1.0, worn=False))
+    scene.mesh("dock_steel", near["steel"], **surface(scene, "paint", 3.0, 0.5, worn=False))
+    scene.mesh("dock_paint", near["paint"], **surface(scene, "paint", 3.0, 0.3, worn=False))
+    scene.mesh("dock_metal", near["metal"], metallic=1.0, roughness=0.4)
+    scene.mesh("dock_glass", near["glass"], roughness=0.08)
+    scene.mesh("dock_matte", together(near, MATTE), roughness=0.9)
+    scene.mesh("dock_glow", art["glow"].add(near["lit"]), **glowing(shader, 1.6))
+    scene.mesh("dock_rubber", port.old_rubber(), shader=shader["skid"], uniforms={"age": ("f32", 0.35)}, shadow=False)
+    scene.mesh("dock_lamplight", port.lamplight(), shader=shader["beam"], uniforms={"close": ("f32", 1.0), "wall": ("f32", 1.0)}, shadow=False)
+    scene.mesh("harbour", together(distant, distant), roughness=1.0, shadow=False)
+
+    for name, part in (("crane_bridge", port.bridge()), ("crane_trolley", port.trolley()), ("crane_magnet", port.magnet())):
+        scene.group(name, template=True)
+        for kind, mesh in part.surfaces.items():
+            look = {"steel": surface(scene, "paint", 3.0, 0.5, worn=False), "paint": {"roughness": 0.5}, "glass": {"roughness": 0.08},
+                    "lamp": {"shader": shader["alive"], "uniforms": {"lamp": ("f32", 14.0)}, "shadow": False}}[kind]
+            scene.mesh(kind, mesh, group=name, **look)
+    scene.mesh("pull", port.pull(), group="crane_magnet", shader=shader["beam"], uniforms={"strength": ("f32", 1.5), "cover": ("f32", 0.35), "close": ("f32", 1.0)}, shadow=False)
+    scene.mesh("crane_cables", port.cables(), template=True, shader=shader["rope"], uniforms={"whole": ("f32", port.CABLE), "long": ("f32", port.CABLE)})
+    # Light on the ground, and a curtain of it that one sees over other cars.
+    scene.group("crane_mark", template=True)
+    scene.mesh("paint", port.mark(), group="crane_mark", **glowing(shader))
+    scene.mesh("curtain", port.curtain(), group="crane_mark", shader=shader["beam"], uniforms={"cover": ("f32", 0.5)}, shadow=False)
+
+    for i, (x, y, z) in enumerate(port.GULLS):
+        scene.mesh(f"gulls_{i + 1}", port.gulls(i), shader=shader["alive"], shadow=False, position=(x, y, z))
+    for name, mesh, (x, y, z), yaw in port.flags():
+        scene.mesh(name, mesh, shader=shader["alive"], uniforms={"flag": ("f32", 1.0)}, shadow=False, position=(x, y, z), rotation=kit.quat(yaw))
+    vapour = {"dark_side": things.color3(0.55, 0.58, 0.62), "light_side": things.color3(1.05, 0.95, 0.82), "tint": things.color3(1, 1, 1)}
+    for i, ((x, y, z), yaw, size) in enumerate(port.STEAM):
+        scene.mesh(f"steam_{i + 1}", things.particles(9, 0.5 * size, 60 + i, up=1.0), shader=shader["fx"], shadow=False, position=(x, y, z), rotation=kit.quat(yaw),
+                   uniforms={**vapour, **{k: ("f32", v) for k, v in dict(loops=0.10, burst=0.8, rise=9.0 * size, drift=7.0 * size, size=0.6 * size, size_end=4.2 * size, alpha=0.55).items()}})
+
+    match(scene, shader, white_haze.SMOKE, 0.75)
+    scene.camera((-60, 6, -8), 90, -8)
+    return scene
+
+
+SCENES = {"scene": boardwalk, "neon_mile": neon_mile, "drydock": drydock}
 
 
 def main(folder, names):

@@ -6,6 +6,7 @@ import { ARENA, MENU } from './layout.js';
 export const ARENAS = [
   { id: ARENA.BOARDWALK, name: 'The Boardwalk', scene: 'scene' },
   { id: ARENA.NEON_MILE, name: 'Neon Mile', scene: 'neon_mile' },
+  { id: ARENA.DRYDOCK, name: 'The Drydock', scene: 'drydock' },
 ];
 export const arenaName = (id) => ARENAS.find((a) => a.id === id)?.name ?? '';
 

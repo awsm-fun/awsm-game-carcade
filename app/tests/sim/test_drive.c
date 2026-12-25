@@ -498,6 +498,7 @@ int main(void) {
     gets_out(ARENA_BOARDWALK, 4.0f, 0.05f, -46.0f, 180.0f, SIM_BUTTON_TURBO, 120);
     test_nobody_is_stuck_for_good(ARENA_BOARDWALK);
     test_nobody_is_stuck_for_good(ARENA_NEON_MILE);
+    test_nobody_is_stuck_for_good(ARENA_DRYDOCK);
     test_pushing_is_not_stuck();
     for (int kind = 0; kind < CAR_KINDS; ++kind) {
         const car_spec *spec = car_get_spec(kind);
@@ -513,5 +514,6 @@ int main(void) {
     test_no_two_are_alike();
     test_every_start_has_open_road(ARENA_BOARDWALK);
     test_every_start_has_open_road(ARENA_NEON_MILE);
+    test_every_start_has_open_road(ARENA_DRYDOCK);
     return check_report();
 }

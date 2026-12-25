@@ -16,6 +16,7 @@
 #include "runtime/headless.h"
 #include "runtime/runtime.h"
 #include "sim/boss.h"
+#include "sim/crane.h"
 #include "sim/drive.h"
 #include "sim/runaway.h"
 #include "sim/tram.h"
@@ -226,7 +227,7 @@ static void test_play_while_loading(void) {
     game_headless_scene(f->bridge, false);
     run(f, 0.1f);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->cars[1].bot.skill == 3);
-    CHECK((int)hud(f, GAME_HUD_STAGE) == 1 && (int)hud(f, GAME_HUD_STAGES) == 2); // a whole run
+    CHECK((int)hud(f, GAME_HUD_STAGE) == 1 && (int)hud(f, GAME_HUD_STAGES) == 3); // a whole run
     // Only that once: the next scene opens on the title.
     headless_menu(f->bridge, GAME_MENU_TITLE, 0);
     run(f, 0.1f);
@@ -289,7 +290,7 @@ static void finish(fixture *f, int score) {
 }
 
 static void check_stage(const fixture *f, int stage, int score, int next) {
-    CHECK((int)hud(f, GAME_HUD_STAGE) == stage && (int)hud(f, GAME_HUD_STAGES) == 2);
+    CHECK((int)hud(f, GAME_HUD_STAGE) == stage && (int)hud(f, GAME_HUD_STAGES) == 3);
     CHECK((int)hud(f, GAME_HUD_RUN_SCORE) == score && (int)hud(f, GAME_HUD_NEXT_ARENA) == next);
 }
 
@@ -309,10 +310,10 @@ static void test_arcade(void) {
     headless_menu(f->bridge, GAME_MENU_PLAY, 2);
     run(f, 0.1f);
     CHECK(sim_get()->length == 3 * 60 * SIM_HZ);
-    check_stage(f, 1, 0, ARENA_NEON_MILE);
+    check_stage(f, 1, 0, ARENA_DRYDOCK);
     headless_menu(f->bridge, GAME_MENU_NEXT, 0); // not before it is over
     run(f, 0.1f);
-    check_stage(f, 1, 0, ARENA_NEON_MILE);
+    check_stage(f, 1, 0, ARENA_DRYDOCK);
 
     // Then the Boardwalk's boss, with the same rivals, and what everyone has stays.
     CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_CLAW && hud(f, GAME_HUD_BOSS_HERE) == 0.0f);
@@ -333,22 +334,33 @@ static void test_arcade(void) {
         CHECK(sim_get()->cars[c].kind == kinds[c]);
         CHECK(c == 0 || sim_get()->cars[c].bot.temper == tempers[c]);
     }
-    check_stage(f, 1, 0, ARENA_NEON_MILE);
+    check_stage(f, 1, 0, ARENA_DRYDOCK);
     finish(f, 100);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
     run(f, 1.0f);
-    check_stage(f, 1, 400, ARENA_NEON_MILE); // counted once
+    check_stage(f, 1, 400, ARENA_DRYDOCK); // counted once
     CHECK((int)hud(f, GAME_HUD_CARS + GAME_HUD_CAR_SCORE) == 400);
     CHECK(f->outbox.reloads == 0);
     headless_menu(f->bridge, GAME_MENU_NEXT, 0);
     run(f, 0.1f);
     // The page sends its settings again with each scene.
     headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_BOARDWALK);
-    answer(f, "neon_mile", "neon_mile");
-    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_NEON_MILE);
+    answer(f, "drydock", "drydock");
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_DRYDOCK);
     CHECK(sim_get()->cars[0].score == 0 && sim_get()->cars[3].bot.skill == 2);
     CHECK((int)hud(f, GAME_HUD_CARS + GAME_HUD_CAR_SCORE) == 0); // each stage from nothing
-    check_stage(f, 2, 400, -1);
+    check_stage(f, 2, 400, ARENA_NEON_MILE);
+
+    // Nobody waits there: straight to the results, and on.
+    CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_NONE);
+    finish(f, 150);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
+    check_stage(f, 2, 550, ARENA_NEON_MILE);
+    headless_menu(f->bridge, GAME_MENU_NEXT, 0);
+    run(f, 0.1f);
+    answer(f, "neon_mile", "neon_mile");
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_NEON_MILE);
+    check_stage(f, 3, 550, -1);
 
     // Here it is the front of the tram, and the signs that stop it.
     CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_RUNAWAY && hud(f, GAME_HUD_BOSS_HERE) == 0.0f);
@@ -377,7 +389,7 @@ static void test_arcade(void) {
     CHECK(boss_parts(f) == BOSS_LIVES);
     finish(f, 50);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
-    check_stage(f, 2, 700, -1);
+    check_stage(f, 3, 850, -1);
     headless_menu(f->bridge, GAME_MENU_NEXT, 0); // that was all
     run(f, 0.1f);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
@@ -386,7 +398,7 @@ static void test_arcade(void) {
     headless_menu(f->bridge, GAME_MENU_RESTART, 0);
     run(f, 0.1f);
     answer(f, "scene", "scene");
-    check_stage(f, 1, 0, ARENA_NEON_MILE);
+    check_stage(f, 1, 0, ARENA_DRYDOCK);
     headless_menu(f->bridge, GAME_MENU_TITLE, 0);
     run(f, 0.1f);
     CHECK((int)hud(f, GAME_HUD_STAGE) == 0 && (int)hud(f, GAME_HUD_NEXT_ARENA) == -1);
@@ -414,7 +426,7 @@ static void test_a_new_run_while_loading(void) {
     headless_menu(f->bridge, GAME_MENU_TITLE, 0);
     headless_menu(f->bridge, GAME_MENU_PLAY, 1);
     run(f, 0.1f);
-    answer(f, "neon_mile", "neon_mile");
+    answer(f, "drydock", "drydock");
     answer(f, "scene", "scene"); // where a run begins
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY);
     CHECK((int)hud(f, GAME_HUD_STAGE) == 1 && (int)hud(f, GAME_HUD_RUN_SCORE) == 0);
@@ -432,10 +444,10 @@ static void test_a_stage_that_does_not_load(void) {
     finish(f, 100); // its boss
     headless_menu(f->bridge, GAME_MENU_NEXT, 0);
     run(f, 0.1f);
-    answer(f, "neon_mile", nullptr);
+    answer(f, "drydock", nullptr);
     answer(f, "scene", "scene");
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_BOARDWALK);
-    check_stage(f, 2, 300, -1);
+    check_stage(f, 2, 300, ARENA_NEON_MILE);
     CHECK(f->outbox.reloads == 2);
     fixture_free(f);
 }
@@ -463,7 +475,7 @@ static void test_a_run_without_a_network(void) {
         headless_menu(f->bridge, GAME_MENU_NEXT, 0);
         run(f, 0.1f);
         if (first == 0) {
-            answer(f, "neon_mile", nullptr);
+            answer(f, "drydock", nullptr);
         }
         answer(f, "scene", nullptr);
         run(f, 1.0f);
@@ -1050,7 +1062,8 @@ static void test_the_garage_shows_the_move(int arena) {
         headless_menu(f->bridge, GAME_MENU_ARENA, (uint32_t)arena);
         headless_menu(f->bridge, GAME_MENU_PLAY, 1);
         run(f, 0.1f);
-        answer(f, "neon_mile", "neon_mile");
+        const char *scene = arena == ARENA_DRYDOCK ? "drydock" : "neon_mile";
+        answer(f, scene, scene);
     }
     headless_menu(f->bridge, GAME_MENU_GARAGE, 0);
     const game_state *game = &f->runtime.game;
@@ -1085,6 +1098,7 @@ static void test_the_garage_shows_the_move(int arena) {
         CHECK(kind != CAR_COMET || farthest > 20.0f);
         CHECK(cues[SIM_EVENT_WRECK] == wrecks && game->follow.shake == 0.0f);
         CHECK(cues[SIM_EVENT_TRAM] == 0); // it starts again before one would come
+        CHECK(cues[SIM_EVENT_CRANE] == 0 && cues[SIM_EVENT_GRAB] == 0);
     }
     // With less motion the camera is in one place or the other, and nowhere between.
     headless_menu(f->bridge, GAME_MENU_SHAKE, 0);
@@ -1287,6 +1301,49 @@ static void test_the_tram_is_drawn(void) {
     fixture_free(f);
 }
 
+static void test_the_crane_is_drawn(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_DRYDOCK);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "drydock", "drydock");
+    CHECK(sim_get()->arena == ARENA_DRYDOCK);
+    float marked = 0.0f, lowest = 100.0f;
+    for (int i = 0; i < 400; ++i) { // twice to and fro
+        crane_now now;
+        run(f, 0.1f);
+        CHECK(crane_look(sim_get(), &now));
+        vec3 magnet = slot_position(f, SLOT_MAGNET), trolley = slot_position(f, SLOT_TROLLEY);
+        CHECK_NEAR(b3Distance(now.magnet, (b3Vec3){magnet.x, magnet.y, magnet.z}), 0.0, 0.7);
+        CHECK(trolley.x == magnet.x && trolley.z == magnet.z && trolley.y > magnet.y);
+        CHECK(slot_position(f, SLOT_BRIDGE).x == magnet.x);
+        lowest = fminf(lowest, magnet.y);
+        // Its next mark can be seen for as long as it hasn't grabbed.
+        const runtime_slot *mark = runtime_get_slot(&f->runtime, SLOT_MARK);
+        CHECK(!now.warns || mark->active);
+        CHECK(now.chosen || !mark->active);
+        if (mark->active) {
+            marked += 0.1f;
+            CHECK_NEAR(mark->position.x, now.from.x, 0.01);
+            CHECK_NEAR(mark->position.z, now.from.z, 0.01);
+        }
+    }
+    CHECK(marked > 8.0f && marked < 32.0f && lowest < 10.0f);
+    // Online a rewind can change where it goes after the mark is lit.
+    crane_now now;
+    while (crane_look(sim_get(), &now) && !now.warns) {
+        run(f, 0.1f);
+    }
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->crane_mark = match->crane_mark == 0 ? 1 : 0;
+    float was = now.from.x;
+    run(f, 0.1f);
+    CHECK(crane_look(sim_get(), &now) && now.from.x != was);
+    CHECK_NEAR(slot_position(f, SLOT_MARK).x, now.from.x, 0.01);
+    CHECK_NEAR(slot_position(f, SLOT_MARK).z, now.from.z, 0.01);
+    fixture_free(f);
+}
+
 // A minute of four bots, with a renderer that is always a tenth of a second behind.
 static void test_the_other_weapons_are_drawn(void) {
     fixture *f = fixture_driving();
@@ -1396,6 +1453,43 @@ static void test_sound_hears_a_car_fall_into_the_sea(void) {
     CHECK(me(f)->wrecked > 0);
     CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SUNK), 1.0, 0.0);
     CHECK_NEAR(hud(f, GAME_HUD_CARS + GAME_HUD_CAR_HEALTH), 0.0, 0.0);
+    fixture_free(f);
+}
+
+// The dock is dry: a car that falls into it blows up and burns, and nothing splashes, to
+// the ear or to the eye.
+static void test_no_splash_in_the_dry_dock(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_DRYDOCK);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "drydock", "drydock");
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    for (int i = 0; i < 100 && match->phase != SIM_PHASE_PLAY; ++i) {
+        run(f, 0.1f);
+    }
+    car_place(&match->cars[0], (b3Vec3){-30.0f, -7.0f, 10.0f}, b3Quat_identity);
+    bridge_ring *drawn = bridge_get_ring(f->bridge, BRIDGE_RING_APP_TO_RENDERER);
+    int blasts = 0, splashes = 0, fires = 0;
+    for (int i = 0; i < 180; ++i) {
+        runtime_step(&f->runtime, 1.0f / (float)APP_STEP_HZ);
+        bridge_record rec;
+        while (bridge_ring_pop(drawn, &rec)) {
+            if (rec.type != BRIDGE_CMD_SPAWN) {
+                continue;
+            }
+            // The rivals may blow each other up, but not down there.
+            bool deep = runtime_get_slot(&f->runtime, rec.u[0])->position.y < -5.0f;
+            blasts += deep && rec.u[1] == bridge_hash("fx_blast");
+            splashes += rec.u[1] == bridge_hash("fx_splash");
+            fires += rec.u[0] == SLOT_BURNS && rec.u[1] == bridge_hash("fx_fire");
+        }
+        headless_drain(f->bridge, &f->outbox);
+        CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SUNK), 0.0, 0.0);
+    }
+    CHECK(me(f)->wrecked > 0 && me(f)->position.y < -9.0f);
+    // The explosion and the wreck itself, as on the ground.
+    CHECK(blasts == 2 && splashes == 0 && fires == 1);
     fixture_free(f);
 }
 
@@ -1683,6 +1777,7 @@ int main(void) {
     test_the_shield_turns_with_the_car();
     test_the_wheel_turns();
     test_the_tram_is_drawn();
+    test_the_crane_is_drawn();
     test_the_other_weapons_are_drawn();
     test_nothing_is_lost_on_the_way();
     test_the_mouse_fights();
@@ -1698,6 +1793,7 @@ int main(void) {
     test_the_garage();
     test_the_garage_shows_the_move(ARENA_BOARDWALK);
     test_the_garage_shows_the_move(ARENA_NEON_MILE);
+    test_the_garage_shows_the_move(ARENA_DRYDOCK);
     test_the_camera_looks_at_who_did_it();
     test_everything_that_moves_is_drawn();
     test_a_new_match_puts_the_old_one_away();
@@ -1720,6 +1816,7 @@ int main(void) {
     test_marks_over_rivals();
     test_sound_hears_the_car();
     test_sound_hears_a_car_fall_into_the_sea();
+    test_no_splash_in_the_dry_dock();
     test_sound_hears_a_horn_as_long_as_it_is_pressed();
     test_sound_hears_the_rocket_behind_a_volley();
     test_sound_hears_a_remote_run_out();

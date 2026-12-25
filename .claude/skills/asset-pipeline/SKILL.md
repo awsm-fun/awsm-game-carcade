@@ -13,9 +13,9 @@ reviewed and repeated, and it knows the pieces the game collides with.
 | To change | Run |
 | --- | --- |
 | Textures and liveries (`textures.py`, `livery.py`) | `task media:surfaces` |
-| The skies and their light (`sky.py`, `blue_sky.py`) | `task media:sky` |
-| Anything else: the arenas (`pier.py`, `strip.py`), cars, props, effects, shaders, light | `task media:scene` |
-| What an arena's walls and ramps are for the match (`boardwalk.py`, `neon_mile.py`) | `python3 tools/art/<name>.py`, then `task media:scene` |
+| The skies and their light (`sky.py`, `blue_sky.py`, `white_sky.py`) | `task media:sky` |
+| Anything else: the arenas (`pier.py`, `strip.py`, `port.py`), cars, props, effects, shaders, light | `task media:scene` |
+| What an arena's walls and ramps are for the match (`boardwalk.py`, `neon_mile.py`, `drydock.py`) | `python3 tools/art/<name>.py`, then `task media:scene` |
 
 Then `task build`, and look at it in the game. Use the editors, Blender's window, ffmpeg
 or anything else to try out an idea; what you keep goes into a script. Check that a tool
