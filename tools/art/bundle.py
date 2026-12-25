@@ -223,12 +223,13 @@ class Scene:
         self.textures[asset] = {"display_name": path.name, "color_kind": kind}
         return asset
 
-    def shader(self, name, source, uniforms=(), includes=(), inputs=(), alpha="opaque", double_sided=False, vertex=None):
-        """A material written in WGSL. `uniforms`: (name, type, default)."""
+    def shader(self, name, source, uniforms=(), includes=(), inputs=(), alpha="opaque", double_sided=False, vertex=None, holes=None):
+        """A material written in WGSL. `uniforms`: (name, type, default). `holes`: with alpha
+        {"mask": ..}, what says where there is something."""
         asset = make_id("shader " + name)
         if list(includes) == ["vertex_color"] and not inputs and vertex is None:
             self.colored.add(asset)
-        self.shaders.append((asset, name, source, vertex, {
+        self.shaders.append((asset, name, source, vertex, holes, {
             "name": name, "version": 1, "alpha_mode": alpha, "double_sided": double_sided,
             "uniforms": [{"name": n, "ty": t, "default": {"kind": t, "value": v}} for n, t, v in uniforms],
             "shader_includes": list(includes), "fragment_inputs": list(inputs), "has_vertex_wgsl": vertex is not None,
@@ -325,13 +326,15 @@ class Scene:
             if asset in self.textures:
                 table[asset] = {"source": {"texture": {"raster": self.textures[asset]}}, "texture_encoding": path.suffix[1:]}
         custom = []
-        for asset, name, source, vertex, definition in self.shaders:
+        for asset, name, source, vertex, holes, definition in self.shaders:
             place = assets / "materials" / name
             place.mkdir(parents=True, exist_ok=True)
             (place / "material.json").write_text(json.dumps(definition, indent=1))
             (place / "material.wgsl").write_text(source)
             if vertex is not None:
                 (place / "material.vertex.wgsl").write_text(vertex)
+            if holes is not None:
+                (place / "material.alpha.wgsl").write_text(holes)
             self._same(asset, place / "material.wgsl")
             custom.append({"id": asset, "name": name, "folder": f"assets/materials/{name}"})
         text = toml({

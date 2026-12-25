@@ -31,6 +31,7 @@ import shaders  # noqa: E402
 import storm_light  # noqa: E402
 import stretch  # noqa: E402
 import strip  # noqa: E402
+import swamp  # noqa: E402
 import things  # noqa: E402
 import white_haze  # noqa: E402
 import zest  # noqa: E402
@@ -305,13 +306,16 @@ def airport():
     scene = Scene("gladeport", storm_light.settings())
     storm_light.light(scene)
     shader = shaders.add(scene) | shaders.add_weather(scene)
-    art, far = airfield.build(), airfield.far_away()
+    art, (far, leaves) = airfield.build(), airfield.far_away()
     shaded(art, floor=0.25)
     near = solid(art)
 
     # Wet from the rain, but not so much that a car's paint is lost in it.
     scene.mesh("field_asphalt", near["asphalt"], **{**surface(scene, "asphalt", 6.0, 0.6), "roughness": 0.70})
     scene.mesh("field_concrete", near["concrete"], **{**surface(scene, "concrete", 5.0, 0.9), "roughness": 0.80})
+    # Half of the wall never sees the sun: what the wet ground throws back lights it.
+    scene.mesh("field_wall", near["wall"], emissive=(0.013, 0.014, 0.012), **{**surface(scene, "concrete", 5.0, 0.9), "roughness": 0.85})
+    scene.mesh("field_letters", near["letters"], emissive=(0.10, 0.10, 0.085), roughness=0.8)
     scene.mesh("field_plaster", near["plaster"], **surface(scene, "concrete", 6.0, 0.5))
     scene.mesh("field_ribbed", near["ribbed"], **surface(scene, "ribbed", 2.6, 1.0))
     scene.mesh("field_steel", near["steel"], **surface(scene, "paint", 3.0, 0.5, worn=False))
@@ -328,7 +332,10 @@ def airport():
     scene.mesh("swamp", together(far.surfaces, ("plain",)), roughness=1.0, shadow=False)
     scene.mesh("far_lights", far["glow"], **glowing(shader, 5.0))
     scene.mesh("mud", airfield.mud(), shader=shader["mud"], shadow=False)
-    scene.mesh("reeds", airfield.reeds(), shader=shader["reeds"], shadow=False)
+    reeds = airfield.reeds()
+    swamp.thicket(leaves, reeds)
+    scene.mesh("reeds", reeds, shader=shader["reeds"], shadow=False)
+    scene.mesh("leaves", swamp.snapped(leaves, 64), shader=shader["leaves"], shadow=False)
 
     scene.mesh("rain", airfield.rain(), template=True, shader=shader["rain"], shadow=False)
     scene.mesh("windsock", airfield.sock(), template=True, roughness=0.8)

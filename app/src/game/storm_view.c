@@ -190,8 +190,11 @@ void storm_step(runtime_state *runtime, game_state *game, bool teleport) {
     vec3 turns = vec3_sub(vec3_scale(way, game->wind), game->blows);
     game->blows =
         teleport ? vec3_scale(way, game->wind) : vec3_add(game->blows, vec3_scale(turns, 0.06f));
-    runtime_set_uniform(runtime, "reeds", "wind_x", game->blows.x);
-    runtime_set_uniform(runtime, "reeds", "wind_z", game->blows.z);
+    static const char *const GROWS[] = {"reeds", "leaves"};
+    for (int i = 0; i < 2; ++i) {
+        runtime_set_uniform(runtime, GROWS[i], "wind_x", game->blows.x);
+        runtime_set_uniform(runtime, GROWS[i], "wind_z", game->blows.z);
+    }
     step_socks(runtime, game, way, teleport);
     step_rain(runtime, game, game->blows, DT);
     step_eyes(runtime, game, DT, teleport);

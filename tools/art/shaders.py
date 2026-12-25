@@ -362,31 +362,8 @@ return VertexDisplaceOutput(p + vec3<f32>(bend.x, -0.45 * dot(bend, bend) / max(
 """
 
 REEDS = """
-var c = material_vertex_color(input, 0u).rgb;
+let c = material_vertex_color(input, 0u).rgb;
 let v = input.surface_to_camera;
-if (material_uv(input, 0u).x > 0.5) {
-    // The thicket over the walls: small leaves in three layers, the lighter ones in front.
-    // Far away they are only its colour.
-    let away = length(camera_from_raw(camera_raw).position - input.world_position);
-    var p = vec2<f32>(input.world_position.x + input.world_position.z, input.world_position.y);
-    p += 0.13 * vec2<f32>(sin(p.y * 2.3 + p.x * 0.7), sin(p.x * 1.9 - p.y * 0.8)); // or one sees their rows
-    let clump = 0.5 + 0.5 * sin(p.x * 0.8 + 1.7 * sin(p.y * 0.9)) * sin(p.y * 1.3 + 2.1 * sin(p.x * 0.37));
-    var leaves = 0.12;
-    for (var i = 0; i < 3; i = i + 1) {
-        let g = (p + f32(i) * vec2<f32>(0.37, 0.21)) * array<f32, 3>(2.0, 2.6, 3.1)[i];
-        let cell = floor(g);
-        let dice = fract(sin(vec3<f32>(dot(cell, vec2<f32>(12.99, 78.23)), dot(cell, vec2<f32>(39.35, 11.14)), dot(cell, vec2<f32>(73.16, 52.24))) + f32(i)) * 43758.5453);
-        let turn = (dice.z - 0.5) * 2.6;
-        let d = fract(g) - 0.5 - (dice.xy - 0.5) * 0.42;
-        let q = vec2<f32>(d.x * cos(turn) - d.y * sin(turn), d.x * sin(turn) + d.y * cos(turn));
-        let part = clamp(q.y / 0.84 + 0.5, 0.0, 1.0);
-        let wide = 0.21 * sin(3.1416 * sqrt(part));
-        let leaf = smoothstep(0.0, 0.03 + away * 0.004, wide - abs(q.x));
-        let light = (0.30 + 0.32 * f32(i)) * (0.6 + 0.8 * dice.x) * (0.75 + 0.5 * step(0.0, q.x));
-        leaves = mix(leaves, light, leaf);
-    }
-    c *= mix(leaves, 0.42, smoothstep(5.0, 32.0, away)) * (0.55 + 0.6 * clump);
-}
 var light = sample_ibl_diffuse(vec3<f32>(0.0, 1.0, 0.0));
 let info = get_lights_info();
 for (var i = 0u; i < info.n_lights; i = i + 1u) {
@@ -396,6 +373,109 @@ for (var i = 0u; i < info.n_lights; i = i + 1u) {
 }
 return OpaqueShadingOutput(c * light, 1.0);
 """
+
+# Leaves (0), hanging moss (1) and a cypress's needles (2) on a card, see swamp.py. Whether
+# there is something and how it looks are asked in two places, so this is in both.
+LEAF = """
+let seed = floor(uv.x);
+let kind = floor(uv.y);
+let q = fract(uv);
+let e = q * 2.0 - 1.0;
+var there = 0.0; // 1 where there is a leaf
+var front = 0.0; // 0 .. 1, how far in front
+var side = 0.0;  // -1 .. 1, across it
+var dice = vec4<f32>(0.0);
+if (kind == 1.0) {
+    let hangs = 1.0 - q.y - 0.16 * abs(sin(q.x * 9.0 + seed)) - 0.10 * abs(sin(q.x * 23.0 + seed * 2.0));
+    for (var i = 0; i < 3; i = i + 1) {
+        let k = f32(i);
+        let g = q.x * (6.0 + 3.0 * k) + 0.22 * sin(hangs * 6.0 + seed + k * 2.1) + k * 0.37;
+        let cell = floor(g);
+        let h = fract(sin(vec4<f32>(12.99, 39.35, 73.16, 26.61) * (cell + seed * 1.37 + k * 5.13)) * 43758.5453);
+        let long = (0.30 + 0.70 * h.x) * (1.0 - 0.75 * e.x * e.x);
+        let across = (fract(g) - 0.5) / max(0.46 * (1.0 - hangs / long), 0.001);
+        if (hangs > 0.0 && hangs < long && abs(across) < 1.0) {
+            there = 1.0;
+            front = 0.35 + 0.32 * k;
+            side = across;
+            dice = h;
+        }
+    }
+} else {
+    let needles = kind == 2.0;
+    for (var i = 0; i < 4; i = i + 1) {
+        let k = f32(i);
+        // Each layer lies another way round, so nobody sees rows.
+        let a = seed * 1.7 + k * 1.9;
+        let ca = cos(a);
+        let sa = sin(a);
+        let many = select(4.8, 5.0, needles) * (1.0 + 0.12 * k);
+        let g = vec2<f32>(e.x * ca - e.y * sa, e.x * sa + e.y * ca) * many + 17.0;
+        let cell = floor(g);
+        let h = fract(sin(vec4<f32>(dot(cell, vec2<f32>(12.99, 78.23)), dot(cell, vec2<f32>(39.35, 11.14)), dot(cell, vec2<f32>(73.16, 52.24)), dot(cell, vec2<f32>(26.61, 91.73))) + seed * 1.37 + k * 5.13) * 43758.5453);
+        // A leaf is there or not, never half: so the outline is made of leaves.
+        let c = (cell + 0.5 - 17.0) / many;
+        let at = vec2<f32>(c.x * ca + c.y * sa, c.y * ca - c.x * sa);
+        let round = atan2(at.y, at.x);
+        var rim = 0.70 + 0.17 * sin(round * 3.0 + seed * 2.1) + 0.10 * sin(round * 5.0 + seed);
+        if (needles) {
+            rim -= 0.22 * max(-at.y, 0.0);
+        }
+        if (length(at) > rim || h.w > 0.90 - 0.35 * length(at)) {
+            continue;
+        }
+        var way = h.z * 6.2832;
+        if (needles) { // they hang outwards
+            way = a + atan2(at.x, -at.y - 0.35) + (h.z - 0.5) * 1.3;
+        }
+        let d = fract(g) - 0.5 - (h.xy - 0.5) * 0.22;
+        let l = vec2<f32>(d.x * cos(way) + d.y * sin(way), d.y * cos(way) - d.x * sin(way));
+        let part = clamp(l.y / 0.80 + 0.5, 0.0, 1.0);
+        let wide = select(0.25, 0.19, needles) * sin(3.1416 * pow(part, 0.75));
+        if (abs(l.x) < wide) {
+            there = 1.0;
+            front = (k + 0.4) / 3.4;
+            side = l.x / max(wide, 0.001);
+            dice = h;
+        }
+    }
+}
+"""
+LEAVES_ALPHA = "let uv = input.uv;" + LEAF + "return there;\n"
+LEAVES_VERTEX = """
+let m = input.material;
+let time = input.globals.time;
+let p = input.position;
+let kind = floor(input.uv[0].y);
+let wind = vec2<f32>(m.wind_x, m.wind_z);
+let gust = 0.5 + 0.5 * sin(dot(p.xz, wind) * 0.45 - time * 4.0 + sin(p.x * 0.31 + p.z * 0.17) * 1.5);
+let shiver = vec2<f32>(sin(time * 1.3 + p.x * 0.7 + p.y), sin(time * 1.1 + p.z * 0.8 + p.y * 0.7));
+// Moss swings from where it hangs.
+let free = select(0.16, 0.75 * (1.0 - fract(input.uv[0].y)), kind == 1.0);
+let bend = (wind * (0.3 + 0.9 * gust) + shiver * 0.12) * free;
+return VertexDisplaceOutput(p + vec3<f32>(bend.x, 0.0, bend.y), input.normal, input.tangent);
+"""
+LEAVES = "let uv = material_uv(input, 0u);" + LEAF + """
+var c = material_vertex_color(input, 0u).rgb * (0.72 + 0.50 * dice.x) * (1.0 - 0.18 * side);
+if (kind == 0.0 && dice.y > 0.94) {
+    c = c.g * vec3<f32>(1.75, 1.05, 0.50); // a dead one
+}
+c *= 0.42 + 0.72 * front * front;
+var n = normalize(input.world_normal);
+n *= sign(n.y + 0.0001); // the back of a card is lit like its front
+let v = input.surface_to_camera;
+var light = sample_ibl_diffuse(n);
+let info = get_lights_info();
+let thin = smoothstep(0.35, 0.95, length(e));
+for (var i = 0u; i < info.n_lights; i = i + 1u) {
+    let s = light_sample(get_light(i), n, input.world_position);
+    let faces = clamp(dot(n, s.light_dir) * 0.6 + 0.4, 0.0, 1.0);
+    // The low sun shines through at the edges.
+    light += s.radiance * (0.26 * faces * faces + 0.55 * thin * pow(max(dot(-v, s.light_dir), 0.0), 8.0));
+}
+return OpaqueShadingOutput(c * light, 1.0);
+"""
+
 
 # Rain in a box around the camera. A square's normal says where its drop is in the box, its
 # uv which corner it is. The drops stand in the world and only the box moves: the game puts
@@ -502,6 +582,8 @@ def add_weather(scene):
     zeros = lambda names: [(name, "f32", 0.0) for name in names.split()]
     return {
         "reeds": scene.shader("reeds", REEDS, zeros("wind_x wind_z"), lit, ["view_dir"], double_sided=True, vertex=REEDS_VERTEX),
+        "leaves": scene.shader("leaves", LEAVES, zeros("wind_x wind_z"), lit, ["normals", "view_dir"], alpha={"mask": {"cutoff": 0.5}}, double_sided=True,
+                               vertex=LEAVES_VERTEX, holes=LEAVES_ALPHA),
         "rain": scene.shader("rain", RAIN, zeros("at_x at_y at_z gone_x gone_z go_x go_y go_z amount"), ["vertex_color", "textures", "camera", "frame_globals"], ["view_dir"],
                              alpha="blend", double_sided=True, vertex=RAIN_VERTEX),
         "mud": scene.shader("mud", MUD, (), ["ibl", "camera", "frame_globals"], ["view_dir"]),
