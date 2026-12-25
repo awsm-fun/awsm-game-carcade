@@ -357,6 +357,7 @@ int main(void) {
     entry("other", GAME_CUE_OTHER);
     entry("normal", GAME_CUE_NORMAL);
     entry("made_of", GAME_CUE_MADE_OF);
+    entry("bounce", GAME_CUE_BOUNCE);
 
     group("car");
     entry("kinds", CAR_KINDS);
@@ -437,6 +438,9 @@ int main(void) {
     entry("barrel", GAME_SOUND_OF_PROP + ARENA_PROP_BARREL);
     entry("ball", GAME_SOUND_OF_PROP + ARENA_PROP_BALL);
     entry("bin", GAME_SOUND_OF_PROP + ARENA_PROP_BIN);
+    entry("panel", GAME_SOUND_OF_PANEL);
+    entry("bumper", GAME_SOUND_OF_BUMPER);
+    entry("tyre", GAME_SOUND_OF_TYRE);
 
     group("net");
     entry("go", NET_GO);

@@ -4,7 +4,8 @@
 //! the shorter, the more of what it hits gets to sound.
 //! **What rings:** on a car the thin panels (short, uneven, no clear note) and under
 //! them the frame (low, longer). On the other side whatever it was: hollow boards, dead
-//! concrete, an iron post, a crate, a barrel, a beach ball, a bin.
+//! concrete, an iron post, a crate, a barrel, a beach ball, a bin. What came off a car lands
+//! by itself: tin that flaps, a chrome bar that rings, a wheel that only thuds.
 //! **Harder** is not only louder: the panels fold, which is a rattle of small blows that
 //! gets slower, then glass falls, then bolts.
 //!
@@ -27,11 +28,15 @@ pub enum Kind {
     Barrel = 6,
     Ball = 7,
     Bin = 8,
+    /// What came off a car: a sheet of tin, a chrome bar, a wheel.
+    Panel = 9,
+    Bumper = 10,
+    Tyre = 11,
     /// A bullet, in a car or in anything else.
-    Bullet = 9,
-    Chip = 10,
+    Bullet = 12,
+    Chip = 13,
 }
-pub const KINDS: u32 = 11;
+pub const KINDS: u32 = 14;
 
 type Mode = (f32, f32, f32); // Hz, seconds, how loud
 
@@ -130,6 +135,34 @@ const BIN: [Mode; 6] = [
     (2710.0, 0.08, 0.18),
 ];
 
+/// Thin and as big as a door: it bends as it lands, so it is never one clear note.
+const TIN: [Mode; 6] = [
+    (93.0, 0.10, 0.35),
+    (187.0, 0.16, 0.6),
+    (341.0, 0.20, 0.7),
+    (612.0, 0.18, 0.6),
+    (1190.0, 0.13, 0.45),
+    (2450.0, 0.09, 0.32),
+];
+/// A bar that is free at both ends: 1, 2.76, 5.40, 8.93.
+const CHROME: [Mode; 6] = [
+    (284.0, 0.55, 0.45),
+    (291.0, 0.45, 0.25),
+    (784.0, 0.6, 0.5),
+    (1535.0, 0.45, 0.36),
+    (2536.0, 0.3, 0.24),
+    (3790.0, 0.2, 0.14),
+];
+/// Rubber, and the air in it, which has a note of its own.
+const RUBBER: [Mode; 6] = [
+    (67.0, 0.12, 1.0),
+    (118.0, 0.09, 0.7),
+    (223.0, 0.13, 0.4),
+    (356.0, 0.05, 0.2),
+    (610.0, 0.03, 0.1),
+    (1150.0, 0.02, 0.05),
+];
+
 struct Recipe {
     other: &'static [Mode; 6],
     /// How much of the car is in it, and how much of the other thing.
@@ -161,7 +194,10 @@ fn recipe(kind: u32) -> Recipe {
         6 => r(&BARREL, 0.05, 0.85, 0.9, 1100.0, 0.0),
         7 => r(&BALL, 0.0, 0.95, 3.2, 500.0, 0.0),
         8 => r(&BIN, 0.05, 0.85, 0.8, 1700.0, 0.5),
-        9 => r(&BIN, 0.10, 0.22, 0.22, 3600.0, 0.0),
+        9 => r(&TIN, 0.0, 1.0, 0.8, 2100.0, 0.9),
+        10 => r(&CHROME, 0.0, 0.95, 0.55, 2400.0, 0.3),
+        11 => r(&RUBBER, 0.0, 1.0, 2.4, 420.0, 0.0),
+        12 => r(&BIN, 0.10, 0.22, 0.22, 3600.0, 0.0),
         _ => r(&CRATE, 0.0, 0.22, 0.3, 2600.0, 0.4),
     }
 }
@@ -209,7 +245,7 @@ pub struct Impact {
 impl Processor for Impact {
     const PARAMS: &'static [ParamDesc] = &[
         ParamDesc::new("trigger", 0.0, 1.0e6, 0.0),
-        ParamDesc::new("kind", 0.0, 10.0, 0.0),
+        ParamDesc::new("kind", 0.0, 13.0, 0.0),
         ParamDesc::new("speed", 0.0, 40.0, 6.0), // m/s at which they met
         ParamDesc::new("air", 0.0, 1.0, 0.0),
         ParamDesc::new("gain", 0.0, 4.0, 1.0),

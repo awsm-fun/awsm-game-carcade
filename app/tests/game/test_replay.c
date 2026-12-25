@@ -244,10 +244,12 @@ static int count_events(uint32_t type) {
 }
 
 // What isn't said before it is certain.
-static constexpr uint32_t SETTLED = 1u << SIM_EVENT_WRECK | 1u << SIM_EVENT_POINTS;
+static constexpr uint64_t SETTLED = 1ull << SIM_EVENT_WRECK | 1ull << SIM_EVENT_POINTS;
+// All that the match says itself. A GAME_CUE_BOUNCE is none of that.
+static constexpr uint64_t EVENTS = (1ull << SIM_EVENT_TYPES) - 1;
 
 // The cues of these types are exactly the events, in order.
-static void check_exactly(uint32_t mask) {
+static void check_exactly(uint64_t mask) {
     int next = 0, wrong = 0;
     for (int i = 0; i < event_count; ++i) {
         const sim_event *event = &events[i];
@@ -274,6 +276,13 @@ static void check_exactly(uint32_t mask) {
 static void check_the_parts(void) {
     CHECK(real.beaten > 2 && real.wrecks > 2);
     CHECK(shown_worse.beaten == real.beaten && shown_worse.wrecks == real.wrecks);
+    // And they land once, however often the match is played again: a few bounces each.
+    int parts = 2 * real.beaten + 6 * real.wrecks, bounces = 0;
+    for (int i = 0; i < cue_count; ++i) {
+        bounces += cues[i].type == GAME_CUE_BOUNCE ? 1 : 0;
+    }
+    printf("%d parts came off, %d bounces were heard\n", parts, bounces);
+    CHECK(bounces > parts / 2 && bounces < 8 * parts);
 }
 
 // The guesses are right, and everything is still played again all the time: the
@@ -283,7 +292,7 @@ static void test_nothing_is_said_twice(void) {
     uint32_t again = play(f, (network){.delay = 6, .clever = true});
     CHECK(again > TICKS);
     CHECK(sim_hash() == last_hash);
-    check_exactly(~SETTLED);
+    check_exactly(EVENTS & ~SETTLED);
     check_exactly(SETTLED); // these come a little later than the rest
     check_the_parts();
     fixture_free(f);

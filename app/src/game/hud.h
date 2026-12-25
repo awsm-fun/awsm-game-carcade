@@ -113,8 +113,15 @@ enum {
     GAME_CUE_MORE,
 };
 
+// And some that are no events: only the picture knows of them, the simulation doesn't.
+enum {
+    GAME_CUE_BOUNCE = SIM_EVENT_TYPES, // what came off a car hit the ground, value = how fast
+};
+
 // After every step.
 void hud_step(runtime_state *runtime, const game_state *game);
 void hud_send_events(runtime_state *runtime, const sim_events *events);
+// GAME_CUE_BOUNCE. `speed`: into the ground, m/s.
+void hud_send_bounce(runtime_state *runtime, const game_bit *bit, float speed);
 
 #endif // GAME_HUD_H

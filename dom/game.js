@@ -125,7 +125,8 @@ export function onGameKey(key) {
   if (key === KEY.HANDBRAKE) lessons.pressed('slide');
 }
 
-// Called once per cue the game sent. Every one is an event of the match:
+// Called once per cue the game sent. Every one is an event of the match, but for GAME_CUE_BOUNCE
+// (hud.h), which only the sound cares about:
 // `record.u(0)` is the sim_event_type (layout.js, EVENT), `record.f(1)` its value,
 // `record.f(2..4)` where it was, and from f(5) on what GAME_CUE_* says.
 // `record` is reused for the next cue, so copy out what you keep.

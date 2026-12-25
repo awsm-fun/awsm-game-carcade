@@ -171,3 +171,13 @@ void hud_send_events(runtime_state *runtime, const sim_events *events) {
                               GAME_CUE_MORE);
     }
 }
+
+void hud_send_bounce(runtime_state *runtime, const game_bit *bit, float speed) {
+    const float more[GAME_CUE_MORE] = {
+        [GAME_CUE_CAR] = -1.0f,
+        [GAME_CUE_OTHER] = -1.0f,
+        [GAME_CUE_NORMAL + 1] = 1.0f,
+        [GAME_CUE_MADE_OF] = (float)bit->made_of,
+    };
+    runtime_send_cue_more(runtime, GAME_CUE_BOUNCE, speed, bit->position, more, GAME_CUE_MORE);
+}

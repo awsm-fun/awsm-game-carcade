@@ -514,7 +514,7 @@ mod tests {
                 let (kind, round) = ((frame / 3 % EVENTS) as u32, frame / 3 / EVENTS);
                 let other = round as i32;
                 let value = [2.0, 7.0, 16.0][round];
-                happens(kind, value, other, frame as u32 % 9);
+                happens(kind, value, other, frame as u32 % 12);
             }
             let (a, e) = parts(mixer, 6);
             all = all.max(a);
