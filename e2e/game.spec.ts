@@ -433,6 +433,10 @@ test('Neon Mile is chosen on the title, loaded when a match starts, and remember
   await expect.poll(heard).toBe(true); // the sound is back, too
   // The Boardwalk's own things stay where they are.
   expect(asked.slice(before).filter((path) => path.endsWith('/bundle/scene.toml'))).toEqual([]);
+  // Its files come in packs: its own, and what both arenas share, but not the Boardwalk's own.
+  const packs = asked.slice(before).filter((path) => path.includes('/bundle/assets/')).map((path) => path.split('/').pop());
+  expect(packs).toContain('neon_mile.bin');
+  expect(packs.filter((name) => !name?.endsWith('.ktx2') && !['neon_mile.bin', 'pack-0.bin'].includes(name ?? ''))).toEqual([]);
   await expect(page.locator('.match-clock')).toHaveText(/2:5\d/, { timeout: 15_000 });
   expect(errors).toEqual([]);
 });

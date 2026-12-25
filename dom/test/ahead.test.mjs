@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Ahead, nextArenas } from '../ahead.js';
 import { ARENA, HUD } from '../layout.js';
-import { listScenes } from '../../tools/list-scenes.mjs';
 
 const files = ['assets/a.glb', 'assets/b.ktx2', 'assets/c.glb', 'assets/d.glb', 'assets/e.glb'];
 
@@ -48,16 +47,4 @@ test('which arena may be next', () => {
   hud[HUD.NEXT_ARENA] = -1;
   assert.deepEqual(nextArenas(hud, false), []);
   assert.deepEqual(nextArenas(hud, true), [ARENA.BOARDWALK, ARENA.NEON_MILE]);
-});
-
-test("a scene's list has what the first scene didn't bring", () => {
-  const scenes = {
-    'scene.toml': '[assets.aa] [assets.bb] folder = "assets/materials/sea"',
-    'neon_mile.toml': '[assets.bb] [assets.cc] folder = "assets/materials/sea" folder = "assets/materials/seaside"',
-  };
-  const all = ['assets/aa.glb', 'assets/cc.ktx2', 'assets/bb.glb', 'assets/materials/sea/material.wgsl', 'assets/materials/seaside/material.wgsl', 'assets/zz.glb'];
-  assert.deepEqual(listScenes(scenes, all), {
-    'scene.toml': [],
-    'neon_mile.toml': ['neon_mile.toml', 'assets/cc.ktx2', 'assets/materials/seaside/material.wgsl'],
-  });
 });

@@ -9,7 +9,7 @@
 // loads the scene again (the app asked for a reload).
 
 import { GAME_NAME } from '../game.js';
-import { shareAfter } from './progress.js';
+import { shareAfter, shareOfBytes } from './progress.js';
 
 let share = 0;
 
@@ -29,6 +29,11 @@ export function loadingLog(message) {
   const line = `[${seconds}s] ${message}`;
   console.log(`loading: ${line}`);
   show(shareAfter(message, share));
+}
+
+// Moves the bar as the scene's files come in.
+export function loadingBytes(loaded, total) {
+  show(shareOfBytes(loaded, total, share));
 }
 
 // Shows the loading screen again, with an empty bar: a new load is starting.

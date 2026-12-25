@@ -260,8 +260,10 @@ The arena is written down once, in `tools/art/`. From that come the shapes the m
 collides with, as C data in the build, and the meshes that are drawn.
 
 Each arena has a scene file of its own, next to the others in `media/live/bundle/`. They
-share one `assets/` folder, so a browser that keeps what it downloaded gets the cars and
-effects once. The page starts with `scene.toml`, the Boardwalk. While
+share one `assets/` folder. `task media:build` puts its hundreds of files into a few packs
+(`tools/pack-scenes.mjs`), which arrive sooner and compress well: one with what the first
+arena shares with others, so a browser gets the cars and effects once, and one for each
+arena. The page starts with `scene.toml`, the Boardwalk. While
 you play, it fetches the next arena into the browser's cache, and all of them while you wait
 for other players (`dom/ahead.js`). When it is time to play there, the game asks the renderer
 for that scene, waits, and then starts the match. If it doesn't arrive, the page says why and

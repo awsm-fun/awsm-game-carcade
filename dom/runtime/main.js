@@ -56,7 +56,7 @@ import { BUTTON_CANCELLED, Bridge, POINTER, RECORD, frameClockUs } from './bridg
 import { installAbout } from './about.js';
 import { Gamepads } from './gamepad.js';
 import { Held } from './held.js';
-import { fatal, loadingDone, loadingLog, loadingStart } from './loading.js';
+import { fatal, loadingBytes, loadingDone, loadingLog, loadingStart } from './loading.js';
 import { Settings, resetSettingsIfAsked } from './kit/settings.js';
 import { Tuner } from './kit/tune.js';
 import { installStats } from './kit/stats.js';
@@ -290,9 +290,11 @@ function main() {
       case 'gpu-lost':
         showError('renderer', `the GPU device was lost (${msg.reason}): reload the page`);
         break;
-      // A baked scene's pack files, as they arrive (renderer/web/early.js),
-      // and a dev tool's frames (renderer/web/worker.js): nothing shows them.
+      // The scene's packs, as they arrive (renderer/web/early.js).
       case 'download':
+        loadingBytes(msg.loaded, msg.total);
+        break;
+      // A dev tool's frames (renderer/web/worker.js): nothing shows them.
       case 'capture':
         break;
       default:
