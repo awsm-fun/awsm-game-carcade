@@ -11,8 +11,8 @@ import { packScenes } from '../../tools/pack-scenes.mjs';
 import { packSizes } from '../../renderer/web/early.js';
 
 const scenes = {
-  'scene.toml': '[environment.stream]\nskybox = ["sky1"]\n\n[assets.aa]\n[assets.bb]\nfolder = "assets/materials/sea"\n',
-  'neon_mile.toml': '[environment.stream]\nskybox = ["sky2"]\n\n[assets.bb]\n[assets.cc]\nfolder = "assets/materials/sea"\nfolder = "assets/materials/seaside"\n',
+  'scene.toml': '[assets.aa]\n[assets.bb]\nfolder = "assets/materials/sea"\n',
+  'neon_mile.toml': '[assets.bb]\n[assets.cc]\nfolder = "assets/materials/sea"\nfolder = "assets/materials/seaside"\n',
 };
 const contents = {
   'assets/aa.glb': 'only the first',
@@ -20,8 +20,6 @@ const contents = {
   'assets/cc.ktx2': 'only the second one',
   'assets/materials/sea/material.wgsl': 'the sea',
   'assets/materials/seaside/material.wgsl': 'the seaside',
-  'assets/sky1.ktx2': 'a sharp sky',
-  'assets/sky2.ktx2': 'another sharp sky',
   'assets/zz.glb': 'nobody needs this',
 };
 const packed = packScenes(scenes, Object.fromEntries(Object.entries(contents).map(([file, text]) => [file, text.length])));
@@ -37,7 +35,7 @@ test('what scenes share is in the first pack, the rest in a pack of its own', ()
 test("a scene's list has what the first scene didn't bring", () => {
   assert.deepEqual(packed.lists, {
     'scene.toml': [],
-    'neon_mile.toml': ['neon_mile.toml', 'assets/neon_mile.bin', 'assets/sky2.ktx2'],
+    'neon_mile.toml': ['neon_mile.toml', 'assets/neon_mile.bin'],
   });
 });
 
@@ -65,7 +63,6 @@ test("every file is where its scene's table says, and nothing else is left lying
         assert.ok(!existsSync(path.join(folder, file)), `${file} is still there`);
       }
     }
-    assert.ok(existsSync(path.join(folder, 'assets/sky1.ktx2')) && existsSync(path.join(folder, 'assets/sky2.ktx2')));
   } finally {
     rmSync(folder, { recursive: true });
   }

@@ -130,7 +130,7 @@ Models are packed by `tools/art/pack/`, which also works out the tangents of wha
 normal map: left to the renderer, that takes most of the start. `task media:build` then
 puts models and textures together into a few `.bin` files, and the site compresses those.
 So what counts for the budget in the `art-direction` skill is a pack's size after `brotli
--q 11`. The sharp sky isn't in a pack and is sent as it is.
+-q 11`.
 
 ## Sound
 

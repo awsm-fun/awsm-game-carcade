@@ -35,9 +35,7 @@ def settings():
 def light(scene):
     ktx = lambda name: {"ktx": {"asset_id": scene.file(name, SKY / f"{name}.ktx2")}}
     scene.settings["environment"] = {
-        # A small sky first; the sharp one follows while you play.
-        "skybox": ktx("sky_small"), "specular": ktx("reflections"), "irradiance": ktx("light"),
-        "stream": {"skybox": [scene.file("sky", SKY / "sky.ktx2")]},
+        "skybox": ktx("sky"), "specular": ktx("reflections"), "irradiance": ktx("light"),
     }
     scene.sun(SUN_YAW, SUN_UP, (1.0, 0.62, 0.32), 10.5, resolution=2048, max_distance=90.0, cascade_count=2,
               cascade_split_lambda=0.75)
