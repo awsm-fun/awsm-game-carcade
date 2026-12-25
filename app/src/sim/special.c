@@ -620,7 +620,11 @@ static void compact(sim_match *m, int index, sim_events *events) {
     sim_car *car = &m->cars[index];
     car->special_left -= 1;
     if (car->meal < 0) {
+        bool shuts = car->special_left == 0;
         gulp(m, index, events);
+        if (shuts && car->meal < 0) {
+            say(m, SIM_EVENT_CHEW, index, -1, b3Add(car->position, car_nose(car)), events);
+        }
     } else if (car->special_left == 0) {
         spit(m, index, events);
     } else {

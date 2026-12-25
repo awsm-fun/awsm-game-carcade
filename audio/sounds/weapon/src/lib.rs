@@ -24,6 +24,9 @@
 //! * **Wrecking ball:** a chain rattles out and stops dead. The ball is 620 kg of steel: a bell
 //!   too heavy to ring for long. Slow, it thuds; fast, it clangs.
 //! * **Afterburn:** a gas cooker as big as a car lights. The engine does the rest.
+//! * **Sunroof:** a small motor slides it open, and twenty mortars cough, one after the other.
+//! * **Compactor:** a pump, and jaws. What is between them crunches: tin and glass. Then the
+//!   pump lets go of all its air at once: ptoo. With nobody in them they shut on air, clang.
 //! * **Thrown:** by a wave or a whirlpool. The slap of water against a floor of tin. The water
 //!   itself is another voice; only the whirlpool's **burst** is here, a geyser.
 //!
@@ -91,6 +94,16 @@ pub enum Kind {
     Thrown = 27,
     /// The whirlpool bursts.
     Burst = 28,
+    /// A sunroof opens, and twenty stars leave.
+    Roof = 29,
+    /// The dustcart opens its mouth.
+    Jaws = 30,
+    /// It shuts, with a car in it.
+    Swallow = 31,
+    Chew = 32,
+    Spit = 33,
+    /// It shuts on nothing.
+    Shut = 34,
 }
 
 #[repr(usize)]
@@ -130,6 +143,8 @@ struct Drop {
     level: f32,
     /// Harmonics, for what isn't a thump.
     edge: f32,
+    /// How often it comes again, and after how long.
+    again: (u32, f32),
 }
 
 /// Sparks: small bangs, one after the other, never quite regular.
@@ -162,6 +177,7 @@ pub struct Weapon {
     tail_hz: f32,
     debris: Fade,
     debris_after: f32,
+    dense: f32, // how many pieces, and how thin
     rubble: Modes<4>,
     rubble_blow: Blow,
     ragged: OnePole,
@@ -174,7 +190,7 @@ pub struct Weapon {
 impl Processor for Weapon {
     const PARAMS: &'static [ParamDesc] = &[
         ParamDesc::new("trigger", 0.0, 1.0e6, 0.0),
-        ParamDesc::new("kind", 0.0, 28.0, 0.0),
+        ParamDesc::new("kind", 0.0, 34.0, 0.0),
         ParamDesc::new("power", 0.0, 12.0, 1.0),
         ParamDesc::new("near", 0.0, 1.0, 1.0), // 1: it is on your own car
         ParamDesc::new("air", 0.0, 1.0, 0.0),
@@ -202,6 +218,7 @@ impl Processor for Weapon {
             tail_hz: 300.0,
             debris: Fade::default(),
             debris_after: 0.0,
+            dense: 1.0,
             rubble: Modes::default(),
             rubble_blow: Blow::default(),
             ragged: OnePole::default(),
@@ -274,7 +291,10 @@ impl Weapon {
                     at(drop.age + dt),
                 );
             }
-            drop.age = if drop.age > drop.fall {
+            drop.age = if drop.again.0 > 0 && drop.age >= drop.again.1 {
+                drop.again.0 -= 1;
+                0.0
+            } else if drop.again.0 == 0 && drop.age > drop.fall {
                 NONE
             } else {
                 drop.age + dt
@@ -323,9 +343,13 @@ impl Weapon {
             } else {
                 0.0
             };
-            if debris > 0.003 && self.rng.happens(6.0 + 42.0 * debris, 1.0 / sr) {
+            if debris > 0.003
+                && self
+                    .rng
+                    .happens(self.dense * (6.0 + 42.0 * debris), 1.0 / sr)
+            {
                 self.rubble_blow = Blow::new(
-                    self.rng.range(0.0008, 0.003),
+                    self.rng.range(0.0008, 0.003) / self.dense.sqrt(),
                     0.45 * debris.sqrt() * self.rng.range(0.15, 1.0),
                     sr,
                 );
@@ -416,6 +440,7 @@ impl Weapon {
             fall,
             level,
             edge,
+            again: (0, 0.0),
         };
     }
 
@@ -458,6 +483,7 @@ impl Weapon {
             self.crack = Fade::default();
             self.tail = Fade::default();
             self.debris = Fade::default();
+            self.dense = 1.0;
             self.blow = Blow::default();
             self.second = (0.0, Blow::default());
             self.sparks = Sparks::default();
@@ -948,6 +974,108 @@ impl Weapon {
                 self.tail_hz = 320.0;
                 goes_on = 2.3;
             }
+            29 => {
+                // Every fifteenth of a second, as the stars leave; two tubes that take turns.
+                for (i, hz) in [(0, 250.0), (1, 310.0)] {
+                    let after = 0.067 * (i + 1) as f32;
+                    self.drop(i, after, 0.62, (hz * v, 84.0), 0.02, 0.1, 0.3);
+                    self.drops[i].again = (9, 0.133);
+                }
+                self.metal([
+                    (560.0, 0.05, 0.4),
+                    (1240.0, 0.04, 0.35),
+                    (2150.0, 0.03, 0.25),
+                    (3300.0, 0.02, 0.15),
+                    (4900.0, 0.015, 0.1),
+                ]);
+                self.blow = Blow::new(0.0010, 0.5, sr);
+                self.drop(2, 0.0, 0.10, (190.0, 265.0), 0.06, 0.4, 1.0);
+                self.rush(0, 0.9, 0.05, 1.7, (1500.0, 2900.0), 0.5, 1.1, 0.95);
+                goes_on = 1.8;
+            }
+            30 => {
+                self.metal([
+                    (190.0, 0.12, 0.7),
+                    (415.0, 0.10, 0.6),
+                    (890.0, 0.07, 0.4),
+                    (1730.0, 0.05, 0.3),
+                    (2900.0, 0.03, 0.15),
+                ]);
+                self.blow = Blow::new(0.0014, 0.8, sr);
+                // Open as far as it goes: a dull stop, against rubber.
+                self.second = (0.27, Blow::new(0.0045, 0.7, sr));
+                self.drop(0, 0.0, 0.42, (58.0, 124.0 * v), 0.16, 0.9, 1.0);
+                self.drop(1, 0.0, 0.16, (175.0, 371.0 * v), 0.16, 0.8, 0.8);
+                self.rush(0, 0.45, 0.06, 0.5, (3600.0, 2200.0), 0.4, 0.8, 0.3);
+                goes_on = 1.0;
+            }
+            31 => {
+                self.metal([
+                    (118.0, 0.26, 1.0),
+                    (263.0, 0.20, 0.8),
+                    (587.0, 0.14, 0.6),
+                    (1190.0, 0.09, 0.4),
+                    (2440.0, 0.05, 0.3),
+                ]);
+                self.blow = Blow::new(0.0012, 1.3, sr);
+                self.crack = Fade::new(0.7, 0.03, sr);
+                self.drop(0, 0.0, 0.95, (150.0 * v, 44.0), 0.04, 0.35, 0.3);
+                // Down it goes.
+                self.drop(1, 0.12, 0.42, (420.0, 105.0), 0.09, 0.3, 0.2);
+                self.crunch(0.02, 0.5, 0.7);
+                self.rush(0, 1.0, 0.004, 0.45, (1400.0, 420.0), 0.3, 0.8, 1.0);
+                goes_on = 0.9;
+            }
+            34 => {
+                // Steel on steel, and nothing between them that would keep it from ringing.
+                self.metal([
+                    (205.0, 0.22, 0.8),
+                    (437.0, 0.26, 0.8),
+                    (962.0, 0.22, 0.7),
+                    (1870.0, 0.15, 0.55),
+                    (3260.0, 0.09, 0.4),
+                ]);
+                self.blow = Blow::new(0.0007, 1.3 * loud, sr);
+                self.crack = Fade::new(0.6, 0.012, sr);
+                // The other half of the lid.
+                self.second = (0.055, Blow::new(0.0009, 0.6, sr));
+                self.drop(0, 0.0, 0.6, (165.0 * v, 62.0), 0.03, 0.16, 0.2);
+                // The air that was in there.
+                self.rush(0, 0.9, 0.01, 0.2, (1500.0, 600.0), 0.12, 0.9, 0.4);
+                goes_on = 0.8;
+            }
+            32 => {
+                self.metal([
+                    (142.0, 0.12, 0.7),
+                    (337.0, 0.10, 0.6),
+                    (760.0, 0.08, 0.5),
+                    (1610.0, 0.06, 0.35),
+                    (3150.0, 0.04, 0.25),
+                ]);
+                self.blow = Blow::new(0.0016, 1.0 * loud, sr);
+                self.second = (self.rng.vary(0.07, 0.3), Blow::new(0.0010, 0.6, sr));
+                self.drop(0, 0.0, 0.7 * loud, (120.0 * v, 52.0), 0.03, 0.18, 0.4);
+                self.crunch(0.0, 0.45, 0.5);
+                // Tin that bends.
+                self.rush(0, 2.0, 0.03, 0.22, (760.0 * v, 430.0), 0.2, 4.0, 1.0);
+                goes_on = 0.6;
+            }
+            33 => {
+                self.crack = Fade::new(0.9, 0.025, sr);
+                self.drop(0, 0.0, 0.95, (185.0 * v, 48.0), 0.035, 0.36, 0.3);
+                self.drop(1, 0.0, 0.5, (95.0, 390.0), 0.07, 0.16, 0.2);
+                self.rush(0, 2.6, 0.004, 0.34, (520.0, 2300.0), 0.12, 1.0, 0.25);
+                self.rush(1, 0.6, 0.08, 0.8, (4200.0, 2400.0), 0.5, 0.8, 0.4);
+                self.metal([
+                    (190.0, 0.14, 0.7),
+                    (415.0, 0.11, 0.6),
+                    (890.0, 0.08, 0.4),
+                    (1730.0, 0.05, 0.3),
+                    (2900.0, 0.03, 0.15),
+                ]);
+                self.second = (0.19, Blow::new(0.0012, 0.9, sr));
+                goes_on = 1.1;
+            }
             _ => {
                 // Higher with every wall: you can hear how dangerous it has become.
                 let up = 2f32.powf(power.clamp(0.0, 8.0) * 2.0 / 12.0) * 830.0;
@@ -965,6 +1093,24 @@ impl Weapon {
             }
         }
         self.left = self.left.max(goes_on);
+    }
+
+    /// A car's tin and glass give way for `seconds`.
+    fn crunch(&mut self, after: f32, level: f32, seconds: f32) {
+        self.links(after, level, seconds);
+        self.dense = 9.0;
+        for (i, (hz, t, g)) in [
+            (460.0, 0.022, 5.0),
+            (980.0, 0.014, 6.0),
+            (2350.0, 0.011, 9.0),
+            (5200.0, 0.007, 8.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let hz = self.rng.vary(hz, 0.12);
+            self.rubble.set(i, hz, t, g, self.sr);
+        }
     }
 
     /// Links of a chain fall on each other for `seconds`.
@@ -1108,6 +1254,12 @@ mod tests {
             Kind::Ignite,
             Kind::Thrown,
             Kind::Burst,
+            Kind::Roof,
+            Kind::Jaws,
+            Kind::Swallow,
+            Kind::Chew,
+            Kind::Spit,
+            Kind::Shut,
         ];
         for old in before {
             let mut used = Weapon::new(48_000.0);

@@ -86,7 +86,7 @@ tasks:
       - '"{{.ROOT_DIR}}/app/build/release/record_match" "{{.OUT}}/match.bin" 90 {{.SEED}} {{if eq .ARENA "neon-mile"}}2{{else if eq .ARENA "drydock"}}3{{else}}0{{end}} {{.CARS}} {{if .BOSS}}boss{{end}}'
 
   cost:
-    desc: "Audio: what the sound costs in the browser, on average over a match and in its busiest second (SEED=<n> ARENA=<boardwalk, drydock or neon-mile> CARS=<four of 0 .. 5, e.g. 4501> BOSS=1 for the arena's boss OUT=<folder>)"
+    desc: "Audio: what the sound costs in the browser, on average over a match and in its busiest second (SEED=<n> ARENA=<boardwalk, drydock or neon-mile> CARS=<four of 0 .. 7, e.g. 4501> BOSS=1 for the arena's boss OUT=<folder>)"
     vars:
       SEED: '{{.SEED | default "7"}}'
       ARENA: '{{.ARENA | default "boardwalk"}}'
@@ -99,7 +99,7 @@ tasks:
       - node "{{.ROOT_DIR}}/tools/sound-cost.mjs" "{{.AUDIO_OUT}}/mixer.wasm" "{{.OUT}}/match.bin"
 
   mix:
-    desc: "Audio: record a match of four bots and write all of its sound to a file, with levels and costs (SEED=<n> ARENA=<boardwalk, drydock or neon-mile> CARS=<four of 0 .. 5, e.g. 4501> BOSS=1 for the arena's boss OUT=<folder>)"
+    desc: "Audio: record a match of four bots and write all of its sound to a file, with levels and costs (SEED=<n> ARENA=<boardwalk, drydock or neon-mile> CARS=<four of 0 .. 7, e.g. 4501> BOSS=1 for the arena's boss OUT=<folder>)"
     vars:
       SEED: '{{.SEED | default "7"}}'
       ARENA: '{{.ARENA | default "boardwalk"}}'

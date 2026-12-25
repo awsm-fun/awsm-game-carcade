@@ -58,7 +58,7 @@ struct Body {
     clank: f32,
 }
 
-pub const CARS: usize = 6;
+pub const CARS: usize = 8;
 const BODIES: [Body; CARS] = [
     // Marlin
     Body {
@@ -113,6 +113,24 @@ const BODIES: [Body; CARS] = [
         weight: 0.8,
         loose: 0.7,
         clank: 1.1,
+    },
+    // Stretch: long, heavy and well upholstered. Little of it rattles.
+    Body {
+        wheelbase: 4.44,
+        tyres: 0.84,
+        pitch: 0.82,
+        weight: 1.3,
+        loose: 0.3,
+        clank: 0.6,
+    },
+    // Mulch: a steel tank, and what is in it.
+    Body {
+        wheelbase: 3.26,
+        tyres: 0.7,
+        pitch: 0.62,
+        weight: 1.4,
+        loose: 2.0,
+        clank: 1.7,
     },
 ];
 

@@ -811,6 +811,9 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
         }
         case SIM_EVENT_SWALLOW:
         case SIM_EVENT_CHEW:
+            if (event->other < 0) {
+                break; // on air: that is only heard
+            }
             add_puff(runtime, game, "fx_scrap", to_vec3(event->where), 1.0f, 45);
             shake = mine || event->other == game->me ? 0.45f : 0.0f;
             break;

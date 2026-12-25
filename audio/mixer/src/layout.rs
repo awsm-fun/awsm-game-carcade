@@ -60,6 +60,7 @@ pub mod sim_weapon {
 pub mod sim_shot {
     pub const PIP: u32 = 7;
     pub const HOOK: u32 = 8;
+    pub const STAR: u32 = 9;
 }
 pub mod car_special {
     pub const HARPOON: u32 = 0;
@@ -68,6 +69,8 @@ pub mod car_special {
     pub const AFTERBURN: u32 = 3;
     pub const WIPEOUT: u32 = 4;
     pub const UNDERTOW: u32 = 5;
+    pub const SUNROOF: u32 = 6;
+    pub const COMPACTOR: u32 = 7;
 }
 pub mod sim_jackpot {
     pub const MOON: u32 = 1;
@@ -78,6 +81,7 @@ pub mod sim_jackpot {
 }
 pub mod sim_how {
     pub const SKYROCKET: u32 = 7;
+    pub const ROOF: u32 = 20;
 }
 pub mod sim_event {
     pub const HIT: u32 = 0;
@@ -111,6 +115,9 @@ pub mod sim_event {
     pub const THROWN: u32 = 29;
     pub const BURST: u32 = 30;
     pub const BOSS: u32 = 31;
+    pub const SWALLOW: u32 = 32;
+    pub const CHEW: u32 = 33;
+    pub const SPIT: u32 = 34;
     pub const CRANE: u32 = 36;
     pub const GRAB: u32 = 37;
 }

@@ -118,7 +118,8 @@ static bool is_heard(const sim_shot *shot) {
 // The least goes first: the nearest, but what comes in swarms only takes what is left.
 static float rank(const sim_shot *shot, b3Vec3 eye) {
     float far = b3DistanceSquared(shot->position, eye);
-    bool swarm = shot->kind == SIM_WEAPON_SKYROCKET || shot->kind == SIM_SHOT_PIP;
+    bool swarm = shot->kind == SIM_WEAPON_SKYROCKET || shot->kind == SIM_SHOT_PIP ||
+                 shot->kind == SIM_SHOT_STAR;
     return swarm ? 1.0e6f + far : far;
 }
 

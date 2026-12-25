@@ -1872,6 +1872,32 @@ static void test_sound_hears_the_rocket_behind_the_gum(void) {
     fixture_free(f);
 }
 
+// Fireworks out of a sunroof come in swarms, and don't take a rocket's place either.
+static void test_sound_hears_the_rocket_behind_the_fireworks(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    for (int i = 0; i <= GAME_SOUND_SHOTS; ++i) {
+        bool rocket = i == GAME_SOUND_SHOTS;
+        b3Vec3 at = me(f)->position;
+        at.y += rocket ? 40.0f : 10.0f;
+        at.x += (float)i;
+        match->shots[i] = (sim_shot){.live = true,
+                                     .kind = rocket ? SIM_WEAPON_ROCKET : SIM_SHOT_STAR,
+                                     .target = -1,
+                                     .on = -1,
+                                     .normal = b3Vec3_axisY,
+                                     .velocity = {0.0f, 0.0f, 30.0f},
+                                     .position = at};
+    }
+    run(f, 1.0f / 60.0f);
+    CHECK(match->shots[GAME_SOUND_SHOTS].live && match->shots[0].live);
+    const int first = GAME_HUD_SOUND + GAME_SOUND_SHOT;
+    CHECK_NEAR(hud(f, first + GAME_SOUND_SHOT_KIND), (int)SIM_WEAPON_ROCKET + 1, 0.0);
+    CHECK_NEAR(hud(f, first + GAME_SOUND_SHOT_SIZE + GAME_SOUND_SHOT_KIND), (int)SIM_SHOT_STAR + 1,
+               0.0);
+    fixture_free(f);
+}
+
 int main(void) {
     test_a_slide_leaves_rubber();
     test_damage_shows();
@@ -1931,5 +1957,6 @@ int main(void) {
     test_sound_hears_a_wave_and_a_whirlpool();
     test_sound_knows_what_was_hit();
     test_sound_hears_the_rocket_behind_the_gum();
+    test_sound_hears_the_rocket_behind_the_fireworks();
     return check_report();
 }
