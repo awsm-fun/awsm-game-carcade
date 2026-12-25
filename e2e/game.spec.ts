@@ -468,10 +468,10 @@ test('the Drydock comes after Neon Mile, and can be played', async ({ page }) =>
   await arena.click();
   await arena.click();
   await expect(arena).toContainText('The Drydock');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('#loading .subtitle')).toHaveText('The Drydock');
   await screen('play');
-  await expect(page.locator('.match-clock')).toHaveText(/4:5\d/, { timeout: 15_000 });
+  await expect(page.locator('.match-clock')).toHaveText(/2:5\d/, { timeout: 15_000 });
   expect(problems).toEqual([]);
 });
 
