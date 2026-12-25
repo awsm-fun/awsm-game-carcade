@@ -28,6 +28,11 @@
 //! Aims at a gain of 1: -30 dB rms again, lower than the pier, and with a bang 10 dB over it now
 //! and then.
 //!
+//! **The swamp** ([swamp]): rain, insects, frogs, and a storm that is still far away.
+//!
+//! Aims at a gain of 1: -32 dB rms, with the frogs 10 dB over it, 200 .. 1500 Hz, and the insects
+//! under it, over 3 kHz. In the wind the animals are gone within a second; back after five.
+//!
 //! In all of them **people watch** ([crowd]): they cheer when somebody is wrecked, and sigh when he did
 //! it himself.
 //!
@@ -39,8 +44,10 @@ use dsp::*;
 
 mod crowd;
 mod dock;
+mod swamp;
 use crowd::Crowd;
 use dock::Dock;
+use swamp::{Swamp, Weather};
 
 #[repr(usize)]
 enum P {
@@ -52,6 +59,9 @@ enum P {
     Much,
     Trigger,
     Soft,
+    Wind,
+    Rain,
+    Under,
     Air,
     Gain,
 }
@@ -88,12 +98,13 @@ pub struct Place {
     crowd: Crowd,
     trigger: f32,
     soft: f32,
+    swamp: Swamp,
     out: Out,
 }
 
 impl Processor for Place {
     const PARAMS: &'static [ParamDesc] = &[
-        ParamDesc::new("where", 0.0, 2.0, 0.0), // 0 the pier, 1 a street, 2 a dock
+        ParamDesc::new("where", 0.0, 3.0, 0.0), // 0 the pier, 1 a street, 2 a dock, 3 a swamp
         ParamDesc::new("sea", 0.0, 1.0, 0.7),   // how near the edge you are
         ParamDesc::new("gulls", 0.0, 1.0, 1.0), // how many: none, some
         ParamDesc::new("turn", -1.0, 1.0, 0.0), // where you look, in turns
@@ -101,6 +112,9 @@ impl Processor for Place {
         ParamDesc::new("much", 0.0, 1.0, 1.0),
         ParamDesc::new("trigger", 0.0, 1.0e6, 0.0),
         ParamDesc::new("soft", 0.0, 1.0, 1.0), // the place itself, as it comes back after a pause
+        ParamDesc::new("wind", 0.0, 1.0, 0.0), // the storm's: the animals hide from it
+        ParamDesc::new("rain", 0.0, 1.0, 0.3),
+        ParamDesc::new("under", 0.0, 1.0, 0.0), // 1: you have a roof over you
         ParamDesc::new("air", 0.0, 1.0, 0.0),
         ParamDesc::new("gain", 0.0, 4.0, 1.0),
     ];
@@ -124,6 +138,7 @@ impl Processor for Place {
             crowd: Crowd::default(),
             trigger: 0.0,
             soft: 0.0,
+            swamp: Swamp::default(),
             out: Out::default(),
         }
     }
@@ -152,13 +167,22 @@ impl Processor for Place {
         let step = (p(P::Soft) - self.soft) / frames.max(1) as f32;
         if p(P::Where) > 0.5 {
             let street = p(P::Where) < 1.5;
+            let dock = p(P::Where) < 2.5;
             let turned = p(P::Turn);
+            let weather = Weather {
+                wind: p(P::Wind),
+                rain: p(P::Rain),
+                under: p(P::Under),
+            };
             let [left, right] = output else { return };
             for (left, right) in left.chunks_mut(SLICE).zip(right.chunks_mut(SLICE)) {
                 if street {
                     self.street.run(left, right, turned, &mut self.rng, sr);
-                } else {
+                } else if dock {
                     self.dock.run(left, right, turned, &mut self.rng, sr);
+                } else {
+                    self.swamp
+                        .run(left, right, turned, weather, &mut self.rng, sr);
                 }
                 self.softly(left, right, step);
                 self.crowd.run(left, right, turned, &mut self.rng, sr);
@@ -544,7 +568,7 @@ mod tests {
     /// Another arena must not turn the volume up.
     #[test]
     fn the_others_are_as_quiet_as_the_pier_and_lower() {
-        let [pier, street, dock] = [0.0, 1.0, 2.0].map(|x| {
+        let [pier, street, dock, swamp] = [0.0, 1.0, 2.0, 3.0].map(|x| {
             report(&run::<Place>(60.0, |_, v| {
                 v[param::<Place>("where")] = x;
             }))
@@ -553,5 +577,7 @@ mod tests {
             assert!((pier.rms - other.rms).abs() < 3.0, "{}", other.rms);
             assert!(other.centre < 0.6 * pier.centre, "{}", other.centre);
         }
+        // It has insects in it, so it is only as quiet.
+        assert!((pier.rms - swamp.rms).abs() < 3.0, "{}", swamp.rms);
     }
 }

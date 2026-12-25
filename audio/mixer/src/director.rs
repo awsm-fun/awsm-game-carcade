@@ -10,12 +10,12 @@
 
 use crate::layout::{
     arena, car_special, game_cue, game_hud, game_hud_car, game_screen, game_sound, game_sound_boss,
-    game_sound_car, game_sound_crane, game_sound_of, game_sound_shot, game_sound_tram,
-    game_sound_wheel, sim_boss, sim_boss_news, sim_boss_state, sim_event, sim_how, sim_jackpot,
-    sim_phase, sim_shot, sim_weapon, sim_wheel_news,
+    game_sound_car, game_sound_crane, game_sound_of, game_sound_shot, game_sound_storm,
+    game_sound_tram, game_sound_wheel, sim_boss, sim_boss_news, sim_boss_state, sim_event, sim_how,
+    sim_jackpot, sim_phase, sim_shot, sim_weapon, sim_wheel_news,
 };
 use crate::voices::{Family, Stage, Voice, V3};
-use dsp::settle;
+use dsp::{lerp, settle};
 use flight::Kind as Fly;
 use impact::Kind as Blow;
 use interface::Kind as Say;
@@ -107,6 +107,10 @@ mod level {
     /// The horn at its mark.
     pub const CRANE_WARNS: f32 = 0.65;
     pub const WATER: f32 = 0.8;
+    pub const STORM: f32 = 0.36;
+    pub const CHARGE: f32 = 1.3;
+    pub const MY_CHARGE: f32 = 0.9;
+    pub const BOLT: f32 = 1.1;
     pub const CLAW: f32 = 1.1;
     pub const RUNAWAY: f32 = 0.62;
     pub const INTERFACE: f32 = 0.8;
@@ -136,6 +140,16 @@ const REACH_TRAM: Reach = Reach(45.0);
 const REACH_CRANE: Reach = Reach(24.0);
 /// The horn is for those on the mark, and for whoever wants to push somebody onto it.
 const REACH_MARK: Reach = Reach(10.0);
+/// Everybody hears where it is.
+const REACH_CHARGE: Reach = Reach(30.0);
+const REACH_BOLT: Reach = Reach(55.0);
+/// Seconds: the storm is announced for so long, its lightning crackles for so long, and so
+/// long before its end the howl begins to fall: whoever jumps then is not carried far.
+const STORM_WARNS: f32 = 4.0;
+const CRACKLES: f32 = 3.0;
+const LIES_DOWN: f32 = 0.6;
+/// And after so long the jaws in the bog shut (SNAPS in storm_view.c).
+const MAW_SNAPS: f32 = 26.0 / 60.0;
 /// The mark is lit for so long, seconds.
 const CRANE_WARNS: f32 = 4.0;
 /// Metres from its middle: on the mark.
@@ -219,6 +233,7 @@ struct Shot {
 pub struct Director {
     now: f32,
     match_: f32,
+    arena: u32,
     screen: u32,
     me: usize,
     watched: usize,
@@ -273,6 +288,8 @@ pub struct Director {
     bullet: [f32; CARS],
     /// Where each car is, and how fast.
     moves: [(V3, V3); CARS],
+    /// The car you watch is in the air.
+    flies: bool,
     /// Whether each car still drove, and when it last fell into the sea.
     drove: [bool; CARS],
     splash: [f32; CARS],
@@ -290,6 +307,11 @@ pub struct Director {
     mark: Option<V3>,
     holds: f32,
     crane_news: [f32; 2],
+    /// Whom the lightning is on (GAME_SOUND_STORM_ON), if it crackles; how often it went over to
+    /// somebody else, and how often it struck; and where it did last.
+    charged: Option<f32>,
+    storm_news: [f32; 2],
+    struck: V3,
     /// Which boss is here, whether it charges, and how often each of its news came.
     boss: u32,
     charges: bool,
@@ -328,6 +350,14 @@ const MARK: Voice = Voice {
     family: Family::Crane,
     index: 1,
 };
+const WIND: Voice = Voice {
+    family: Family::Storm,
+    index: 0,
+};
+const BOLT: Voice = Voice {
+    family: Family::Storm,
+    index: 1,
+};
 const TRAM: Voice = Voice {
     family: Family::Tram,
     index: 0,
@@ -350,6 +380,7 @@ impl Default for Director {
         Director {
             now: 0.0,
             match_: -1.0,
+            arena: 0,
             screen: game_screen::TITLE,
             me: 0,
             watched: 0,
@@ -383,6 +414,7 @@ impl Default for Director {
             balls: [(-1.0, 0.0); CARS],
             bullet: [-1.0; CARS],
             moves: [([0.0; 3], [0.0; 3]); CARS],
+            flies: false,
             drove: [false; CARS],
             splash: [-10.0; CARS],
             water_at: [None; CARS],
@@ -394,6 +426,9 @@ impl Default for Director {
             mark: None,
             holds: 0.0,
             crane_news: [0.0; 2],
+            charged: None,
+            storm_news: [0.0; 2],
+            struck: [0.0; 3],
             boss: 0,
             charges: false,
             boss_news: [0.0; 6],
@@ -481,6 +516,7 @@ impl Director {
         self.world = self.events * resumed;
         self.pressed = settle(self.pressed * (-dt / 0.22).exp());
         self.bows = settle(self.bows * (-dt / 0.4).exp());
+        self.arena = sound[game_sound::ARENA as usize] as u32;
         self.listen(stage, sound);
         for car in 0..CARS {
             let health = hud[(game_hud::CARS
@@ -496,13 +532,14 @@ impl Director {
         self.fly(stage, &sound[game_sound::SHOT as usize..]);
         self.burn(stage, &sound[game_sound::FIRE as usize..]);
         self.roll(stage, &sound[game_sound::WHEEL as usize..]);
-        if sound[game_sound::ARENA as usize] as u32 == arena::DRYDOCK {
-            self.swing(stage, &sound[game_sound::CRANE as usize..], dt);
-        } else {
-            self.pass(stage, &sound[game_sound::TRAM as usize..]);
+        let own = &sound[game_sound::TRAM as usize..];
+        match self.arena {
+            arena::DRYDOCK => self.swing(stage, own, dt),
+            arena::GLADEPORT => self.storm(stage, own),
+            _ => self.pass(stage, own),
         }
         self.boss(stage, hud, &sound[game_sound::BOSS as usize..]);
-        self.ambience(stage, sound[game_sound::ARENA as usize] as u32);
+        self.ambience(stage);
         self.music(stage, hud);
         if self.screen == game_screen::PLAY && !paused {
             self.warn(stage, hud);
@@ -533,6 +570,8 @@ impl Director {
         stage.set(TRAM, "gain", 0.0);
         stage.set(MAGNET, "gain", 0.0);
         stage.set(MARK, "gain", 0.0);
+        stage.set(WIND, "gain", 0.0);
+        stage.set(BOLT, "gain", 0.0);
         stage.set(CLAW, "gain", 0.0);
         stage.set(RUNAWAY, "gain", 0.0);
         self.world = 0.0;
@@ -619,6 +658,13 @@ impl Director {
         stage.set(MARK, "still", self.stills);
         self.magnet = None;
         self.holds = 0.0;
+        for param in ["wind", "howls", "carries"] {
+            stage.set(WIND, param, 0.0);
+        }
+        stage.set(WIND, "still", self.stills);
+        stage.set(BOLT, "charge", 0.0);
+        stage.set(BOLT, "still", self.stills);
+        self.charged = None;
         self.no_boss(stage);
         for index in 0..CARS {
             let water = Voice {
@@ -682,6 +728,9 @@ impl Director {
         self.moves[index] = (at, velocity);
         let mine = index == self.watched;
         let alive = health > 0.0;
+        if mine {
+            self.flies = alive && get(game_sound_car::WHEELS) <= 0.0;
+        }
         let engines = self.world * (1.0 - self.pressed);
 
         let engine = Voice {
@@ -765,7 +814,12 @@ impl Director {
         let sunk = get(game_sound_car::SUNK) > 0.5;
         if sunk && self.drove[index] && self.events > 0.0 && self.now - self.splash[index] > 2.0 {
             self.splash[index] = self.now;
-            self.fire(stage, Fire::Splash, 1.0, at, mine, &REACH_BLAST);
+            let into = if self.arena == arena::GLADEPORT {
+                Fire::Bog
+            } else {
+                Fire::Splash
+            };
+            self.fire(stage, into, 1.0, at, mine, &REACH_BLAST);
         }
         self.drove[index] = alive;
     }
@@ -1155,14 +1209,106 @@ impl Director {
         self.bows = self.bows.max(press);
     }
 
-    fn ambience(&mut self, stage: &mut impl Stage, arena: u32) {
+    /// Gladeport's storm, as it is in every frame: the match can take back what it said.
+    fn storm(&mut self, stage: &mut impl Stage, storm: &[f32]) {
+        let get = |i: u32| storm[i as usize];
+        let paused = self.events <= 0.0;
+        let on = |x: f32| if paused { 0.0 } else { x };
+        let (until, blows) = (get(game_sound_storm::UNTIL), get(game_sound_storm::BLOWS));
+        let wind = if blows > 0.0 {
+            1.0
+        } else if until > 0.0 {
+            lerp(0.5, 0.15, (until / STORM_WARNS).min(1.0))
+        } else {
+            0.0
+        };
+        // The rain that falls on the camera says whether there is a roof over it.
+        let rain = get(game_sound_storm::RAIN);
+        let under = (1.0 - rain / 0.3).clamp(0.0, 1.0);
+        stage.set(PLACE, "wind", wind);
+        stage.set(PLACE, "rain", (0.3 + 0.7 * wind).max(rain));
+        stage.set(PLACE, "under", under);
+
+        // It is all around you, and a little more where it comes from.
+        let way = get(game_sound_storm::WAY);
+        let right = [-self.ahead[2], 0.0, self.ahead[0]];
+        let side = -dot([way.sin(), 0.0, way.cos()], right);
+        let at = add_scaled(add_scaled(self.ear, 10.0, self.ahead), 6.0 * side, right);
+        stage.place(WIND, at);
+        stage.set(WIND, "wind", on(wind));
+        stage.set(WIND, "howls", on((blows / LIES_DOWN).min(1.0)));
+        stage.set(WIND, "carries", on(f32::from(self.flies)));
+        stage.set(WIND, "air", 0.05 + 0.45 * under);
+        let shelter = 1.0 - 0.5 * under;
+        stage.set(WIND, "gain", level::STORM * shelter * self.world);
+
+        let strikes = get(game_sound_storm::STRIKES);
+        let car = get(game_sound_storm::ON);
+        if strikes <= 0.0 || paused {
+            self.charged = None;
+            stage.set(BOLT, "charge", 0.0);
+            // The thunder of the last one still rolls.
+            let (gain, air, _) = self.hear(self.struck, [0.0; 3], &REACH_BOLT);
+            stage.set(BOLT, "air", 0.6 * air);
+            stage.set(BOLT, "gain", gain * level::BOLT * self.events);
+            return;
+        }
+        let mine = self.screen == game_screen::PLAY && car as usize == self.me + 1;
+        let at = v3(&storm[game_sound_storm::AT as usize..]);
+        let (gain, air, _) = self.hear(at, [0.0; 3], &REACH_CHARGE);
+        // On me it is all around me.
+        let (gain, air, at) = if mine {
+            (
+                level::MY_CHARGE,
+                0.0,
+                add_scaled(self.ear, BEHIND, self.ahead),
+            )
+        } else {
+            (gain * level::CHARGE, air, at)
+        };
+        stage.place(BOLT, at);
+        stage.set(BOLT, "mine", f32::from(mine));
+        stage.set(BOLT, "charge", (1.0 - strikes / CRACKLES).clamp(0.01, 1.0));
+        stage.set(BOLT, "air", air);
+        stage.set(BOLT, "gain", gain * self.events);
+        if self.charged.is_some_and(|was| was != car) {
+            self.storm_news[0] += 1.0;
+            stage.set(BOLT, "hop", self.storm_news[0]);
+        }
+        self.charged = Some(car);
+        if mine {
+            self.pressed = self.pressed.max(WARNING);
+            self.bows = self.bows.max(0.6);
+        }
+    }
+
+    fn strike(&mut self, stage: &mut impl Stage, cue: &Cue) {
+        self.struck = cue.at;
+        self.charged = None;
+        let (gain, air, _) = self.hear(cue.at, [0.0; 3], &REACH_BOLT);
+        let far = length(sub(cue.at, self.ear));
+        self.storm_news[1] += 1.0;
+        stage.place(BOLT, cue.at);
+        stage.set(BOLT, "charge", 0.0);
+        stage.set(BOLT, "mast", f32::from(cue.car() < 0));
+        stage.set(BOLT, "after", (far / SOUND).min(1.0));
+        stage.set(BOLT, "air", 0.6 * air);
+        stage.set(BOLT, "gain", gain * level::BOLT * self.events);
+        stage.set(BOLT, "strike", self.storm_news[1]);
+        let press = 0.7 * (1.0 - far / 90.0).max(0.0);
+        self.pressed = self.pressed.max(press);
+        self.bows = self.bows.max(press);
+    }
+
+    fn ambience(&mut self, stage: &mut impl Stage) {
         let voice = PLACE;
         let turn = self.ahead[0].atan2(-self.ahead[2]) / core::f32::consts::TAU;
         // Higher up it is further away.
         let sea = (0.85 - 0.05 * self.ear[1].max(0.0)).clamp(0.3, 1.0);
-        let where_ = match arena {
+        let where_ = match self.arena {
             arena::NEON_MILE => 1.0,
             arena::DRYDOCK => 2.0,
+            arena::GLADEPORT => 3.0,
             _ => 0.0,
         };
         stage.set(voice, "where", where_);
@@ -1482,17 +1628,8 @@ impl Director {
                 self.fire(stage, kind, 1.0, cue.at, near, &REACH_WEAPON);
             }
             sim_event::CLOSE => self.missed(stage, cue),
-            // Until the storm has a voice of its own: a crackle on whom the lightning is
-            // on, and a bang where it strikes.
-            sim_event::CHARGE => self.fire(stage, Fire::Zap, 1.0, cue.at, mine, &REACH_WEAPON),
-            sim_event::BOLT => {
-                self.fire(stage, Fire::Zap, 0.0, cue.at, mine, &REACH_BLAST);
-                self.fire(stage, Fire::Explosion, 6.0, cue.at, false, &REACH_BLAST);
-                let far = length(sub(cue.at, self.ear));
-                let press = 0.6 * (1.0 - far / 60.0).max(0.0);
-                self.pressed = self.pressed.max(press);
-                self.bows = self.bows.max(press);
-            }
+            // Not sim_event::CHARGE: whom it is on now is in `storm`.
+            sim_event::BOLT => self.strike(stage, cue),
             sim_event::REELS if self.screen == game_screen::PLAY => {
                 self.say(stage, Say::Reels, cue.value);
             }
@@ -1528,6 +1665,10 @@ impl Director {
             }
             // Its bang is an EXPLODE, its splash is in `car`. Here is what people think of it.
             sim_event::WRECK => {
+                if self.arena == arena::GLADEPORT && cue.value as u32 == sim_how::FALL {
+                    // Something lives in the bog.
+                    self.fire(stage, Fire::Maw, MAW_SNAPS, cue.at, mine, &REACH_WEAPON);
+                }
                 let by = cue.other();
                 if by < 0 || by == car {
                     self.crowd(stage, 0.0, 0.7);
@@ -1690,7 +1831,8 @@ impl Director {
             // From a roof fifteen of them burst in a second. The oldest makes way.
             Fire::Stars if power < 3.0 => (0.3, 0.3),
             Fire::Explosion | Fire::Stars => (1.0, 0.5 + 0.2 * power),
-            Fire::Splash => (0.8, 1.6),
+            Fire::Splash | Fire::Bog => (0.8, 1.6),
+            Fire::Maw => (0.7, 1.0),
             Fire::Parry => (0.9, 1.0),
             Fire::Rocket | Fire::Seeker | Fire::Pinball | Fire::Volley => (0.7, 0.6),
             Fire::Zap => (0.7, 0.4),
@@ -1842,11 +1984,13 @@ mod tests {
             let charges = sim_boss_state::CHARGES;
             let [play, paused] = [game_screen::PLAY, game_screen::PAUSED].map(|screen| {
                 let mut hud = with_boss(screen, boss, charges, 0.0);
-                if boss == 0 {
-                    // Where the crane is.
-                    let arena = (game_hud::SOUND + game_sound::ARENA) as usize;
-                    hud[arena] = arena::DRYDOCK as f32;
-                }
+                // Where the crane is, and the storm.
+                let at = (game_hud::SOUND + game_sound::ARENA) as usize;
+                hud[at] = match boss {
+                    0 => arena::DRYDOCK as f32,
+                    sim_boss::CLAW => arena::GLADEPORT as f32,
+                    _ => hud[at],
+                };
                 hud
             });
             d.frame(&mut s, &play, 1.0);
@@ -1882,6 +2026,7 @@ mod tests {
             Family::Claw,
             Family::Runaway,
             Family::Crane,
+            Family::Storm,
         ] {
             assert!(families.contains(&(family as usize)), "{family:?}");
         }
@@ -2766,6 +2911,156 @@ mod tests {
         h
     }
 
+    /// `news`: strikes, way, until, blows, rain.
+    fn storm(on: usize, at: V3, news: [f32; 5]) -> Vec<f32> {
+        let mut h = hud(game_screen::PLAY);
+        h[(game_hud::SOUND + game_sound::ARENA) as usize] = arena::GLADEPORT as f32;
+        let storm = (game_hud::SOUND + game_sound::STORM) as usize;
+        h[storm..storm + 3].copy_from_slice(&at);
+        h[storm + game_sound_storm::ON as usize] = on as f32;
+        h[storm + 4..storm + 9].copy_from_slice(&news);
+        h
+    }
+
+    #[test]
+    fn one_hears_when_the_wind_carries() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let wind = |s: &Heard, what| s.get(Family::Storm, 0, what);
+        let mut now = 1.0;
+        let mut goes = |s: &mut Heard, news: [f32; 5]| {
+            now += 1.0;
+            d.frame(s, &storm(0, [0.0; 3], news), now);
+            (wind(s, "wind"), wind(s, "howls"))
+        };
+        assert_eq!(goes(&mut s, [0.0, 0.0, 0.0, 0.0, 0.3]), (0.0, 0.0));
+        assert_eq!(s.get(Family::Place, 0, "where"), 3.0);
+        assert_eq!(s.get(Family::Place, 0, "under"), 0.0);
+        // It comes closer and closer, but it howls only when it blows; and no longer when a
+        // jump isn't worth it any more.
+        let far = goes(&mut s, [0.0, 0.0, 3.9, 0.0, 0.3]);
+        let near = goes(&mut s, [0.0, 0.0, 0.1, 0.0, 0.5]);
+        assert!(0.1 < far.0 && far.0 < near.0 && near.0 <= 0.5);
+        assert_eq!((far.1, near.1), (0.0, 0.0));
+        assert_eq!(goes(&mut s, [0.0, 0.0, 0.0, 9.0, 1.0]), (1.0, 1.0));
+        assert!(goes(&mut s, [0.0, 0.0, 0.0, 0.2, 1.0]).1 < 0.5);
+        // I look along +Z. What blows to +X comes from there, and the other way round.
+        let quarter = core::f32::consts::FRAC_PI_2;
+        let mut sides = [quarter, -quarter].map(|way| {
+            goes(&mut s, [0.0, way, 0.0, 9.0, 1.0]);
+            s.places[&(Family::Storm as usize, 0)][0]
+        });
+        assert!(sides[0] < -3.0 && sides[1] > 3.0, "{sides:?}");
+        // Under a roof there is less of it.
+        let open = wind(&s, "gain");
+        goes(&mut s, [0.0, 0.0, 0.0, 9.0, 0.0]);
+        assert_eq!(s.get(Family::Place, 0, "under"), 1.0);
+        assert!(wind(&s, "gain") < 0.6 * open);
+        // In the air it is all around me: if it is me who is up there.
+        for (car, carries) in [(0, 1.0), (1, 0.0)] {
+            let mut h = storm(0, [0.0; 3], [0.0, 0.0, 0.0, 9.0, 1.0]);
+            h[car_at(car, game_sound_car::WHEELS)] = 0.0;
+            now += 1.0;
+            d.frame(&mut s, &h, now);
+            assert_eq!(wind(&s, "carries"), carries, "{car}");
+        }
+        sides[0] = wind(&s, "still");
+        let mut h = storm(0, [0.0; 3], [0.0, 0.0, 0.0, 9.0, 1.0]);
+        h[game_hud::SCREEN as usize] = game_screen::PAUSED as f32;
+        d.frame(&mut s, &h, now + 1.0);
+        assert_eq!((wind(&s, "wind"), wind(&s, "howls")), (0.0, 0.0));
+        assert!(wind(&s, "still") > sides[0]);
+    }
+
+    #[test]
+    fn one_hears_whom_the_lightning_is_on() {
+        let bolt = |s: &Heard, what| s.get(Family::Storm, 1, what);
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let there = [20.0, 5.0, 0.0];
+        let on = |car: usize, strikes: f32| storm(car + 1, there, [strikes, 0.0, 0.0, 3.0, 1.0]);
+        d.frame(&mut s, &on(1, 2.9), 1.0);
+        let place = |s: &Heard| s.places[&(Family::Storm as usize, 1)];
+        assert_eq!((bolt(&s, "mine"), bolt(&s, "hop")), (0.0, 0.0));
+        assert_eq!(place(&s), there);
+        let (early, theirs) = (bolt(&s, "charge"), bolt(&s, "gain"));
+        assert!(early > 0.0 && d.pressed == 0.0);
+        // Now I am the highest. The match says so without an event, and can take it back.
+        d.frame(&mut s, &on(0, 1.0), 1.1);
+        assert_eq!((bolt(&s, "mine"), bolt(&s, "hop")), (1.0, 1.0));
+        assert!(bolt(&s, "charge") > early && bolt(&s, "gain") > 1.1 * theirs);
+        assert!(d.pressed > 0.0 && d.bows > 0.0);
+        d.frame(&mut s, &storm(0, [0.0; 3], [0.0, 0.0, 0.0, 3.0, 1.0]), 1.2);
+        assert_eq!((bolt(&s, "charge"), bolt(&s, "hop")), (0.0, 1.0));
+        // Only I must get down: not whom I watch, and nobody on the title.
+        for (screen, watched, mine) in [
+            (game_screen::PLAY, 1, 1.0),
+            (game_screen::PLAY, 0, 1.0),
+            (game_screen::TITLE, 0, 0.0),
+            (game_screen::RESULTS, 0, 0.0),
+        ] {
+            let mut h = on(0, 0.5);
+            h[game_hud::SCREEN as usize] = screen as f32;
+            h[(game_hud::SOUND + game_sound::WATCHED) as usize] = watched as f32;
+            d.frame(&mut s, &h, 1.3);
+            assert_eq!(bolt(&s, "mine"), mine, "{screen} {watched}");
+            let mut other = on(1, 0.5);
+            other[(game_hud::SOUND + game_sound::WATCHED) as usize] = 1.0;
+            d.frame(&mut s, &other, 1.4);
+            assert_eq!(bolt(&s, "mine"), 0.0, "{screen} {watched}");
+        }
+    }
+
+    #[test]
+    fn it_strikes_later_and_duller_far_away() {
+        let bolt = |s: &Heard, what| s.get(Family::Storm, 1, what);
+        let calm = storm(0, [0.0; 3], [0.0, 0.0, 0.0, 0.0, 0.3]);
+        let strikes = |car: i32, far: f32| {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            d.frame(&mut s, &calm, 1.0);
+            let at = add_scaled(d.ear, far, [0.0, 0.0, 1.0]);
+            d.cue(&mut s, &cue(sim_event::BOLT, car, 0.0, at));
+            assert_eq!(bolt(&s, "strike"), 1.0);
+            assert_eq!(bolt(&s, "mast"), f32::from(car < 0));
+            // It goes on rolling from there.
+            let was = ["gain", "air"].map(|what| bolt(&s, what));
+            d.frame(&mut s, &calm, 1.1);
+            assert_eq!(was, ["gain", "air"].map(|what| bolt(&s, what)));
+            (was[0], was[1], bolt(&s, "after"), d.pressed)
+        };
+        let (near, far) = (strikes(1, 6.0), strikes(-1, 80.0));
+        assert!(near.0 > 2.0 * far.0 && near.1 < far.1 && near.3 > 4.0 * far.3);
+        assert!(near.2 < 0.03 && (far.2 - 0.233).abs() < 0.01, "{}", far.2);
+    }
+
+    #[test]
+    fn a_bog_is_no_sea() {
+        for (arena, fire) in [
+            (arena::GLADEPORT, [Fire::Bog, Fire::Maw]),
+            (0, [Fire::Splash, Fire::Splash]),
+        ] {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            let mut h = storm(0, [0.0; 3], [0.0, 0.0, 0.0, 0.0, 0.3]);
+            h[(game_hud::SOUND + game_sound::ARENA) as usize] = arena as f32;
+            d.frame(&mut s, &h, 1.0);
+            h[(game_hud::CARS + game_hud_car::SIZE + game_hud_car::HEALTH) as usize] = 0.0;
+            h[car_at(1, game_sound_car::SUNK)] = 1.0;
+            d.frame(&mut s, &h, 1.02);
+            let at = [20.0, -3.0, 0.0];
+            for how in [sim_how::FALL, sim_how::ROOF] {
+                d.cue(&mut s, &cue(sim_event::WRECK, 1, how as f32, at));
+            }
+            let mut kinds: Vec<_> = (GUNS..11)
+                .filter(|i| s.get(Family::Weapon, *i, "trigger") > 0.0)
+                .map(|i| s.get(Family::Weapon, i, "kind"))
+                .collect();
+            kinds.sort_by(f32::total_cmp);
+            let mut wants = fire.map(|kind| kind as u32 as f32).to_vec();
+            wants.dedup();
+            assert_eq!(kinds, wants);
+            // And the people have seen both.
+            assert_eq!(s.get(Family::Place, 0, "trigger"), 2.0);
+        }
+    }
+
     /// The time goes on with every block for the loudspeakers, so that on a fast screen two
     /// frames can come at the same time.
     #[test]
@@ -3066,7 +3361,7 @@ mod tests {
     }
 
     #[test]
-    fn special_moves_water_and_weather_are_heard() {
+    fn special_moves_and_water_are_heard() {
         let at = [6.0, 0.0, 0.0];
         for (event, other, kind) in [
             (sim_event::SPECIAL, car_special::SUNROOF, Fire::Roof),
@@ -3078,8 +3373,6 @@ mod tests {
             (sim_event::THROWN, 3, Fire::Thrown),
             (sim_event::BURST, 0, Fire::Burst),
             (sim_event::EXPLODE, sim_how::ROOF, Fire::Stars),
-            (sim_event::CHARGE, u32::MAX, Fire::Zap),
-            (sim_event::BOLT, u32::MAX, Fire::Explosion),
         ] {
             let (mut d, mut s) = (Director::default(), Heard::default());
             d.frame(&mut s, &hud(game_screen::PLAY), 1.0);

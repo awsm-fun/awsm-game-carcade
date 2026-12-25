@@ -88,6 +88,7 @@ dependencies = [
  "place",
  "road",
  "runaway",
+ "storm",
  "tram",
  "water",
  "weapon",
@@ -120,6 +121,14 @@ dependencies = [
 
 [[package]]
 name = "runaway"
+version = "0.1.0"
+dependencies = [
+ "awsm-audio-worklet",
+ "dsp",
+]
+
+[[package]]
+name = "storm"
 version = "0.1.0"
 dependencies = [
  "awsm-audio-worklet",

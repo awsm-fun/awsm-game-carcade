@@ -10,9 +10,10 @@
 #   sounds/flight     what is in the air: rocket, seeker, pinball, remote, skyrocket
 #   sounds/interface  countdown, points, warnings, menus
 #   sounds/music      the band: title, match, last minute
-#   sounds/place      the sea and the gulls, a street at night, or a harbour, and the people who watch
+#   sounds/place      the sea and the gulls, a street at night, a harbour or a swamp, and the people who watch
 #   sounds/tram       Neon Mile's tram
 #   sounds/crane      the crane of the Drydock
+#   sounds/storm      Gladeport's wind and its lightning
 #   sounds/claw       the boss of the Boardwalk: a prize machine's claw, as big as a truck
 #   sounds/runaway    the boss of Neon Mile: the last tram, off its rails
 #   sounds/wheel      the Ferris wheel, when it breaks loose
@@ -23,7 +24,7 @@
 # `cargo build --release -p engine --features module`.
 #
 # It is one node and not one for each voice: a node with parameters costs the browser about
-# a third of a percent of a core even when it is silent, and there are 49 voices.
+# a third of a percent of a core even when it is silent, and there are 51 voices.
 [workspace]
 members = ["mixer", "sounds/*"]
 default-members = ["mixer"]
@@ -48,6 +49,7 @@ place = { path = "sounds/place" }
 road = { path = "sounds/road" }
 tram = { path = "sounds/tram" }
 crane = { path = "sounds/crane" }
+storm = { path = "sounds/storm" }
 claw = { path = "sounds/claw" }
 runaway = { path = "sounds/runaway" }
 water = { path = "sounds/water" }

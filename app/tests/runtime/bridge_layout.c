@@ -376,6 +376,7 @@ int main(void) {
     entry("arena", GAME_SOUND_ARENA);
     entry("tram", GAME_SOUND_TRAM);
     entry("crane", GAME_SOUND_CRANE);
+    entry("storm", GAME_SOUND_STORM);
     entry("waits", GAME_SOUND_WAITS);
     entry("boss", GAME_SOUND_BOSS);
     entry("count", GAME_SOUND_COUNT);
@@ -402,6 +403,15 @@ int main(void) {
     entry("at", GAME_SOUND_CRANE_AT);
     entry("until", GAME_SOUND_CRANE_UNTIL);
     entry("holds", GAME_SOUND_CRANE_HOLDS);
+
+    group("game_sound_storm");
+    entry("at", GAME_SOUND_STORM_AT);
+    entry("on", GAME_SOUND_STORM_ON);
+    entry("strikes", GAME_SOUND_STORM_STRIKES);
+    entry("way", GAME_SOUND_STORM_WAY);
+    entry("until", GAME_SOUND_STORM_UNTIL);
+    entry("blows", GAME_SOUND_STORM_BLOWS);
+    entry("rain", GAME_SOUND_STORM_RAIN);
 
     group("game_sound_car");
     entry("at", GAME_SOUND_CAR_AT);
@@ -576,6 +586,7 @@ int main(void) {
     entry("compactor", CAR_SPECIAL_COMPACTOR);
 
     group("sim_how");
+    entry("fall", SIM_BY_FALL);
     entry("skyrocket", SIM_BY_SKYROCKET);
     entry("roof", SIM_BY_ROOF);
 

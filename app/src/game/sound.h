@@ -61,8 +61,9 @@ enum {
     GAME_SOUND_WHEEL = GAME_SOUND_FIRE + 4,  // GAME_SOUND_WHEEL_* of the Ferris wheel
     GAME_SOUND_ARENA = GAME_SOUND_WHEEL + 5, // ARENA_*
     GAME_SOUND_TRAM,                         // GAME_SOUND_TRAM_*, and in the Drydock:
-    GAME_SOUND_CRANE = GAME_SOUND_TRAM,      // GAME_SOUND_CRANE_*. No arena has both.
-    GAME_SOUND_WAITS = GAME_SOUND_TRAM + 5,  // 1: a match with others stands, and waits for them
+    GAME_SOUND_CRANE = GAME_SOUND_TRAM,      // GAME_SOUND_CRANE_*, and in Gladeport:
+    GAME_SOUND_STORM = GAME_SOUND_TRAM,      // GAME_SOUND_STORM_*. No arena has two of them.
+    GAME_SOUND_WAITS = GAME_SOUND_TRAM + 9,  // 1: a match with others stands, and waits for them
     GAME_SOUND_BOSS,                         // GAME_SOUND_BOSS_*
     GAME_SOUND_COUNT = GAME_SOUND_BOSS + 8,
 };
@@ -86,6 +87,17 @@ enum {
     GAME_SOUND_CRANE_AT,                              // three, the magnet
     GAME_SOUND_CRANE_UNTIL = GAME_SOUND_CRANE_AT + 3, // seconds until it grabs, while it warns
     GAME_SOUND_CRANE_HOLDS, // 0: the magnet is off, 1: it is on, 2: something hangs from it
+};
+
+// Of the storm, and of the lightning while it crackles; without them 0.
+enum {
+    GAME_SOUND_STORM_AT,                              // three: what the lightning is on now,
+    GAME_SOUND_STORM_ON = GAME_SOUND_STORM_AT + 3,    // 1 + the car, or 0: the tower,
+    GAME_SOUND_STORM_STRIKES,                         // and seconds until it strikes
+    GAME_SOUND_STORM_WAY,                             // where the wind blows to: 0 is +Z, a quarter +X
+    GAME_SOUND_STORM_UNTIL,                           // seconds until it does, while it is announced
+    GAME_SOUND_STORM_BLOWS,                           // seconds that it still does
+    GAME_SOUND_STORM_RAIN,                            // where the camera is, 0 .. 1; 0: under a roof
 };
 
 // All 0 while there is no boss. Which one it is, and how often it was hurt, the HUD says.

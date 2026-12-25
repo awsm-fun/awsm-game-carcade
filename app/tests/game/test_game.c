@@ -1858,6 +1858,61 @@ static void test_sound_hears_the_crane(void) {
     fixture_free(f);
 }
 
+// When the wind blows, where to and how long, and whom the lightning is on: every step anew, so
+// that a rewind can't leave anything behind.
+static void test_sound_hears_the_storm(void) {
+    fixture *f = fixture_driving();
+    const int at = GAME_HUD_SOUND + GAME_SOUND_STORM;
+    run(f, 1.0f / 60.0f);
+    sim_start(&(sim_setup){.arena = ARENA_GLADEPORT,
+                           .cars = {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+                           .length = 2 * 60 * SIM_HZ});
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->phase = SIM_PHASE_PLAY;
+    match->clock = 90 * SIM_HZ;
+    const arena_storm *storm = &arena_get_spec(ARENA_GLADEPORT)->storm;
+    int warned = 0, blew = 0, crackled[2] = {0};
+    for (int i = 0; i < 2 * storm->every; ++i) {
+        // Late in the first storm one of them is up on something, until it is gone.
+        storm_now now;
+        CHECK(storm_look(match, &now));
+        const bool high = match->tick < storm->every && now.strikes > 1.5f;
+        b3Body_SetTransform(match->cars[1].body, (b3Pos){-44.0f, high ? 6.0f : 0.6f, -44.0f},
+                            b3Quat_identity);
+        b3Body_SetLinearVelocity(match->cars[1].body, b3Vec3_zero);
+        run(f, 1.0f / 60.0f);
+        CHECK(storm_look(match, &now));
+        const float until = hud(f, at + GAME_SOUND_STORM_UNTIL);
+        const float blows = hud(f, at + GAME_SOUND_STORM_BLOWS);
+        CHECK_NEAR(until, now.warns ? now.until : 0.0f, 0.001);
+        CHECK((blows > 0.0f) == now.blows && blows <= (float)storm->blows * SIM_DT);
+        CHECK_NEAR(sinf(hud(f, at + GAME_SOUND_STORM_WAY)), now.way.x, 0.001);
+        CHECK_NEAR(cosf(hud(f, at + GAME_SOUND_STORM_WAY)), now.way.z, 0.001);
+        const float strikes = hud(f, at + GAME_SOUND_STORM_STRIKES);
+        CHECK_NEAR(strikes, now.strikes > 0.0f ? now.strikes : 0.0f, 0.001);
+        if (strikes > 0.0f) {
+            const int on = (int)hud(f, at + GAME_SOUND_STORM_ON) - 1;
+            CHECK(on == storm_target(match));
+            const float y = on >= 0 ? match->cars[on].position.y : storm->tower[1];
+            CHECK_NEAR(hud(f, at + GAME_SOUND_STORM_AT + 1), y, 0.001);
+            crackled[on < 0] += 1;
+        }
+        warned += until > 0.0f ? 1 : 0;
+        blew += blows > 0.0f ? 1 : 0;
+    }
+    CHECK(warned > 2 * storm->warn - 9 && blew > 2 * storm->blows - 9);
+    CHECK(crackled[0] > 60 && crackled[1] > 60);
+    // It rains less under a roof, and that is all that goes on when the time is up.
+    match->tick = storm->every - 60u;
+    match->phase = SIM_PHASE_OVER;
+    run(f, 1.0f / 60.0f);
+    for (int i = 0; i < GAME_SOUND_STORM_RAIN; ++i) {
+        CHECK_NEAR(hud(f, at + i), 0.0, 0.0);
+    }
+    CHECK(hud(f, at + GAME_SOUND_STORM_RAIN) > 0.0f);
+    fixture_free(f);
+}
+
 // Where a boss is, how fast, and how long until it strikes.
 static void test_sound_hears_a_boss(void) {
     fixture *f = fixture_driving();
@@ -2093,6 +2148,7 @@ int main(void) {
     test_sound_hears_the_wheel();
     test_sound_hears_the_tram();
     test_sound_hears_the_crane();
+    test_sound_hears_the_storm();
     test_sound_hears_a_boss();
     test_sound_hears_a_wave_and_a_whirlpool();
     test_sound_knows_what_was_hit();

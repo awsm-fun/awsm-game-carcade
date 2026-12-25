@@ -62,6 +62,7 @@ fn make(family: Family, sr: f32) -> Box<dyn Runs> {
         Family::Wheel => Box::new(wheel::Wheel::new(sr)),
         Family::Tram => Box::new(tram::Tram::new(sr)),
         Family::Crane => Box::new(crane::Crane::new(sr)),
+        Family::Storm => Box::new(storm::Storm::new(sr)),
         Family::Water => Box::new(water::Water::new(sr)),
         Family::Claw => Box::new(claw::Claw::new(sr)),
         Family::Runaway => Box::new(runaway::Runaway::new(sr)),
@@ -327,7 +328,7 @@ mod tests {
     use crate::layout::{game_cue, game_hud, game_screen, game_sound};
     use crate::layout::{game_sound_car, game_sound_shot};
     use crate::layout::{sim_boss, sim_event, sim_shot, sim_weapon};
-    use crate::scene::{busy, car_at, cue, cue_message, frame_message, hang, hud, shot_at};
+    use crate::scene::{busy, car_at, cue, cue_message, frame_message, hang, hud, shot_at, storm};
 
     fn hears(at: V3) -> (f32, f32) {
         let g = pan([0.0; 3], [0.0, 0.0, 1.0], at);
@@ -483,18 +484,18 @@ mod tests {
     const HEARD: f32 = 0.003;
 
     /// How many kinds of event the game has.
-    const EVENTS: usize = sim_event::GRAB as usize + 1;
+    const EVENTS: usize = sim_event::BOLT as usize + 1;
 
     /// Three seconds in which everything there is happens.
     fn play(mixer: &mut Mixer) -> (f32, [f32; FAMILIES.len()]) {
         let (mut all, mut each) = (0.0f32, [0.0f32; FAMILIES.len()]);
         let mut hud = busy(game_screen::PLAY);
         for frame in 0..9 * EVENTS {
-            // The crane in one of the rounds, the tram in the others.
+            // The tram in one of the rounds, the crane in the next, and then the storm.
             if frame == 3 * EVENTS {
                 hang(&mut hud);
             } else if frame == 6 * EVENTS {
-                hud = busy(game_screen::PLAY);
+                storm(&mut hud);
             }
             // One boss after the other.
             let bosses = [sim_boss::CLAW, sim_boss::RUNAWAY];

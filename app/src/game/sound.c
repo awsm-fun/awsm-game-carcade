@@ -9,6 +9,7 @@
 #include "sim/crane.h"
 #include "sim/runaway.h"
 #include "sim/special.h"
+#include "sim/storm.h"
 #include "sim/tram.h"
 #include "sim/tuning.h"
 #include "sim/wheel.h"
@@ -186,6 +187,31 @@ static void put_crane(float *out, const sim_match *match) {
     out[GAME_SOUND_CRANE_HOLDS] = holds ? 2.0f : now.carries ? 1.0f : 0.0f;
 }
 
+// Asked for every step: a rewind can give the lightning to somebody else, or to nobody.
+static void put_storm(float *out, const sim_match *match, const game_state *game) {
+    if (match->arena != ARENA_GLADEPORT) {
+        return;
+    }
+    out[GAME_SOUND_STORM_RAIN] = game->rain;
+    storm_now now;
+    const bool goes_on = match->phase == SIM_PHASE_PLAY || match->phase == SIM_PHASE_FREE;
+    if (!goes_on || !storm_look(match, &now)) {
+        return;
+    }
+    const arena_storm *storm = &arena_get_spec(match->arena)->storm;
+    out[GAME_SOUND_STORM_WAY] = atan2f(now.way.x, now.way.z);
+    out[GAME_SOUND_STORM_UNTIL] = now.warns ? now.until : 0.0f;
+    out[GAME_SOUND_STORM_BLOWS] = now.blows ? (float)storm->blows * SIM_DT + now.until : 0.0f;
+    if (now.strikes > 0.0f) {
+        const int on = storm_target(match);
+        const float *tower = storm->tower;
+        put(&out[GAME_SOUND_STORM_AT],
+            on >= 0 ? match->cars[on].position : (b3Vec3){tower[0], tower[1], tower[2]});
+        out[GAME_SOUND_STORM_ON] = (float)(on + 1);
+        out[GAME_SOUND_STORM_STRIKES] = now.strikes;
+    }
+}
+
 // How fast it is, from where it was a step ago: it is moved by hand, not by forces.
 static void put_boss(float *out, const sim_match *match) {
     static struct {
@@ -233,6 +259,7 @@ void sound_step(float *out, const game_state *game, const view_camera *camera) {
     out[GAME_SOUND_ARENA] = (float)match->arena;
     put_tram(&out[GAME_SOUND_TRAM], match);
     put_crane(&out[GAME_SOUND_CRANE], match);
+    put_storm(&out[GAME_SOUND_STORM], match, game);
     const agree_status online = online_status();
     out[GAME_SOUND_WAITS] = online.held || online.joining ? 1.0f : 0.0f;
     put_boss(&out[GAME_SOUND_BOSS], match);

@@ -17,10 +17,10 @@ pub mod game_hud {
     pub const THREAT: u32 = 25;
     pub const CARS: u32 = 32;
     pub const SOUND: u32 = 76;
-    pub const BOSS: u32 = 246;
-    pub const BOSS_HERE: u32 = 247;
-    pub const BOSS_HIT: u32 = 248;
-    pub const COUNT: u32 = 250;
+    pub const BOSS: u32 = 250;
+    pub const BOSS_HERE: u32 = 251;
+    pub const BOSS_HIT: u32 = 252;
+    pub const COUNT: u32 = 254;
 }
 pub mod game_hud_car {
     pub const HEALTH: u32 = 1;
@@ -81,6 +81,7 @@ pub mod sim_jackpot {
     pub const TILT: u32 = 5;
 }
 pub mod sim_how {
+    pub const FALL: u32 = 11;
     pub const SKYROCKET: u32 = 7;
     pub const ROOF: u32 = 20;
 }
@@ -151,6 +152,7 @@ pub mod sim_wheel_news {
 pub mod arena {
     pub const NEON_MILE: u32 = 2;
     pub const DRYDOCK: u32 = 3;
+    pub const GLADEPORT: u32 = 4;
 }
 pub mod car {
     pub const KINDS: u32 = 8;
@@ -167,15 +169,25 @@ pub mod game_sound {
     pub const ARENA: u32 = 150;
     pub const TRAM: u32 = 151;
     pub const CRANE: u32 = 151;
-    pub const WAITS: u32 = 156;
-    pub const BOSS: u32 = 157;
-    pub const COUNT: u32 = 165;
+    pub const STORM: u32 = 151;
+    pub const WAITS: u32 = 160;
+    pub const BOSS: u32 = 161;
+    pub const COUNT: u32 = 169;
 }
 pub mod game_sound_boss {
     pub const STATE: u32 = 0;
     pub const AT: u32 = 1;
     pub const VELOCITY: u32 = 4;
     pub const LEFT: u32 = 7;
+}
+pub mod game_sound_storm {
+    pub const AT: u32 = 0;
+    pub const ON: u32 = 3;
+    pub const STRIKES: u32 = 4;
+    pub const WAY: u32 = 5;
+    pub const UNTIL: u32 = 6;
+    pub const BLOWS: u32 = 7;
+    pub const RAIN: u32 = 8;
 }
 pub mod game_sound_crane {
     pub const AT: u32 = 0;

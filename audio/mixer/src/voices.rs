@@ -21,6 +21,7 @@ pub enum Family {
     Claw,
     Runaway,
     Crane,
+    Storm,
 }
 
 /// What a volume in the settings belongs to.
@@ -60,7 +61,7 @@ const fn spec<P: Processor>(
     }
 }
 
-pub const FAMILIES: [FamilySpec; 14] = [
+pub const FAMILIES: [FamilySpec; 15] = [
     // One for each car.
     spec::<engine::Engine>(Family::Engine, "engine", 4, Bus::Engines, true),
     spec::<road::Road>(Family::Road, "road", 4, Bus::Effects, true),
@@ -81,6 +82,8 @@ pub const FAMILIES: [FamilySpec; 14] = [
     spec::<runaway::Runaway>(Family::Runaway, "runaway", 1, Bus::Effects, true),
     // Its magnet, and the horn at its mark.
     spec::<crane::Crane>(Family::Crane, "crane", 2, Bus::Effects, true),
+    // Its wind, and its lightning.
+    spec::<storm::Storm>(Family::Storm, "storm", 2, Bus::Effects, true),
 ];
 
 /// One voice.

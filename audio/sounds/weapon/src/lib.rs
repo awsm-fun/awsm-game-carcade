@@ -30,6 +30,13 @@
 //! * **Thrown:** by a wave or a whirlpool. The slap of water against a floor of tin. The water
 //!   itself is another voice; only the whirlpool's **burst** is here, a geyser.
 //!
+//! What Gladeport's bog does with a car:
+//!
+//! * **Bog:** no splash. A flat, heavy slap without any spray, then it sucks, and what air there
+//!   was in the car comes up in bubbles, each slower than the last.
+//! * **Maw:** something down there has heard it. It rises through the mud with a growl, and
+//!   its jaws shut: two rows of wood, once.
+//!
 //! And one that is none: **a car that just misses you.** Two tons push the air aside and pull it
 //! back, right beside your ear: a slap you feel more than hear, and a gust that falls in pitch as
 //! it goes away. Then your turbo takes a gulp of it, and that is the reward: two notes, a fifth
@@ -113,6 +120,10 @@ pub enum Kind {
     Shut = 34,
     /// A car races past and doesn't touch. `power`: how fast, 1 is 50 m/s. `near`: it missed me.
     Close = 35,
+    /// A car goes down in mud.
+    Bog = 36,
+    /// What lives in it comes up and snaps, `power` seconds later.
+    Maw = 37,
 }
 
 #[repr(usize)]
@@ -199,7 +210,7 @@ pub struct Weapon {
 impl Processor for Weapon {
     const PARAMS: &'static [ParamDesc] = &[
         ParamDesc::new("trigger", 0.0, 1.0e6, 0.0),
-        ParamDesc::new("kind", 0.0, 35.0, 0.0),
+        ParamDesc::new("kind", 0.0, 37.0, 0.0),
         ParamDesc::new("power", 0.0, 12.0, 1.0),
         ParamDesc::new("near", 0.0, 1.0, 1.0), // 1: it is on your own car
         ParamDesc::new("air", 0.0, 1.0, 0.0),
@@ -1121,6 +1132,41 @@ impl Weapon {
                 }
                 goes_on = 0.7;
             }
+            36 => {
+                // Flat onto it: a slap that is dull from the start.
+                self.drop(0, 0.0, 0.95, (190.0, 58.0), 0.07, 0.45, 0.3);
+                self.rush(0, 1.1, 0.004, 0.34, (900.0, 260.0), 0.22, 0.7, 0.8);
+                // It closes over the car.
+                self.rush(1, 0.75, 0.42, 0.75, (170.0, 520.0), 1.1, 2.6, 1.0);
+                // A bubble rises, and so does its note.
+                let mut after = 0.62;
+                for i in 1..6 {
+                    let deep = self.rng.vary(128.0, 0.2);
+                    let loud = 0.62 - 0.07 * i as f32;
+                    self.drop(i, after, loud, (deep, 2.9 * deep), 0.09, 0.17, 0.35);
+                    after += self.rng.range(0.13, 0.19) + 0.055 * i as f32;
+                }
+                goes_on = 2.6;
+            }
+            37 => {
+                let snaps = power.clamp(0.1, 1.0);
+                // Two notes so close that they beat: a throat as long as a car.
+                self.drop(0, 0.0, 0.55, (76.0, 114.0), 0.3, 1.5 * snaps + 0.3, 0.9);
+                self.drop(1, 0.03, 0.45, (90.0, 142.0), 0.3, 1.5 * snaps + 0.3, 0.9);
+                self.rush(0, 0.8, snaps, 0.35, (240.0, 900.0), snaps, 1.1, 1.0);
+                self.metal([
+                    (410.0, 0.10, 0.9),
+                    (735.0, 0.08, 1.0),
+                    (1180.0, 0.06, 0.8),
+                    (1960.0, 0.04, 0.6),
+                    (2870.0, 0.03, 0.4),
+                ]);
+                self.second = (snaps, Blow::new(0.0009, 2.1, sr));
+                self.drop(2, snaps, 0.9, (150.0, 60.0), 0.03, 0.16, 0.0);
+                // And down again.
+                self.drop(3, snaps + 0.45, 0.35, (70.0, 190.0), 0.09, 0.2, 0.3);
+                goes_on = snaps + 1.0;
+            }
             _ => {
                 // Higher with every wall: you can hear how dangerous it has become.
                 let up = 2f32.powf(power.clamp(0.0, 8.0) * 2.0 / 12.0) * 830.0;
@@ -1331,6 +1377,8 @@ mod tests {
             Kind::Spit,
             Kind::Shut,
             Kind::Close,
+            Kind::Bog,
+            Kind::Maw,
         ];
         for old in before {
             let mut used = Weapon::new(48_000.0);

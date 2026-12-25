@@ -52,6 +52,8 @@ fn main() {
         "spit",
         "shut",
         "close",
+        "bog",
+        "maw",
     ];
     for (kind, name) in kinds.iter().enumerate() {
         match *name {
@@ -78,6 +80,9 @@ fn main() {
                         &fire(kind, n, 1.0, 1.5),
                     );
                 }
+            }
+            "maw" => {
+                save(&folder, "weapon-maw", &fire(kind, 0.43, 1.0, 2.0));
             }
             "stars" => {
                 save(&folder, "weapon-stars", &fire(kind, 4.0, 1.0, 3.0));

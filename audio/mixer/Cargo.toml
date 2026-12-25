@@ -27,6 +27,7 @@ road.workspace = true
 runaway.workspace = true
 tram.workspace = true
 crane.workspace = true
+storm.workspace = true
 water.workspace = true
 weapon.workspace = true
 wheel.workspace = true

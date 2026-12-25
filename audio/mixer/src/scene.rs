@@ -95,6 +95,15 @@ pub fn hang(hud: &mut [f32]) {
     hud[crane..crane + 5].copy_from_slice(&[4.0, 6.0, 4.0, 0.5, 2.0]);
 }
 
+/// And in Gladeport: the storm blows, and its lightning is on me.
+pub fn storm(hud: &mut [f32]) {
+    let sound = game_hud::SOUND as usize;
+    hud[sound + game_sound::ARENA as usize] = arena::GLADEPORT as f32;
+    let storm = sound + game_sound::STORM as usize;
+    let news = [0.0, 1.0, 0.0, 1.0, 1.5, 2.8, 0.0, 2.5, 1.0];
+    hud[storm..storm + news.len()].copy_from_slice(&news);
+}
+
 pub fn cue(kind: u32, car: i32, value: f32, at: V3) -> Cue {
     Cue {
         kind,
