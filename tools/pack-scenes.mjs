@@ -21,12 +21,6 @@ function needs(text, file) {
   return material ? text.includes(`"${material}"`) : text.includes(path.posix.parse(file).name);
 }
 
-// The sharp sky comes when the scene is on the screen already, so it stays a file.
-function comesLater(texts, file) {
-  const lists = texts.flatMap((text) => [...text.matchAll(/^\[environment\.stream\]\s*\n(?:\w+ = \[[^\]]*\]\s*\n?)*/gm)]);
-  return lists.some(([list]) => list.includes(path.posix.parse(file).name));
-}
-
 /**
  * `scenes`: { name: text } of the .toml files; `files`: { path: size } of all others.
  * Returns { packs: { path: [files] }, scenes: { name: text with its table },
@@ -37,8 +31,7 @@ export function packScenes(scenes, files) {
   const kind = (file) => path.posix.extname(file);
   const all = Object.keys(files).sort((a, b) => (kind(a) + a < kind(b) + b ? -1 : 1));
   const others = Object.entries(scenes).filter(([name]) => name !== FIRST);
-  const loose = all.filter((file) => comesLater(Object.values(scenes), file));
-  const first = all.filter((file) => !loose.includes(file) && needs(scenes[FIRST], file));
+  const first = all.filter((file) => needs(scenes[FIRST], file));
   const shared = first.filter((file) => others.some(([, text]) => needs(text, file)));
 
   const packs = { 'assets/pack-0.bin': shared, 'assets/pack-1.bin': first.filter((file) => !shared.includes(file)) };
@@ -46,8 +39,8 @@ export function packScenes(scenes, files) {
   const lists = { [FIRST]: [] };
   for (const [name, text] of others) {
     own[name] = `assets/${name.replace(/\.toml$/, '')}.bin`;
-    packs[own[name]] = all.filter((file) => !loose.includes(file) && !shared.includes(file) && needs(text, file));
-    lists[name] = [name, own[name], ...loose.filter((file) => needs(text, file) && !needs(scenes[FIRST], file))];
+    packs[own[name]] = all.filter((file) => !shared.includes(file) && needs(text, file));
+    lists[name] = [name, own[name]];
   }
 
   const table = (name) => {

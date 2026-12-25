@@ -33,7 +33,7 @@ def light(scene, lamps):
     """`lamps`: (position, colour, strength, how far) for everything that throws light."""
     ktx = lambda name: {"ktx": {"asset_id": scene.file(name, SKY / f"{name}.ktx2")}}
     scene.settings["environment"] = {
-        "skybox": ktx("blue_sky_small"), "specular": ktx("blue_reflections"), "irradiance": ktx("blue_light"),
+        "skybox": ktx("blue_sky"), "specular": ktx("blue_reflections"), "irradiance": ktx("blue_light"),
     }
     # The west still throws soft shadows, long enough to keep the cars on the ground.
     scene.sun(-78, 34, (0.78, 0.60, 1.0), 0.85, resolution=1024, max_distance=45.0, cascade_count=1)
