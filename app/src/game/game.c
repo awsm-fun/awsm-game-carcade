@@ -8,6 +8,7 @@
 
 #include "game/connect.h"
 #include "game/follow.h"
+#include "game/garage.h"
 #include "game/hud.h"
 #include "game/online.h"
 #include "game/replay.h"
@@ -132,7 +133,7 @@ static void deal_cars(sim_setup *setup, int mine) {
 }
 
 // A match against three bots, on the title four of them without an end, and in the
-// garage nobody drives. The bots take cars that I didn't, others every time. Only a
+// garage only my car. The bots take cars that I didn't, others every time. Only a
 // match has to wait for its own arena; the others take the one that is there.
 static void start_match(runtime_state *runtime, game_state *game, game_screen screen) {
     int there = arena_on_screen(runtime);
@@ -145,6 +146,11 @@ static void start_match(runtime_state *runtime, game_state *game, game_screen sc
         return;
     }
     game->plays = false;
+    if (screen == GAME_SCREEN_GARAGE) {
+        garage_start(game, there >= 0 ? there : ARENA_BOARDWALK);
+        begin_drawing(runtime, game, screen);
+        return;
+    }
     uint8_t skill = (uint8_t)game->skill;
     sim_setup setup = {
         .arena = (uint8_t)(there >= 0 ? there : ARENA_BOARDWALK),
@@ -154,9 +160,6 @@ static void start_match(runtime_state *runtime, game_state *game, game_screen sc
     };
     if (screen == GAME_SCREEN_TITLE) {
         setup.bots[0] = 2;
-        setup.length = 0;
-    } else if (screen == GAME_SCREEN_GARAGE) {
-        memset(setup.bots, 0, sizeof setup.bots);
         setup.length = 0;
     }
     if (screen == GAME_SCREEN_PLAY) {
@@ -477,24 +480,6 @@ static int whom_to_watch(const game_state *game) {
     return look && game->killer >= 0 ? game->killer : game->me;
 }
 
-// In the garage the car turns and the camera stands still, a little to the left of it,
-// because the page writes there. It looks from the sun's side, with the town behind the car.
-static void garage_camera(view_camera *camera, const sim_car *car) {
-    constexpr float FROM = 1.35f; // rad
-    // Every car fits, and a small one still looks small.
-    float room = 0.5f + 0.5f * car_get_spec(car->kind)->half_length / 2.35f;
-    vec3 at = {car->position.x, car->position.y, car->position.z};
-    vec3 back = {sinf(FROM), 0.0f, cosf(FROM)};
-    vec3 left = {-back.z, 0.0f, back.x};
-    vec3 aside = vec3_scale(left, 1.55f * room);
-    *camera = camera_default();
-    camera->eye = vec3_add(vec3_add(at, aside), vec3_scale(back, 7.6f * room));
-    camera->eye.y += 1.85f;
-    camera->target = vec3_add(at, aside);
-    camera->target.y += 0.85f;
-    camera->fov_y = 0.72f;
-}
-
 // The clock ran out. After a stage its boss comes, and after that the results.
 static void end_match(runtime_state *runtime, game_state *game) {
     if (game_boss(game) != SIM_BOSS_NONE && !game->run.boss) {
@@ -521,7 +506,8 @@ static void look_on(runtime_state *runtime, game_state *game, sim_car (*drawn)(i
     }
 
     if (game->screen == GAME_SCREEN_GARAGE) {
-        garage_camera(runtime_get_camera(runtime), &sim_get()->cars[game->me]);
+        garage_camera(game, runtime_get_camera(runtime));
+        game->follow.shake = 0.0f; // the next match doesn't begin with it
         return;
     }
     int watched = whom_to_watch(game);
@@ -590,6 +576,8 @@ void game_update(runtime_state *runtime, game_state *game, float dt) {
     sim_input inputs[SIM_CARS] = {0};
     if (game->screen == GAME_SCREEN_PLAY) {
         inputs[game->me] = read_player(runtime, game);
+    } else if (game->screen == GAME_SCREEN_GARAGE) {
+        inputs[game->me] = garage_step(game);
     }
     sim_events events;
     sim_step(inputs, &events);

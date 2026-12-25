@@ -479,6 +479,13 @@ test('the garage: another car, and it is remembered', async ({ page }) => {
   await expect(name).toHaveText('Zest');
   await expect(page.getByRole('img', { name: 'Armour: 1 of 5' })).toBeVisible();
   await expect(page.locator('.special-move')).toContainText('Pips');
+  // It shows them, on a rival. Seen is not learned: the match still explains the button.
+  await expect.poll(() => page.evaluate(async (path) => {
+    const { HUD, CAR } = await import(path);
+    const { hud } = (window as any).__awsm;
+    return Math.min(...[1, 2, 3].map((i) => hud[HUD.CARS + i * CAR.SIZE + CAR.HEALTH] as number));
+  }, './layout.js'), { timeout: 15_000 }).toBeLessThan(1);
+  expect(await page.evaluate(() => localStorage.getItem('carcade_lessons')) ?? '').not.toContain('special');
   await page.keyboard.press('Escape');
   await screen('title');
 

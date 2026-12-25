@@ -8,6 +8,7 @@
 
 #include "game/bits.h"
 #include "game/ferris.h"
+#include "game/garage.h"
 #include "game/hud.h"
 #include "sim/arena.h"
 #include "sim/boss.h"
@@ -131,15 +132,10 @@ static void show(runtime_state *runtime, uint32_t slot, const char *node, vec3 p
     }
 }
 
-// A car as it is drawn. In the garage mine turns, though in the match it stands still.
+// A car as it is drawn: in the garage mine isn't where it is in the match.
 static sim_car get_car(const game_state *game, int index) {
-    constexpr float TURNS = 0.55f; // rad/s
-    sim_car car = sim_get()->cars[index];
-    if (game->screen == GAME_SCREEN_GARAGE && index == game->me) {
-        float angle = fmodf(game->time * TURNS, 2.0f * MATH3D_PI);
-        car.rotation = b3MakeQuatFromAxisAngle(b3Vec3_axisY, angle);
-    }
-    return car;
+    bool turns = game->screen == GAME_SCREEN_GARAGE && index == game->me;
+    return turns ? garage_car(game) : sim_get()->cars[index];
 }
 
 const char *view_wheel_node(int kind) {
@@ -1022,7 +1018,8 @@ static void shed(runtime_state *runtime, game_state *game, int index, game_body 
 void view_step(runtime_state *runtime, game_state *game, const sim_events *events, uint32_t settled,
                float dt) {
     const sim_match *match = sim_get();
-    bool jumped[SIM_CARS] = {0};
+    bool cut = game->screen == GAME_SCREEN_GARAGE && game->garage.cut;
+    bool jumped[SIM_CARS] = {cut, cut, cut, cut};
     read_events(runtime, game, events, jumped);
     for (int c = 0; c < SIM_CARS; ++c) {
         const sim_car shown = get_car(game, c), *car = &shown;
