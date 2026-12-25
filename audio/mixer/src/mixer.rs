@@ -302,6 +302,7 @@ impl Mixer {
                 watch(spec.family, index, &out);
             }
         }
+        self.director.played();
         let [l, r] = &mix;
         self.master.process(
             &[&l[..], &r[..]],
@@ -686,6 +687,95 @@ mod tests {
             mixer.tell(how);
         }
         parts(mixer, blocks);
+    }
+
+    /// What the place and its people play, for so many blocks.
+    fn place(mixer: &mut Mixer, blocks: usize) -> Vec<f32> {
+        let mut all = Vec::new();
+        for _ in 0..blocks {
+            let [mut l, mut r] = [[0.0; BLOCK]; 2];
+            mixer.run(&mut l, &mut r, |family, _, out| {
+                if family == Family::Place {
+                    all.extend(out.iter().flatten());
+                }
+            });
+        }
+        all
+    }
+
+    fn wreck(car: i32, by: i32) -> Vec<f32> {
+        let mut wreck = cue(sim_event::WRECK, car, 0.0, [9.0, 0.0, 0.0]);
+        wreck.more[game_cue::OTHER as usize] = by as f32;
+        cue_message(&wreck)
+    }
+
+    #[test]
+    fn the_crowd_shouts_about_the_best_of_what_happens_at_once() {
+        let after = |wrecks: &[(i32, i32)]| {
+            let mut mixer = Mixer::new(48_000.0);
+            mixer.tell(&frame_message(&hud(game_screen::PLAY)));
+            place(&mut mixer, 100);
+            mixer.tell(&frame_message(&hud(game_screen::PLAY)));
+            for (car, by) in wrecks {
+                mixer.tell(&wreck(*car, *by));
+            }
+            place(&mut mixer, 400)
+        };
+        let (mine, rivals, myself) = ((2, 0), (3, 1), (0, 0));
+        let cheer = after(&[mine]);
+        assert!(cheer != after(&[rivals]) && cheer != after(&[myself]));
+        // One blast takes both, or somebody else gets one in the same moment.
+        for other in [myself, rivals] {
+            assert!(cheer == after(&[mine, other]), "mine, then {other:?}");
+            assert!(cheer == after(&[other, mine]), "{other:?}, then mine");
+        }
+    }
+
+    #[test]
+    fn the_crowd_sees_what_ends_a_pause_and_forgets_what_was_before() {
+        let rms = |x: &[f32]| (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32).sqrt();
+        let waits = |yes: bool| {
+            let mut hud = hud(game_screen::PLAY);
+            hud[(game_hud::SOUND + game_sound::WAITS) as usize] = f32::from(yes);
+            frame_message(&hud)
+        };
+        // Half a second with a wreck in it or without, two of waiting, and then?
+        let after = |before: bool, cue_first: Option<bool>| {
+            let mut mixer = Mixer::new(48_000.0);
+            let goes_on = |mixer: &mut Mixer, wait: bool, frames: usize| {
+                let mut all = Vec::new();
+                for _ in 0..frames {
+                    mixer.tell(&waits(wait));
+                    all.extend(place(mixer, 6));
+                }
+                all
+            };
+            goes_on(&mut mixer, false, 30);
+            if before {
+                mixer.tell(&wreck(2, 0));
+            }
+            goes_on(&mut mixer, false, 50);
+            assert_eq!(rms(&goes_on(&mut mixer, true, 120)[60_000..]), 0.0);
+            match cue_first {
+                Some(true) => {
+                    mixer.tell(&wreck(2, 0));
+                    mixer.tell(&waits(false));
+                }
+                Some(false) => {
+                    mixer.tell(&waits(false));
+                    mixer.tell(&wreck(2, 0));
+                }
+                None => {}
+            }
+            let all = goes_on(&mut mixer, false, 90);
+            rms(&all[all.len() / 2..])
+        };
+        let quiet = after(false, None);
+        assert!(after(true, None) < 1.5 * quiet, "that was before");
+        for cue_first in [true, false] {
+            let cheer = after(false, Some(cue_first));
+            assert!(cheer > 2.0 * quiet, "{cue_first}: {cheer} {quiet}");
+        }
     }
 
     #[test]

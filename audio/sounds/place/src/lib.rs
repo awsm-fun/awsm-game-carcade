@@ -27,10 +27,20 @@
 //!
 //! Aims at a gain of 1: -30 dB rms again, lower than the pier, and with a bang 10 dB over it now
 //! and then.
+//!
+//! In all of them **people watch** ([crowd]): they cheer when somebody is wrecked, and sigh when he did
+//! it himself.
+//!
+//! Aims at a gain of 1: nothing for a third of a second, all of them within another half; a
+//! cheer -10 dB rms, most of it 400 .. 1600 Hz, gone after 3 s. A sigh is 3 dB less, has its
+//! middle an octave lower, and is gone after 2.
 
-mod dock;
-use dock::Dock;
 use dsp::*;
+
+mod crowd;
+mod dock;
+use crowd::Crowd;
+use dock::Dock;
 
 #[repr(usize)]
 enum P {
@@ -38,6 +48,10 @@ enum P {
     Sea,
     Gulls,
     Turn,
+    Joy,
+    Much,
+    Trigger,
+    Soft,
     Air,
     Gain,
 }
@@ -71,6 +85,9 @@ pub struct Place {
     quiet: f32, // until the next gull
     street: Street,
     dock: Dock,
+    crowd: Crowd,
+    trigger: f32,
+    soft: f32,
     out: Out,
 }
 
@@ -80,6 +97,10 @@ impl Processor for Place {
         ParamDesc::new("sea", 0.0, 1.0, 0.7),   // how near the edge you are
         ParamDesc::new("gulls", 0.0, 1.0, 1.0), // how many: none, some
         ParamDesc::new("turn", -1.0, 1.0, 0.0), // where you look, in turns
+        ParamDesc::new("joy", 0.0, 1.0, 1.0),   // the crowd: 0 sighs, 1 cheers
+        ParamDesc::new("much", 0.0, 1.0, 1.0),
+        ParamDesc::new("trigger", 0.0, 1.0e6, 0.0),
+        ParamDesc::new("soft", 0.0, 1.0, 1.0), // the place itself, as it comes back after a pause
         ParamDesc::new("air", 0.0, 1.0, 0.0),
         ParamDesc::new("gain", 0.0, 4.0, 1.0),
     ];
@@ -100,6 +121,9 @@ impl Processor for Place {
             quiet: 3.0,
             street: Street::default(),
             dock: Dock::default(),
+            crowd: Crowd::default(),
+            trigger: 0.0,
+            soft: 0.0,
             out: Out::default(),
         }
     }
@@ -108,14 +132,24 @@ impl Processor for Place {
         let p = |i: P| params.get(i as usize);
         let sr = self.sr;
         let frames = output.first().map_or(0, |c| c.len());
+        if p(P::Trigger) != self.trigger {
+            self.trigger = p(P::Trigger);
+            if self.trigger != 0.0 {
+                self.crowd.sees(p(P::Joy), p(P::Much), &mut self.rng);
+            }
+        }
         if p(P::Gain) <= 0.0 {
+            // Nobody cheers on after a pause.
+            self.crowd.leaves();
             // It comes back as loud as it then is, and not as it was.
             self.out.jump();
+            self.soft = p(P::Soft);
             silence(output);
             return;
         }
         self.out.set(p(P::Air), p(P::Gain) * LOUD, frames, sr);
         let dt = frames as f32 / sr;
+        let step = (p(P::Soft) - self.soft) / frames.max(1) as f32;
         if p(P::Where) > 0.5 {
             let street = p(P::Where) < 1.5;
             let turned = p(P::Turn);
@@ -126,6 +160,8 @@ impl Processor for Place {
                 } else {
                     self.dock.run(left, right, turned, &mut self.rng, sr);
                 }
+                self.softly(left, right, step);
+                self.crowd.run(left, right, turned, &mut self.rng, sr);
                 for (l, r) in left.iter_mut().zip(right.iter_mut()) {
                     (*l, *r) = self.out.run(*l, *r);
                 }
@@ -200,9 +236,13 @@ impl Processor for Place {
                     ears[s] += 0.8 * y;
                     ears[1 - s] += 0.35 * y;
                 }
-                let (a, b) = self.out.run(ears[0] + cries[0][i], ears[1] + cries[1][i]);
-                left[i] = a;
-                right[i] = b;
+                left[i] = ears[0] + cries[0][i];
+                right[i] = ears[1] + cries[1][i];
+            }
+            self.softly(left, right, step);
+            self.crowd.run(left, right, turned, &mut self.rng, sr);
+            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                (*l, *r) = self.out.run(*l, *r);
             }
         }
     }
@@ -325,6 +365,19 @@ impl Street {
 }
 
 impl Place {
+    /// The place comes back softly after a pause. The people in it don't: they shout about
+    /// something that has only just happened.
+    fn softly(&mut self, left: &mut [f32], right: &mut [f32], step: f32) {
+        if step == 0.0 && self.soft == 1.0 {
+            return;
+        }
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            self.soft = (self.soft + step).clamp(0.0, 1.0);
+            *l *= self.soft;
+            *r *= self.soft;
+        }
+    }
+
     /// Now and then one of them has something to say.
     fn flock(&mut self, many: f32, dt: f32) {
         self.quiet -= dt * many;
@@ -437,6 +490,55 @@ mod tests {
         });
         let (before, after) = (report(&s[..20_000]).peak, report(&s[47_000..49_000]).peak);
         assert!(after < before - 25.0, "{after} {before}");
+    }
+
+    /// They have to see it first, and a sigh is no cheer.
+    #[test]
+    fn people_cheer_and_sigh_and_stop() {
+        let [none, sigh, cheer] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)].map(|(trigger, joy)| {
+            run::<Place>(6.0, |t, v| {
+                v[param::<Place>("gulls")] = 0.0;
+                v[param::<Place>("joy")] = joy;
+                v[param::<Place>("trigger")] = if t > 1.0 { trigger } else { 0.0 };
+            })
+        });
+        let rms = |s: &[[f32; 2]], from: f32, to: f32| {
+            report(&s[(48_000.0 * from) as usize..(48_000.0 * to) as usize]).rms
+        };
+        for s in [&sigh, &cheer] {
+            assert!((rms(s, 1.0, 1.25) - rms(&none, 1.0, 1.25)).abs() < 3.0);
+            assert!((rms(s, 5.0, 6.0) - rms(&none, 5.0, 6.0)).abs() < 3.0);
+        }
+        let [n, s, c] = [&none, &sigh, &cheer].map(|x| rms(x, 1.6, 2.4));
+        assert!(s > n + 5.0 && c > s + 1.5, "{n} {s} {c}");
+        let [s, c] = [&sigh, &cheer].map(|x| report(&x[77_000..115_000]).centre);
+        assert!(c > 1.5 * s, "{s} {c}");
+    }
+
+    /// The next thing happens while a cheer dies away. They look first, but nobody shuts up for it.
+    #[test]
+    fn a_cheer_dies_away_by_itself_whatever_comes_next() {
+        let [one, two] = [1.0, 2.0].map(|last| {
+            run::<Place>(5.0, |t, v| {
+                v[param::<Place>("where")] = 1.0;
+                v[param::<Place>("much")] = 0.5;
+                v[param::<Place>("trigger")] = match t {
+                    t if t < 1.0 => 0.0,
+                    t if t < 3.0 => 1.0,
+                    _ => last,
+                };
+            })
+        });
+        let rms = |s: &[[f32; 2]], from: f32, to: f32| {
+            report(&s[(48_000.0 * from) as usize..(48_000.0 * to) as usize]).rms
+        };
+        for i in 0..4 {
+            let from = 3.0 + 0.07 * i as f32;
+            let [one, two] = [&one, &two].map(|s| rms(s, from, from + 0.07));
+            assert!((one - two).abs() < 6.0, "{from} s: {one} {two}");
+        }
+        let [one, two] = [&one, &two].map(|s| rms(s, 3.8, 4.4));
+        assert!(two > one + 6.0, "{one} {two}");
     }
 
     /// Another arena must not turn the volume up.
