@@ -232,11 +232,11 @@ away from where it is comes back somewhere else, like one that fell in the sea.
   purpose: slow to shoot and careless at the wheel, less so on Hard. Each has its own
   temper.
 
-`test_bots` plays twelve whole matches and fails if the bots stop wrecking each other,
-stand around, or drive into the sea by themselves too often. Each bot drives another car,
-and the test also fails if one of the cars wins far too often, or gets far fewer points
-than the others. `test_bots 200` plays enough of them to balance the cars by: no car
-should win more than 35%.
+`test_bots` plays 24 whole matches at each skill in each arena, and fails if the bots stop
+wrecking each other, stand around, or drive into the sea by themselves too often. Each bot
+drives another car, and the test also fails if one of the cars wins far too often, or gets
+far fewer points than the others. `test_bots 200` plays enough of them to balance the cars
+by: no car should win more than 35%.
 
 ## Between the game and the page
 

@@ -195,7 +195,8 @@ static void test_matches(uint8_t arena, int matches) {
     CHECK(alone < 4.0);
     // The same seeds give the same matches, so this changes only when the game does. So few
     // can't tell 30% from 35%, but they show a car that is unbeatable, or hopeless: points
-    // tell that sooner than wins, now that each car is only in some of the matches.
+    // tell that sooner than wins, now that each car is only in some of the matches. A car that
+    // wins 31% in the long run wins 10 of 18 once in 40 times, but hardly ever 20 of 36.
     double points = 0.0;
     for (int k = 0; k < CAR_KINDS; ++k) {
         points += all.cars[k].score / (double)(all.matches * SIM_CARS);
@@ -208,7 +209,8 @@ static void test_matches(uint8_t arena, int matches) {
 
 int main(int argc, char **argv) {
     static const uint8_t PLAYED[] = {ARENA_BOARDWALK, ARENA_NEON_MILE};
-    int matches = argc > 1 ? atoi(argv[1]) : 12; // fewer say little: matches differ a lot
+    constexpr int MATCHES = 24; // at each skill. Fewer say little: matches differ a lot
+    int matches = argc > 1 ? atoi(argv[1]) : MATCHES;
     for (size_t i = 0; i < sizeof PLAYED; ++i) {
         test_the_map(PLAYED[i]);
         test_matches(PLAYED[i], matches);
