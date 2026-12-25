@@ -1,8 +1,11 @@
 //! pack <scene.toml> [name...] — compresses every .glb the scene uses in assets/
-//! beside it, in place, after checking the scene itself.
+//! beside it, in place, after checking the scene itself. What wears a normal map gets its
+//! tangents.
 //!
 //! The named ones keep their corners exactly as they are: a shader moves them
 //! and would trip over positions that were scaled to save space.
+
+mod tangents;
 
 use std::{
     collections::{BTreeSet, HashSet},
@@ -69,6 +72,7 @@ fn main() -> Result<()> {
         .and_then(Value::as_table)
         .context("no assets")?;
     let exact: HashSet<String> = args.collect();
+    let bumpy = tangents::wanted(&scene);
     let (mut before, mut after) = (0, 0);
     for name in used.keys() {
         let path = folder.join(format!("{name}.glb"));
@@ -81,7 +85,11 @@ fn main() -> Result<()> {
             // The pier is 250 m wide, and nobody sees 4 mm on it.
             Quantization::Smart { threshold_mm: 4.0 }
         };
-        let glb = fs::read(&path)?;
+        let mut glb = fs::read(&path)?;
+        if bumpy.contains(name) {
+            glb = tangents::add(&glb).with_context(|| format!("{name}.glb"))?;
+            fs::write(&path, &glb)?;
+        }
         let options = CompressOptions {
             meshopt: true,
             quantization,
