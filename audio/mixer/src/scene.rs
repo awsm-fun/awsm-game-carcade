@@ -2,7 +2,8 @@
 
 use crate::director::Cue;
 use crate::layout::{
-    game_hud, game_hud_car, game_sound, game_sound_car, game_sound_shot, sim_phase, sim_weapon,
+    arena, game_hud, game_hud_car, game_sound, game_sound_car, game_sound_shot, sim_phase,
+    sim_weapon,
 };
 use crate::mixer::message;
 use crate::voices::V3;
@@ -76,6 +77,14 @@ pub fn busy(screen: u32) -> Vec<f32> {
         hud[shot_at(shot, game_sound_shot::CLOSE)] = 0.5;
     }
     hud
+}
+
+/// The same in the Drydock: something hangs from the crane, and it comes down once more.
+pub fn hang(hud: &mut [f32]) {
+    let sound = game_hud::SOUND as usize;
+    hud[sound + game_sound::ARENA as usize] = arena::DRYDOCK as f32;
+    let crane = sound + game_sound::CRANE as usize;
+    hud[crane..crane + 5].copy_from_slice(&[4.0, 6.0, 4.0, 0.5, 2.0]);
 }
 
 pub fn cue(kind: u32, car: i32, value: f32, at: V3) -> Cue {

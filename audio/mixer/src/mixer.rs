@@ -61,6 +61,7 @@ fn make(family: Family, sr: f32) -> Box<dyn Runs> {
         Family::Music => Box::new(music::Music::new(sr)),
         Family::Wheel => Box::new(wheel::Wheel::new(sr)),
         Family::Tram => Box::new(tram::Tram::new(sr)),
+        Family::Crane => Box::new(crane::Crane::new(sr)),
         Family::Water => Box::new(water::Water::new(sr)),
     }
 }
@@ -323,7 +324,7 @@ mod tests {
     use crate::layout::{game_cue, game_hud, game_screen, game_sound};
     use crate::layout::{game_sound_car, game_sound_shot};
     use crate::layout::{sim_event, sim_shot, sim_weapon};
-    use crate::scene::{busy, car_at, cue, cue_message, frame_message, hud, shot_at};
+    use crate::scene::{busy, car_at, cue, cue_message, frame_message, hang, hud, shot_at};
 
     fn hears(at: V3) -> (f32, f32) {
         let g = pan([0.0; 3], [0.0, 0.0, 1.0], at);
@@ -479,14 +480,20 @@ mod tests {
     const HEARD: f32 = 0.003;
 
     /// How many kinds of event the game has.
-    const EVENTS: usize = sim_event::BURST as usize + 1;
+    const EVENTS: usize = sim_event::GRAB as usize + 1;
 
     /// Three seconds in which everything there is happens.
     fn play(mixer: &mut Mixer) -> (f32, [f32; FAMILIES.len()]) {
         let (mut all, mut each) = (0.0f32, [0.0f32; FAMILIES.len()]);
-        let hud = frame_message(&busy(game_screen::PLAY));
+        let mut hud = busy(game_screen::PLAY);
         for frame in 0..9 * EVENTS {
-            mixer.tell(&hud);
+            // The crane in one of the rounds, the tram in the others.
+            if frame == 3 * EVENTS {
+                hang(&mut hud);
+            } else if frame == 6 * EVENTS {
+                hud = busy(game_screen::PLAY);
+            }
+            mixer.tell(&frame_message(&hud));
             let near = [3.0, 0.0, 4.0];
             let mut happens = |kind: u32, value: f32, other: i32, made_of: u32| {
                 let mut cue = cue(kind, (frame % 4) as i32, value, near);

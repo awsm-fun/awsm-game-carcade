@@ -22,12 +22,19 @@
 //!
 //! Aims at a gain of 1: the same -30 dB rms, so that no arena is louder than the other; most
 //! of it under 400 Hz, the signs 6 to 10 dB under the city.
+//!
+//! **The dock** ([dock]): generators, wind over steel, a container that is set down far away.
+//!
+//! Aims at a gain of 1: -30 dB rms again, lower than the pier, and with a bang 10 dB over it now
+//! and then.
 
+mod dock;
+use dock::Dock;
 use dsp::*;
 
 #[repr(usize)]
 enum P {
-    Street,
+    Where,
     Sea,
     Gulls,
     Turn,
@@ -63,15 +70,16 @@ pub struct Place {
     gulls: [Gull; 2],
     quiet: f32, // until the next gull
     street: Street,
+    dock: Dock,
     out: Out,
 }
 
 impl Processor for Place {
     const PARAMS: &'static [ParamDesc] = &[
-        ParamDesc::new("street", 0.0, 1.0, 0.0), // 0 the pier, 1 a street
-        ParamDesc::new("sea", 0.0, 1.0, 0.7),    // how near the edge you are
-        ParamDesc::new("gulls", 0.0, 1.0, 1.0),  // how many: none, some
-        ParamDesc::new("turn", -1.0, 1.0, 0.0),  // where you look, in turns
+        ParamDesc::new("where", 0.0, 2.0, 0.0), // 0 the pier, 1 a street, 2 a dock
+        ParamDesc::new("sea", 0.0, 1.0, 0.7),   // how near the edge you are
+        ParamDesc::new("gulls", 0.0, 1.0, 1.0), // how many: none, some
+        ParamDesc::new("turn", -1.0, 1.0, 0.0), // where you look, in turns
         ParamDesc::new("air", 0.0, 1.0, 0.0),
         ParamDesc::new("gain", 0.0, 4.0, 1.0),
     ];
@@ -91,6 +99,7 @@ impl Processor for Place {
             gulls: Default::default(),
             quiet: 3.0,
             street: Street::default(),
+            dock: Dock::default(),
             out: Out::default(),
         }
     }
@@ -107,11 +116,16 @@ impl Processor for Place {
         }
         self.out.set(p(P::Air), p(P::Gain) * LOUD, frames, sr);
         let dt = frames as f32 / sr;
-        if p(P::Street) > 0.5 {
+        if p(P::Where) > 0.5 {
+            let street = p(P::Where) < 1.5;
             let turned = p(P::Turn);
             let [left, right] = output else { return };
             for (left, right) in left.chunks_mut(SLICE).zip(right.chunks_mut(SLICE)) {
-                self.street.run(left, right, turned, &mut self.rng, sr);
+                if street {
+                    self.street.run(left, right, turned, &mut self.rng, sr);
+                } else {
+                    self.dock.run(left, right, turned, &mut self.rng, sr);
+                }
                 for (l, r) in left.iter_mut().zip(right.iter_mut()) {
                     (*l, *r) = self.out.run(*l, *r);
                 }
@@ -427,13 +441,15 @@ mod tests {
 
     /// Another arena must not turn the volume up.
     #[test]
-    fn the_street_is_as_quiet_as_the_pier_and_lower() {
-        let [pier, street] = [0.0, 1.0].map(|x| {
-            report(&run::<Place>(30.0, |_, v| {
-                v[param::<Place>("street")] = x;
+    fn the_others_are_as_quiet_as_the_pier_and_lower() {
+        let [pier, street, dock] = [0.0, 1.0, 2.0].map(|x| {
+            report(&run::<Place>(60.0, |_, v| {
+                v[param::<Place>("where")] = x;
             }))
         });
-        assert!((pier.rms - street.rms).abs() < 3.0);
-        assert!(street.centre < 0.6 * pier.centre);
+        for other in [street, dock] {
+            assert!((pier.rms - other.rms).abs() < 3.0, "{}", other.rms);
+            assert!(other.centre < 0.6 * pier.centre, "{}", other.centre);
+        }
     }
 }

@@ -9,6 +9,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6533ead55d417f6b5564647dc781128c5f20f4d98b4841a7fdf8c0cdb3c2a9b"
 
 [[package]]
+name = "crane"
+version = "0.1.0"
+dependencies = [
+ "awsm-audio-worklet",
+ "dsp",
+]
+
+[[package]]
 name = "dsp"
 version = "0.1.0"
 dependencies = [
@@ -60,6 +68,7 @@ name = "mixer"
 version = "0.1.0"
 dependencies = [
  "awsm-audio-worklet",
+ "crane",
  "dsp",
  "engine",
  "flight",
