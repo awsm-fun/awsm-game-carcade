@@ -2,6 +2,7 @@
 
 #include "game/view.h"
 #include "game/claw_view.h"
+#include "game/lift_view.h"
 #include "game/runaway_view.h"
 #include "game/storm_view.h"
 
@@ -16,6 +17,7 @@
 #include "sim/cars.h"
 #include "sim/crane.h"
 #include "sim/drive.h"
+#include "sim/lift.h"
 #include "sim/special.h"
 #include "sim/storm.h"
 #include "sim/tram.h"
@@ -288,18 +290,41 @@ static void step_runaway(runtime_state *runtime, game_state *game) {
     }
 }
 
-static void step_crane(runtime_state *runtime, bool teleport) {
-    crane_now now;
-    if (!crane_look(sim_get(), &now)) {
-        return;
+// Smoke from the cab once it is hurt.
+static void step_lift(runtime_state *runtime, game_state *game) {
+    const sim_match *match = sim_get();
+    int hurts = match->boss.kind == SIM_BOSS_LIFT ? boss_hurts(&match->boss) : 0;
+    if (hurts > 0 && every(game, (uint32_t)(48 / hurts))) {
+        vec3 cab = to_vec3(lift_cab(&match->boss));
+        add_puff(runtime, game, "fx_dust", cab, 0.8f + 0.4f * (float)hurts, 70);
     }
-    vec3 magnet = to_vec3(now.magnet);
-    vec3 trolley = {magnet.x, CRANE_BEAM, magnet.z};
-    const quat down = quat_from_axis_angle((vec3){1.0f, 0.0f, 0.0f}, 0.5f * MATH3D_PI);
-    runtime_set_pose(runtime, SLOT_BRIDGE, (vec3){magnet.x, 0.0f, 0.0f}, quat_identity(), teleport);
+}
+
+static void step_crane(runtime_state *runtime, bool teleport) {
+    const sim_boss *boss = &sim_get()->boss;
+    crane_now now = {0};
+    if (!crane_look(sim_get(), &now)) {
+        if (boss->kind != SIM_BOSS_LIFT) {
+            return;
+        }
+        now.magnet = boss->at;
+    }
+    vec3 magnet = to_vec3(now.magnet), top = magnet;
+    float whips = 0.0f;
+    if (lift_is_torn(sim_get())) { // the ropes whip where it was, until nothing moves
+        top = to_vec3(boss->from);
+        float left = clampf((float)sim_get()->clock / 50.0f, 0.0f, 1.0f);
+        whips = 0.22f * left * sinf(0.35f * (float)sim_get()->clock);
+    }
+    vec3 trolley = {top.x, CRANE_BEAM, top.z};
+    const quat down = quat_from_axis_angle((vec3){1.0f, 0.0f, 0.0f}, 0.5f * MATH3D_PI + whips);
+    runtime_set_pose(runtime, SLOT_BRIDGE, (vec3){top.x, 0.0f, 0.0f}, quat_identity(), teleport);
     runtime_set_pose(runtime, SLOT_TROLLEY, trolley, quat_identity(), teleport);
+    if (boss->kind != SIM_BOSS_LIFT) { // that has a cab of its own
+        runtime_set_pose(runtime, SLOT_CABIN, trolley, quat_identity(), teleport);
+    }
     runtime_set_pose(runtime, SLOT_CABLES, trolley, down, teleport);
-    runtime_set_slot_uniform(runtime, SLOT_CABLES, "long", CRANE_BEAM - CRANE_TOP - magnet.y);
+    runtime_set_slot_uniform(runtime, SLOT_CABLES, "long", CRANE_BEAM - CRANE_TOP - top.y);
     runtime_set_pose(runtime, SLOT_MAGNET, magnet, quat_identity(), teleport);
 
     // One always sees where it goes next. Lit, it blinks, faster towards the end.
@@ -324,6 +349,8 @@ static void begin_crane(runtime_state *runtime) {
         runtime_spawn_node(runtime, SLOT_BRIDGE + i, PARTS[i], (vec3){}, quat_identity());
     }
     runtime_release_slot(runtime, SLOT_MARK);
+    show(runtime, SLOT_CABIN, sim_get()->boss.kind == SIM_BOSS_LIFT ? nullptr : "crane_cabin",
+         (vec3){}, quat_identity());
 }
 
 // What moves in an arena besides the match.
@@ -338,6 +365,10 @@ static void step_scenery(runtime_state *runtime, game_state *game, bool teleport
         }
         step_crane(runtime, teleport);
         storm_step(runtime, game, teleport);
+        if (sim_get()->arena == ARENA_DRYDOCK) {
+            lift_step(runtime, game, teleport);
+            step_lift(runtime, game);
+        }
     }
 }
 
@@ -417,6 +448,7 @@ void view_begin(runtime_state *runtime, game_state *game) {
         runaway_begin(runtime, game);
     } else if (match->arena == ARENA_DRYDOCK) {
         begin_crane(runtime);
+        lift_begin(runtime, game);
     } else if (match->arena == ARENA_GLADEPORT) {
         storm_begin(runtime, game);
     }
@@ -832,6 +864,11 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
                 shake = close;
             } else if (event->other == SIM_BOSS_HURT) {
                 at.y += 3.5f;
+                if (match->boss.kind == SIM_BOSS_LIFT) { // glass
+                    at = to_vec3(lift_cab(&match->boss));
+                    add_puff(runtime, game, "fx_spark", at, 2.6f, 40);
+                    add_puff(runtime, game, "fx_scrap", at, 1.4f, 60);
+                }
                 add_puff(runtime, game, "fx_blast", at, 1.3f, 90);
                 shake = close;
             } else if (event->other == SIM_BOSS_FALLS) {

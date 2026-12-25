@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ARENA } from '../layout.js';
-import { boltLine, howLine, Stuck } from '../hud.js';
+import { BOSSES, boltLine, howLine, Stuck } from '../hud.js';
 
 test('whoever gets nowhere with a boss gets a hint, also after a countdown', () => {
   const stuck = new Stuck();
@@ -28,4 +28,12 @@ test('one falls into the deep, but into the mud at the airfield', () => {
   assert.equal(falls.length, 1);
   assert.equal(howLine(falls[0], ARENA.DRYDOCK), 'into the deep');
   assert.equal(howLine(falls[0], ARENA.GLADEPORT), 'into the mud');
+});
+
+test('every boss has a name, a hint, and words for each hit', () => {
+  assert.equal(BOSSES.length, 4); // SIM_BOSS_*
+  for (const boss of BOSSES.slice(1)) {
+    for (const word of ['name', 'small', 'hit', 'beaten', 'hint']) assert.ok(boss[word], `${boss.name}: ${word}`);
+    assert.equal(boss.times, 3); // BOSS_LIVES
+  }
 });

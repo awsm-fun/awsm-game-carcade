@@ -46,6 +46,8 @@ export const LAYOUT = {
     BOSS_HERE: 247,
     BOSS_HIT: 248,
     BOLT: 249,
+    LAMP: 250,
+    LAMP_AT: 251,
   },
   // GAME_HUD_CAR_*: the same for each car
   game_hud_car: {
@@ -184,7 +186,7 @@ export const LAYOUT = {
   // sim_wheel_news: what there is to say about the Ferris wheel
   sim_wheel_news: { HURT: 0, BREAKS: 1, LANDS: 2, CRASHES: 3, SPLASHES: 4 },
   // sim_boss_news: and about a boss
-  sim_boss_news: { WARNS: 0, SLAMS: 1, DROPS: 2, HURT: 3, FALLS: 4 },
+  sim_boss_news: { WARNS: 0, SLAMS: 1, DROPS: 2, HURT: 3, FALLS: 4, OPENS: 5 },
   // SIM_PICKUP_*: the weapons, then the rest
   sim_pickup: { ROCKET: 0, SEEKER: 1, PINBALL: 2, GUM: 3, ZAPPER: 4, REMOTE: 5, SKYROCKET: 6, REPAIR: 7, TURBO: 8, SHIELD: 9, JACKPOT: 10 },
   sim_jackpot: { NONE: 0, MOON: 1, SWAP: 2, TURBO: 3, ARSENAL: 4, TILT: 5 },

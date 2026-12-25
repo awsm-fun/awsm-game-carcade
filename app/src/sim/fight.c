@@ -9,6 +9,7 @@
 #include "sim/crane.h"
 #include "sim/drive.h"
 #include "sim/jackpot.h"
+#include "sim/lift.h"
 #include "sim/special.h"
 #include "sim/tuning.h"
 #include "sim/wheel.h"
@@ -58,11 +59,20 @@ int fight_aim(const sim_match *m, int index, float range, float cosine, b3Vec3 *
     return best;
 }
 
-// The way for something that flies straight: to the car in its sights, or else to the
-// Ferris wheel's hub. True: it is the hub.
-static bool aim_gun(const sim_match *m, int index, float cosine, b3Vec3 *way) {
-    return fight_aim(m, index, GUN_RANGE, cosine, way) < 0 &&
-           wheel_aim(m, index, car_muzzle(&m->cars[index]), GUN_RANGE, way);
+// What is in its sights and isn't a car.
+enum { AT_NOTHING = -1, AT_LAMP, AT_HUB = AT_LAMP + BOSS_LIVES };
+
+// The way for something that flies straight: to a lamp of the lift it hangs on, to the car in
+// its sights, or else to the Ferris wheel's hub.
+static int aim_gun(const sim_match *m, int index, float cosine, b3Vec3 *way) {
+    b3Vec3 from = car_muzzle(&m->cars[index]);
+    int lamp = lift_aim(m, index, from, GUN_RANGE, way);
+    if (lamp >= 0) {
+        return AT_LAMP + lamp;
+    }
+    bool hub = fight_aim(m, index, GUN_RANGE, cosine, way) < 0 &&
+               wheel_aim(m, index, from, GUN_RANGE, way);
+    return hub ? AT_HUB : AT_NOTHING;
 }
 
 // ── Points ─────────────────────────────────────────────────────────────────
@@ -268,6 +278,19 @@ sim_shot *fight_new_shot(sim_match *m, int index, int kind) {
 // Lightning needs no time: from car to car, as long as the next one is near.
 static void zap(sim_match *m, int index, sim_events *events) {
     b3Vec3 way, from = car_muzzle(&m->cars[index]);
+    int lamp = lift_aim(m, index, from, ZAPPER_RANGE, &way);
+    if (lamp >= 0) {
+        b3Vec3 arc = b3Sub(lift_lamp(&m->boss, lamp), from);
+        sim_emit(m, events,
+                 (sim_event){.type = SIM_EVENT_ZAP,
+                             .car = (int8_t)index,
+                             .other = -1,
+                             .value = b3Length(arc),
+                             .where = from,
+                             .normal = way});
+        lift_hurt(m, lamp, ZAPPER_DAMAGE, events);
+        return;
+    }
     int victim = fight_aim(m, index, ZAPPER_RANGE, ZAPPER_CONE, &way);
     if (victim < 0) {
         sim_emit(m, events,
@@ -330,6 +353,21 @@ static void zap(sim_match *m, int index, sim_events *events) {
     }
 }
 
+// Whether a lamp of the lift is in its sights: then it is thrown so that it gets there. The
+// lamps go along the dock with whoever hangs on it, and what falls has to be thrown higher.
+static bool throw_at_lamp(const sim_match *m, int index, sim_shot *shot, float speed, float falls) {
+    b3Vec3 way;
+    int lamp = lift_aim(m, index, shot->position, GUN_RANGE, &way);
+    if (lamp < 0) {
+        return false;
+    }
+    float time = b3Distance(shot->position, lift_lamp(&m->boss, lamp)) / speed;
+    shot->velocity = b3MulSV(speed, way);
+    shot->velocity.x += m->cars[index].velocity.x;
+    shot->velocity.y += 0.5f * falls * time;
+    return true;
+}
+
 // Up over the walls, and down around whoever is nearest ahead, in sight or not.
 static void volley(sim_match *m, int index) {
     const sim_car *car = &m->cars[index];
@@ -358,6 +396,8 @@ static void volley(sim_match *m, int index) {
         b3Vec3 to = b3Sub(b3MulAdd(goal, 0.5f * time, moves), shot->position);
         shot->velocity =
             (b3Vec3){(to.x + x) / time, to.y / time + 0.5f * SIM_GRAVITY * time, (to.z + z) / time};
+        // At a lamp they go one after the other.
+        throw_at_lamp(m, index, shot, 36.0f - 3.0f * (float)i, SIM_GRAVITY);
     }
 }
 
@@ -400,7 +440,7 @@ static void launch(sim_match *m, int index, sim_weapon kind, sim_events *events)
     car->ammo[kind] -= 1;
     car->weapon_wait = WEAPON_EVERY;
     float along = b3MaxFloat(car->speed, 0.0f);
-    float speed;
+    float speed, falls = 0.0f;
     if (kind == SIM_WEAPON_ROCKET) {
         aim_gun(m, index, ROCKET_CONE, &way);
         speed = ROCKET_SPEED + along;
@@ -419,15 +459,20 @@ static void launch(sim_match *m, int index, sim_weapon kind, sim_events *events)
     } else if (kind == SIM_WEAPON_REMOTE) {
         fight_aim(m, index, GUN_RANGE, ROCKET_CONE, &way);
         speed = REMOTE_SPEED + along;
+        falls = REMOTE_FALLS;
         shot->damage = REMOTE_DAMAGE;
     } else {
         way = car_nose(car);
         way.y = 0.0f;
         way = b3LengthSquared(way) > 0.01f ? b3Normalize(way) : b3Vec3_axisZ;
         speed = PINBALL_SPEED + 0.5f * along;
+        falls = SIM_GRAVITY;
         shot->damage = PINBALL_DAMAGE;
     }
     shot->velocity = b3MulSV(speed, way);
+    if (kind != SIM_WEAPON_GUM && throw_at_lamp(m, index, shot, speed, falls)) {
+        way = b3Normalize(shot->velocity);
+    }
     sim_emit(m, events,
              (sim_event){.type = SIM_EVENT_LAUNCH,
                          .car = (int8_t)index,
@@ -537,8 +582,10 @@ static bool parried(sim_match *m, sim_shot *shot, int index, sim_events *events)
 
 static void steer_seeker(sim_match *m, sim_shot *shot) {
     b3Vec3 way = b3Normalize(shot->velocity);
-    b3Vec3 want = way;
-    if (shot->target >= 0 && !sim_is_out(&m->cars[shot->target])) {
+    b3Vec3 want = way, lamp;
+    if (lift_find(m, shot->owner, shot->position, &lamp)) {
+        want = b3Normalize(b3Sub(lamp, shot->position));
+    } else if (shot->target >= 0 && !sim_is_out(&m->cars[shot->target])) {
         want = b3Normalize(b3Sub(car_middle(&m->cars[shot->target]), shot->position));
     } else {
         want.y = 0.0f;
@@ -665,7 +712,7 @@ static void move_shot(sim_match *m, sim_shot *shot, sim_events *events) {
     if (shot->kind == SIM_WEAPON_SEEKER || shot->kind == SIM_SHOT_PIP) {
         steer_seeker(m, shot);
     } else if (shot->kind == SIM_WEAPON_REMOTE) {
-        shot->velocity.y -= 0.35f * SIM_GRAVITY * SIM_DT;
+        shot->velocity.y -= REMOTE_FALLS * SIM_DT;
     } else if (shot->kind != SIM_WEAPON_ROCKET && shot->kind != SIM_SHOT_HOOK) {
         shot->velocity.y -= SIM_GRAVITY * SIM_DT;
     }
@@ -705,6 +752,12 @@ static void move_shot(sim_match *m, sim_shot *shot, sim_events *events) {
         end_shot(m, shot, shot->position, -1, events);
         return;
     }
+    int lamp = lift_in_the_way(m, shot->owner, shot->position, step);
+    if (lamp >= 0 && shot->kind != SIM_WEAPON_GUM && shot->kind != SIM_SHOT_HOOK) {
+        lift_hurt(m, lamp, shot->damage, events);
+        end_shot(m, shot, shot->position, -1, events);
+        return;
+    }
     if (ray.hit && shot->kind == SIM_WEAPON_GUM && ray.normal.y < 0.5f) {
         // Off a wall, it drops.
         shot->velocity = (b3Vec3){0.0f, b3MinFloat(shot->velocity.y, 0.0f), 0.0f};
@@ -737,7 +790,7 @@ static void move_shot(sim_match *m, sim_shot *shot, sim_events *events) {
 static void fire_gun(sim_match *m, int index, sim_events *events) {
     sim_car *car = &m->cars[index];
     b3Vec3 way, from = car_muzzle(car);
-    bool at_wheel = aim_gun(m, index, GUN_CONE, &way);
+    int at = aim_gun(m, index, GUN_CONE, &way);
     b3QueryFilter filter = b3DefaultQueryFilter();
     filter.maskBits = ~((SIM_CATEGORY_CAR << index) | SIM_CATEGORY_GHOST);
     b3RayResult ray =
@@ -760,13 +813,22 @@ static void fire_gun(sim_match *m, int index, sim_events *events) {
             b3Body_ApplyLinearImpulse(body, b3MulSV(60.0f, way), ray.point, true);
         }
     }
-    if (at_wheel && !ray.hit) {
+    bool at_wheel = at == AT_HUB && !ray.hit;
+    if (at_wheel) {
         event.value = b3Distance(from, WHEEL_HUB);
     }
+    int lamp = at >= AT_LAMP && at < AT_HUB ? at - AT_LAMP : -1;
+    if (lamp >= 0) {
+        float far = b3Distance(from, lift_lamp(&m->boss, lamp));
+        lamp = far < event.value ? lamp : -1;
+        event.value = b3MinFloat(far, event.value);
+    }
     sim_emit(m, events, event);
-    if (hurt >= 0) {
+    if (lamp >= 0) {
+        lift_hurt(m, lamp, GUN_DAMAGE, events);
+    } else if (hurt >= 0) {
         fight_hurt(m, hurt, index, GUN_DAMAGE, SIM_BY_GUN, events);
-    } else if (at_wheel && !ray.hit) {
+    } else if (at_wheel) {
         wheel_hurt(m, index, GUN_DAMAGE, events);
     }
 }

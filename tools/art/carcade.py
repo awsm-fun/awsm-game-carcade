@@ -20,6 +20,7 @@ import comet  # noqa: E402
 import golden_hour  # noqa: E402
 import kahuna  # noqa: E402
 import kit  # noqa: E402
+import lift  # noqa: E402
 import marlin  # noqa: E402
 import mulch  # noqa: E402
 import pier  # noqa: E402
@@ -275,7 +276,7 @@ def drydock():
     scene.mesh("dock_lamplight", port.lamplight(), shader=shader["beam"], uniforms={"close": ("f32", 1.0), "wall": ("f32", 1.0)}, shadow=False)
     scene.mesh("harbour", together(distant, distant), roughness=1.0, shadow=False)
 
-    for name, part in (("crane_bridge", port.bridge()), ("crane_trolley", port.trolley()), ("crane_magnet", port.magnet())):
+    for name, part in (("crane_bridge", port.bridge()), ("crane_trolley", port.trolley()), ("crane_cabin", port.cabin()), ("crane_magnet", port.magnet())):
         scene.group(name, template=True)
         for kind, mesh in part.surfaces.items():
             look = {"steel": surface(scene, "paint", 3.0, 0.5, worn=False), "paint": {"roughness": 0.5}, "glass": {"roughness": 0.08},
@@ -287,6 +288,18 @@ def drydock():
     scene.group("crane_mark", template=True)
     scene.mesh("paint", port.mark(), group="crane_mark", **glowing(shader))
     scene.mesh("curtain", port.curtain(), group="crane_mark", shader=shader["beam"], uniforms={"cover": ("f32", 0.5)}, shadow=False)
+
+    # Its boss: a cab for that crane, and a light that goes where it wants.
+    scene.group("lift_cab", template=True)
+    for kind, mesh in lift.cab().surfaces.items():
+        look = glowing(shader, 1.8) if kind == "glow" else surface(scene, "paint", 3.0, 0.5, worn=False)
+        scene.mesh(kind, mesh, group="lift_cab", **look)
+    scene.mesh("lift_shutter", lift.shutter(), template=True, metallic=0.0, roughness=0.8)
+    scene.mesh("lift_lamp", lift.lamp(), template=True, **glowing(shader, 5.0))
+    for name, red in (("lift_light", False), ("lift_aim", True)):
+        scene.group(name, template=True)
+        scene.mesh("ring", claw.ring(red), group=name, **glowing(shader, 3.0 if red else 2.6))
+        scene.mesh("curtain", lift.curtain(red), group=name, shader=shader["beam"], uniforms={"cover": ("f32", 0.5)}, shadow=False)
 
     for i, (x, y, z) in enumerate(port.GULLS):
         scene.mesh(f"gulls_{i + 1}", port.gulls(i), shader=shader["alive"], shadow=False, position=(x, y, z))

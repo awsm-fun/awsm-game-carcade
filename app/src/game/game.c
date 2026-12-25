@@ -15,6 +15,7 @@
 #include "game/tempo.h"
 #include "game/view.h"
 #include "runtime/runtime.h"
+#include "sim/crane.h"
 #include "sim/tuning.h"
 
 // Arcade: how long each stage lasts. A match with others is longer (online.c).
@@ -33,7 +34,8 @@ static const uint8_t STAGES[] = {ARENA_BOARDWALK, ARENA_DRYDOCK, ARENA_GLADEPORT
 
 // Who waits there at the end.
 static const uint8_t BOSSES[ARENA_COUNT] = {[ARENA_BOARDWALK] = SIM_BOSS_CLAW,
-                                            [ARENA_NEON_MILE] = SIM_BOSS_RUNAWAY};
+                                            [ARENA_NEON_MILE] = SIM_BOSS_RUNAWAY,
+                                            [ARENA_DRYDOCK] = SIM_BOSS_LIFT};
 
 int game_leader(const game_state *game) {
     int best = -1, most = 0;
@@ -528,6 +530,7 @@ static void look_on(runtime_state *runtime, game_state *game, sim_car (*drawn)(i
         moved = drawn(watched);
         car = &moved;
     }
+    game->follow.hangs = crane_holds(sim_get(), watched);
     follow_step(&game->follow, camera, car, look,
                 mine && runtime_key_held(runtime, BRIDGE_KEY_LOOK_BACK), dt);
     game->follow.mode = mode;

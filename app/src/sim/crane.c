@@ -46,19 +46,23 @@ static bool look_at_tick(const arena_crane *crane, uint32_t tick, int mark, cran
     return true;
 }
 
+// Not while it is the boss: that goes where it likes.
 bool crane_look(const sim_match *m, crane_now *now) {
+    if (m->boss.kind == SIM_BOSS_LIFT) {
+        return false;
+    }
     uint32_t tick = m->crane_rests ? 0 : m->tick;
     return look_at_tick(&arena_get_spec(m->arena)->crane, tick, m->crane_mark, now);
 }
 
 void crane_start(sim_match *m) {
     crane_now now;
-    if (!crane_look(m, &now)) {
+    if (!look_at_tick(&arena_get_spec(m->arena)->crane, 0, 0, &now)) {
         return;
     }
     b3BodyDef def = b3DefaultBodyDef();
     def.type = b3_kinematicBody;
-    def.position = b3ToPos(now.magnet);
+    def.position = b3ToPos(m->boss.kind == SIM_BOSS_LIFT ? m->boss.at : now.magnet);
     m->magnet = b3CreateBody(m->world, &def); // nothing touches it, things only hang from it
 }
 
@@ -191,34 +195,29 @@ static uint8_t choose_mark(const sim_match *m, const arena_crane *crane) {
     return (uint8_t)best;
 }
 
-void crane_move(sim_match *m, sim_events *events) {
-    const arena_crane *crane = &arena_get_spec(m->arena)->crane;
-    crane_now before, now;
-    if (m->crane_rests) {
-        return;
+static void open_all(sim_match *m, sim_events *events) {
+    for (int i = 0; i < SIM_HELD; ++i) {
+        int index = m->held[i].tag - SIM_TAG_CAR;
+        if (m->held[i].tag == 0) {
+            continue;
+        }
+        open_one(&m->held[i]);
+        if (index < SIM_CARS) {
+            say_loose(m, index, events);
+        }
     }
-    if (crane->mark_count > 0 && m->tick % CRANE_EVERY == (uint32_t)CRANE_CHOOSES) {
-        m->crane_mark = choose_mark(m, crane);
-    }
-    if (!look_at_tick(crane, m->tick - 1, m->crane_mark, &before)) {
-        return;
-    }
-    look_at_tick(crane, m->tick, m->crane_mark, &now);
-    b3Body_SetTransform(m->magnet, b3ToPos(before.magnet), b3Quat_identity);
-    b3Vec3 went = b3MulSV((float)SIM_HZ, b3Sub(now.magnet, before.magnet)); // m/s
+}
+
+// Returns how fast it goes, m/s.
+static b3Vec3 move_magnet(sim_match *m, b3Vec3 before, b3Vec3 now) {
+    b3Vec3 went = b3MulSV((float)SIM_HZ, b3Sub(now, before));
+    b3Body_SetTransform(m->magnet, b3ToPos(before), b3Quat_identity);
     b3Body_SetLinearVelocity(m->magnet, went);
-    if (now.warns && !before.warns) {
-        sim_emit(m, events,
-                 (sim_event){.type = SIM_EVENT_CRANE,
-                             .car = -1,
-                             .other = -1,
-                             .value = now.until,
-                             .where = now.from,
-                             .normal = b3Vec3_axisY});
-    }
-    if (now.carries && !before.carries && m->phase != SIM_PHASE_COUNTDOWN) {
-        grab(m, &now, events);
-    }
+    return went;
+}
+
+void crane_carry(sim_match *m, b3Vec3 before, b3Vec3 now, sim_events *events) {
+    b3Vec3 went = move_magnet(m, before, now);
     for (int i = 0; i < SIM_HELD; ++i) {
         sim_held *held = &m->held[i];
         if (held->tag == 0) {
@@ -226,9 +225,8 @@ void crane_move(sim_match *m, sim_events *events) {
         }
         int index = held->tag - SIM_TAG_CAR;
         bool car = index < SIM_CARS;
-        // It opens, or something solid holds this back.
-        if (!now.carries ||
-            b3DistanceJoint_GetCurrentLength(held->joint) > held->rope + CRANE_TEARS) {
+        // Something solid holds this back.
+        if (b3DistanceJoint_GetCurrentLength(held->joint) > held->rope + CRANE_TEARS) {
             open_one(held);
             if (car) {
                 say_loose(m, index, events);
@@ -248,4 +246,42 @@ void crane_move(sim_match *m, sim_events *events) {
             m->cars[index].last_tick = m->tick;
         }
     }
+}
+
+void crane_take(sim_match *m, int index, b3Vec3 magnet) {
+    const sim_car *car = &m->cars[index];
+    take(m, SIM_TAG_CAR + index, car->body, (b3Vec3){0.0f, car_get_spec(car->kind)->roof, 0.0f},
+         magnet);
+}
+
+void crane_move(sim_match *m, sim_events *events) {
+    const arena_crane *crane = &arena_get_spec(m->arena)->crane;
+    crane_now before, now;
+    if (m->crane_rests || m->boss.kind == SIM_BOSS_LIFT) {
+        return;
+    }
+    if (crane->mark_count > 0 && m->tick % CRANE_EVERY == (uint32_t)CRANE_CHOOSES) {
+        m->crane_mark = choose_mark(m, crane);
+    }
+    if (!look_at_tick(crane, m->tick - 1, m->crane_mark, &before)) {
+        return;
+    }
+    look_at_tick(crane, m->tick, m->crane_mark, &now);
+    move_magnet(m, before.magnet, now.magnet);
+    if (now.warns && !before.warns) {
+        sim_emit(m, events,
+                 (sim_event){.type = SIM_EVENT_CRANE,
+                             .car = -1,
+                             .other = -1,
+                             .value = now.until,
+                             .where = now.from,
+                             .normal = b3Vec3_axisY});
+    }
+    if (now.carries && !before.carries && m->phase != SIM_PHASE_COUNTDOWN) {
+        grab(m, &now, events);
+    }
+    if (!now.carries && before.carries) {
+        open_all(m, events);
+    }
+    crane_carry(m, before.magnet, now.magnet, events);
 }

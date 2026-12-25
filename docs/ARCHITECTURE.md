@@ -132,7 +132,8 @@ The code is in [`app/src/sim/`](../app/src/sim/sim.h). `drive.c` moves the cars,
 has weapons, damage and points, and `bots.c` drives whoever has no player, by a map of
 the arena that `nav.c` works out from its shapes. `special.c` has each car's special
 move, `jackpot.c` the slot machine, `wheel.c` the Ferris wheel once it is loose, and
-`boss.c` what the bosses share, `claw.c` the Boardwalk's and `runaway.c` Neon Mile's.
+`boss.c` what the bosses share, `claw.c` the Boardwalk's, `runaway.c` Neon Mile's and
+`lift.c` the Drydock's.
 
 Everything that decides a match happens in one function: the old state and the players'
 inputs go in, the new state and a list of events come out.
@@ -300,13 +301,14 @@ and goes back with everything else, and the page asks every step. In the garage 
 crane nor the storm does anything.
 
 An arena can have a boss, which comes in Arcade when its three minutes are over: two more
-minutes in the same place, with the same rivals and everyone's points. A boss is a short
-match of its own (`sim_setup.boss`), so online matches never meet one. It isn't beaten by
-shooting but by finding out what its own machine does to it. On the Boardwalk that is a prize
-claw as big as a truck. It follows whoever plays, its ring turns red, it comes down, and
-the car in it is dropped into the sea. But three buttons lie in the deck that only the claw
-can press, so stand on one and be gone in time. Nobody has to win: when the clock runs out,
-the run goes on. After 25 seconds without a hit a line says what to do.
+minutes in the same place, with the same rivals and everyone's points. A boss is a short match
+of its own (`sim_setup.boss`), so online matches never meet one. Shooting at it from the
+street does nothing: one has to find out how its own machine can be turned against it. On the
+Boardwalk that is a prize claw as big as a truck. It follows whoever plays, its ring turns
+red, it comes down, and the car in it is dropped into the sea. But three buttons lie in the
+deck that only the claw can press, so stand on one and be gone in time. Nobody has to win:
+when the clock runs out, the run goes on. After 25 seconds without a hit a line says what to
+do.
 
 Neon Mile's is the front car of its own tram, off its rails. It hunts whoever plays through
 the streets, stops when it sees them, and charges in a straight line. Three big targets
@@ -314,6 +316,18 @@ hang on the walls of the strip: stand in front of one, be gone when it charges, 
 From half a second before it charges it aims no more, and its way is drawn on the street.
 Cars don't collide with it as with other things: `runaway.c` pushes them out of it, so
 nobody gets stuck, and it backs off after each charge.
+
+The Drydock's is its crane, which now waits for nobody. Its light follows whoever plays,
+turns red and stands still, and the magnet comes down. Whoever it lifts hangs as high as its
+cab, and that has three big lamps to see by. On the ropes one can turn and shoot: break one,
+and it sets you down on the quay; break none, and it drops you into the dock. Before the
+first lamp and after each, the shutters are down and there is nothing to win up there, so
+get away until it says "Lamps on". Three things make the aiming fair: the ropes stop turning
+when you stop steering, turn more slowly while a lamp is nearly in your sights, and the gun
+only has to point the right way, not up or down. A bot in it is set down unhurt, and
+can't break a lamp. After the third the magnet falls into its own dock.
+While a car hangs on the ropes the camera stays behind its nose, not behind the way it is
+carried, because that is where it shoots.
 
 ## Controls
 

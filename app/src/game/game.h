@@ -51,6 +51,7 @@ enum {
     SLOT_CABLES,              // and what hangs from that
     SLOT_MAGNET,
     SLOT_MARK,               // where it comes down next
+    SLOT_CABIN,              // of the one who works it
     SLOT_SOCKS = SLOT_WHEEL, // and Gladeport's windsocks
     GAME_SOCKS = 3,
     SLOT_RAIN = SLOT_SOCKS + GAME_SOCKS,

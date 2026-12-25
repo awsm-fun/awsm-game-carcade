@@ -20,7 +20,7 @@ pub mod game_hud {
     pub const BOSS: u32 = 246;
     pub const BOSS_HERE: u32 = 247;
     pub const BOSS_HIT: u32 = 248;
-    pub const COUNT: u32 = 250;
+    pub const COUNT: u32 = 252;
 }
 pub mod game_hud_car {
     pub const HEALTH: u32 = 1;
@@ -128,6 +128,7 @@ pub mod sim_event {
 pub mod sim_boss {
     pub const CLAW: u32 = 1;
     pub const RUNAWAY: u32 = 2;
+    pub const LIFT: u32 = 3;
 }
 pub mod sim_boss_state {
     pub const AIMS: u32 = 1;

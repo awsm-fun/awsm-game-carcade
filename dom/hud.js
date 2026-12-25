@@ -36,6 +36,7 @@ export const BOSSES = [
   null,
   { name: 'The Claw', small: 'it wants your car', times: 3, hit: 'Button pressed', beaten: 'Tilt', hint: 'Stand on a big button in the deck, and let the claw hit it instead of you' },
   { name: 'The Last Tram', small: 'it has left the rails', times: 3, hit: 'Into the wall', beaten: 'Out of service', hint: 'Stand in front of a big target, and be gone when it charges' },
+  { name: 'The Big Lift', small: 'three lamps, and it sees you', times: 3, hit: 'Lamp out', beaten: 'Lights out', opens: 'Lamps on', rides: 'Shoot a lamp', hint: 'When its lamps are lit, let it pick you up, and shoot one out. Tap to turn' },
 ];
 const HINT_AFTER = 25; // seconds without a hit
 // The special moves, in the order of CAR_SPECIAL_*.
@@ -176,6 +177,7 @@ export class MatchHud {
       make(root, `match-rival seat-${i + 1}`, `<span class="point">${mark(i)}</span><span class="who"></span><i class="life"><i></i></i>`),
     );
     p.threat = make(root, 'match-threat', '<span></span>');
+    p.goal = make(root, 'match-threat goal', '<span></span>');
     p.words = make(root, 'match-words');
     p.words.setAttribute('aria-live', 'polite');
     p.lesson = make(root, 'match-lesson');
@@ -296,6 +298,9 @@ export class MatchHud {
 
     p.threat.hidden = hud[HUD.THREAT] !== 1;
     if (!p.threat.hidden) this.#placeAround(p.threat, hud[HUD.THREAT_AT], 0.62);
+    // Where the lamps are, until one looks at them.
+    p.goal.hidden = hud[HUD.LAMP] !== 1 || Math.abs(hud[HUD.LAMP_AT]) < 0.17; // LIFT_CONE
+    if (!p.goal.hidden) this.#placeAround(p.goal, hud[HUD.LAMP_AT], 0.62);
 
     const now = performance.now();
     while (this.#words.length > 0 && this.#words[0].until < now) this.#words.shift().element.remove();
@@ -447,7 +452,11 @@ export class MatchHud {
       case EVENT.BOSS: {
         const boss = BOSSES[hud[HUD.BOSS]];
         if (!boss) break;
-        if (other === BOSS.SLAMS && who === me) this.shout('Caught', 'bad', 1500);
+        if (other === BOSS.SLAMS && who === me) {
+          if (boss.rides && value > 0) this.shout(boss.rides, 'good', 1900, 'steer to turn');
+          else this.shout('Caught', 'bad', 1500);
+        }
+        if (other === BOSS.OPENS) this.shout(boss.opens, 'good', 1900, 'let it pick you up');
         if (other === BOSS.HURT && value < boss.times) this.shout(boss.hit, 'good', 1900, `${boss.times - value} to go`);
         if (other === BOSS.FALLS) this.shout(boss.beaten, 'jackpot', 2600, `${boss.name} is beaten`);
         break;

@@ -338,6 +338,8 @@ int main(void) {
     entry("boss_here", GAME_HUD_BOSS_HERE);
     entry("boss_hit", GAME_HUD_BOSS_HIT);
     entry("bolt", GAME_HUD_BOLT);
+    entry("lamp", GAME_HUD_LAMP);
+    entry("lamp_at", GAME_HUD_LAMP_AT);
     entry("count", GAME_HUD_COUNT);
 
     group("game_hud_car");
@@ -642,6 +644,7 @@ int main(void) {
     group("sim_boss");
     entry("claw", SIM_BOSS_CLAW);
     entry("runaway", SIM_BOSS_RUNAWAY);
+    entry("lift", SIM_BOSS_LIFT);
 
     group("sim_boss_state");
     entry("aims", SIM_BOSS_AIMS);
@@ -655,6 +658,7 @@ int main(void) {
     entry("drops", SIM_BOSS_DROPS);
     entry("hurt", SIM_BOSS_HURT);
     entry("falls", SIM_BOSS_FALLS);
+    entry("opens", SIM_BOSS_OPENS);
 
     group("sim_pickup");
     entry("rocket", SIM_WEAPON_ROCKET);

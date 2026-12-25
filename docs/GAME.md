@@ -37,8 +37,10 @@ neon and bad jokes on the walls. Cars get hurt here, people don't, and you never
 - **An arena** has heights, and more than one way out of every corner. Something tall tells you
   where you are. Something happens there that nobody can ignore, and somewhere one can fall.
 - **An event is announced** before it hurts anybody, and there is always a way out of it.
-- **A boss is beaten by what its own machine does to it,** never by shooting at it until it is
-  empty. It says what it will do, clearly enough to be gone in time.
+- **A boss is beaten with the help of its own machine,** never by shooting at it from the street
+  until it is empty. It hits its own buttons, runs into its own targets, or its own ropes take
+  you to the only place where it can be hurt. It says what it will do, clearly enough to be
+  gone in time.
 - **Every weapon needs a reason to laugh,** not only a number. If two feel the same, drop one.
 - **Every car is known by its outline and its engine alone.** Four of the same kind in a match
   still differ in paint and markings, and nobody has to tell them apart by colour.

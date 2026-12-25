@@ -6,7 +6,9 @@
 
 #include "sim/boss.h"
 #include "sim/cars.h"
+#include "sim/drive.h"
 #include "sim/fight.h"
+#include "sim/lift.h"
 #include "sim/special.h"
 #include "sim/storm.h"
 #include "sim/tuning.h"
@@ -132,6 +134,13 @@ void hud_step(runtime_state *runtime, const game_state *game) {
     if (!sim_is_out(me) && boss_comes_by(match, me->position, &away)) {
         hud[GAME_HUD_THREAT] = 1.0f;
         hud[GAME_HUD_THREAT_AT] = angle_to(camera, from_b3(match->boss.at));
+    }
+    b3Vec3 lamp;
+    if (lift_find(match, game->me, me->position, &lamp)) {
+        hud[GAME_HUD_LAMP] = 1.0f;
+        b3Vec3 nose = car_nose(me), to = b3Sub(lamp, me->position);
+        hud[GAME_HUD_LAMP_AT] =
+            atan2f(nose.x * to.z - nose.z * to.x, nose.x * to.x + nose.z * to.z);
     }
     for (int c = 0; c < SIM_CARS; ++c) {
         const sim_car *car = &match->cars[c];

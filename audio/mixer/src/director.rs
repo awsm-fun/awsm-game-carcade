@@ -1129,7 +1129,8 @@ impl Director {
             (Ok(sim_boss_news::DROPS), true) => (CLAW, "drop", 0.0),
             (Ok(sim_boss_news::HURT), true) => (CLAW, "press", 0.3),
             (Ok(sim_boss_news::FALLS), true) => (CLAW, "tilt", 0.6),
-            _ if self.boss == 0 => return,
+            // The Big Lift has no voice of its own yet.
+            _ if [0, sim_boss::LIFT].contains(&self.boss) => return,
             (Ok(sim_boss_news::SLAMS), false) => (RUNAWAY, "slam", 0.6),
             (Ok(sim_boss_news::HURT), false) => (RUNAWAY, "hurt", 0.6),
             (Ok(sim_boss_news::FALLS), false) => (RUNAWAY, "falls", 0.6),
@@ -2208,6 +2209,22 @@ mod tests {
                 assert_eq!(s.get(family, 0, trigger), times as f32, "{trigger}");
             }
             assert_eq!(s.get(Family::Claw, 0, "catch"), 0.0);
+        }
+        // The Big Lift doesn't borrow a voice from the others.
+        for news in 1..5 {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            d.frame(
+                &mut s,
+                &with_boss(game_screen::PLAY, sim_boss::LIFT, 0, 0.0),
+                1.0,
+            );
+            let mut says = cue(sim_event::BOSS, 0, 1.0, [0.0, 0.0, 20.0]);
+            says.more[game_cue::OTHER as usize] = news as f32;
+            d.cue(&mut s, &says);
+            for trigger in ["slam", "hurt", "falls", "drop", "press", "tilt"] {
+                assert_eq!(s.get(Family::Runaway, 0, trigger), 0.0, "{trigger}");
+                assert_eq!(s.get(Family::Claw, 0, trigger), 0.0, "{trigger}");
+            }
         }
         // With a car between its fingers it sounds different.
         let (mut d, mut s) = (Director::default(), Heard::default());

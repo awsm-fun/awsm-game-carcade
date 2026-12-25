@@ -66,6 +66,10 @@ static const struct {
      {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
      0x621378ddd0b02e2cull,
      SIM_BOSS_RUNAWAY},
+    {ARENA_DRYDOCK,
+     {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+     0x8a656f476b2a30b0ull,
+     SIM_BOSS_LIFT},
 };
 
 enum {
@@ -99,6 +103,7 @@ static sim_input input_at(int tick, int car, uint32_t salt) {
 
 static int swallowed; // cars that were taken out of the world for a while
 static int lifted;    // and by the crane
+static int hunted;    // and by the crane as a boss
 
 static void play(int tick, bool guess) {
     sim_input in[SIM_CARS];
@@ -124,6 +129,10 @@ static void play(int tick, bool guess) {
     sim_step(in, &events);
     for (int i = 0; i < events.count; ++i) {
         swallowed += events.list[i].type == SIM_EVENT_SWALLOW ? 1 : 0;
+        hunted += events.list[i].type == SIM_EVENT_BOSS && m->boss.kind == SIM_BOSS_LIFT &&
+                          events.list[i].other == SIM_BOSS_SLAMS && events.list[i].car >= 0
+                      ? 1
+                      : 0;
         lifted += events.list[i].type == SIM_EVENT_GRAB && events.list[i].car == 0 ? 1 : 0;
     }
 }
@@ -186,7 +195,7 @@ int main(void) {
     for (size_t i = 0; i < sizeof EXPECTED / sizeof EXPECTED[0]; ++i) {
         test_match(EXPECTED[i].arena, EXPECTED[i].cars, EXPECTED[i].boss, EXPECTED[i].hash);
     }
-    CHECK(swallowed > 0 && lifted > 1);
+    CHECK(swallowed > 0 && lifted > 1 && hunted > 1);
     printf("swallowed %d times and lifted %d times, the rewound ones included\n", swallowed,
            lifted);
     return check_report();

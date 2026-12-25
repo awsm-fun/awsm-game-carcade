@@ -316,6 +316,12 @@ body:not([data-screen='play']) .match {
   animation: blink 0.22s steps(2) infinite;
 }
 
+/* Not a danger, but where to turn. */
+.match-threat.goal span {
+  background: #ffd23f;
+  animation-duration: 0.5s;
+}
+
 @keyframes blink {
   50% {
     opacity: 0.35;

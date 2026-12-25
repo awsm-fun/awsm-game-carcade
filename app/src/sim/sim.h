@@ -410,7 +410,8 @@ typedef struct sim_big_wheel {
 } sim_big_wheel;
 
 // Who waits at the end of an arena in Arcade, in a match of its own. Never online.
-enum { SIM_BOSS_NONE, SIM_BOSS_CLAW, SIM_BOSS_RUNAWAY }; // boss.h, claw.h, runaway.h
+// boss.h, claw.h, runaway.h, lift.h
+enum { SIM_BOSS_NONE, SIM_BOSS_CLAW, SIM_BOSS_RUNAWAY, SIM_BOSS_LIFT };
 
 typedef enum sim_boss_state {
     SIM_BOSS_LOOKS, // for whom it is after
@@ -420,6 +421,7 @@ typedef enum sim_boss_state {
     SIM_BOSS_RISES,
     SIM_BOSS_LIFTS, // it has a car
     SIM_BOSS_CARRIES,
+    SIM_BOSS_SETS_DOWN, // on the quay, where nothing happens to it
     SIM_BOSS_BEATEN,
 } sim_boss_state;
 
@@ -429,6 +431,7 @@ typedef enum sim_boss_news {
     SIM_BOSS_DROPS, // car = whom it held
     SIM_BOSS_HURT,  // value = how often now
     SIM_BOSS_FALLS, // value = seconds that were left
+    SIM_BOSS_OPENS, // now it can be hurt
 } sim_boss_news;
 
 typedef struct sim_boss {
@@ -440,6 +443,11 @@ typedef struct sim_boss {
     uint16_t near;   // ticks it has been near its prey. A charging runaway: 1 if a wall is ahead
     b3Vec3 at, to;   // where it is, and where it carries a car, or goes
     float way, fast; // the runaway: where it looks (rad), and its speed
+    // The lift: where it set off, how many ticks that takes, and what its lamp has taken.
+    b3Vec3 from;
+    uint16_t whole;
+    float harm;
+    uint8_t shut; // so often it still comes down before it opens the shutters of its lamps
 } sim_boss;
 
 typedef enum sim_phase {

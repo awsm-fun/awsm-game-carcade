@@ -18,6 +18,7 @@
 #include "sim/boss.h"
 #include "sim/crane.h"
 #include "sim/drive.h"
+#include "sim/lift.h"
 #include "sim/runaway.h"
 #include "sim/storm.h"
 #include "sim/tram.h"
@@ -304,6 +305,59 @@ static int boss_parts(const fixture *f) {
     return count;
 }
 
+// The Drydock's boss is its crane, with a cab, a shutter and three lamps.
+static void test_the_lift(fixture *f) {
+    CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_LIFT && boss_parts(f) == 0);
+    CHECK(runtime_get_slot(&f->runtime, SLOT_CABIN)->active);
+    finish(f, 150);
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    sim_boss *boss = &match->boss;
+    CHECK(hud(f, GAME_HUD_BOSS_HERE) == 1.0f && boss->kind == SIM_BOSS_LIFT);
+    CHECK(boss_parts(f) == 2);                                 // its lamps are behind the shutter
+    CHECK(!runtime_get_slot(&f->runtime, SLOT_CABIN)->active); // it has its own
+    CHECK(!runtime_get_slot(&f->runtime, SLOT_MARK)->active);
+    // Its light goes where it goes, and the shutter rolls up when it opens.
+    match->phase = SIM_PHASE_PLAY;
+    run(f, 0.1f);
+    const runtime_slot *shutter = runtime_get_slot(&f->runtime, SLOT_BOSS + 1);
+    const runtime_slot *light = runtime_get_slot(&f->runtime, SLOT_BOSS + 2 + BOSS_LIVES);
+    float shut = shutter->position.y;
+    CHECK(light->active && fabsf(light->position.x - boss->at.x) < 0.01f);
+    CHECK(fabsf(runtime_get_slot(&f->runtime, SLOT_MAGNET)->position.x - boss->at.x) < 0.01f);
+    boss->shut = 0;
+    run(f, 0.9f);
+    CHECK(shutter->position.y > shut + 1.5f && boss_parts(f) == 2 + BOSS_LIVES + 1);
+    // Who hangs from it is told where the lamps are, and nobody else.
+    CHECK(hud(f, GAME_HUD_LAMP) == 0.0f);
+    boss->holds = 0;
+    boss->state = SIM_BOSS_CARRIES;
+    boss->ticks = boss->whole = 100;
+    boss->from = boss->to = boss->at;
+    crane_take(match, 0, boss->at);
+    run(f, 0.05f);
+    CHECK(hud(f, GAME_HUD_LAMP) == 1.0f && !light->active);
+    // To the right of the nose is more than 0, to the left less, as with every arrow.
+    for (int side = -1; side <= 1; side += 2) {
+        sim_car *me = &match->cars[0];
+        b3Vec3 lamp = lift_lamp(boss, 1), to = b3Sub(lamp, me->position);
+        // From straight ahead it is turned away by 1 rad, so the lamps are on the other side.
+        car_place(me, me->position, arena_yaw(b3Atan2(to.x, to.z) + (float)side));
+        run(f, 1.5f / (float)APP_STEP_HZ);
+        b3Vec3 right = b3Cross(car_nose(me), b3Vec3_axisY);
+        float there = b3Dot(right, b3Sub(lift_lamp(boss, 1), me->position));
+        CHECK(there * (float)side > 1.0f && hud(f, GAME_HUD_LAMP_AT) * (float)side > 0.5f);
+    }
+    // A lamp that is broken is gone, and one that isn't comes back with a rewind.
+    boss->hit = 2;
+    run(f, 0.05f);
+    CHECK(boss_parts(f) == 1 + BOSS_LIVES);
+    boss->hit = 0;
+    run(f, 0.05f);
+    CHECK(boss_parts(f) == 2 + BOSS_LIVES);
+    finish(f, 50);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
+}
+
 // Arcade goes through all arenas, and the points add up.
 static void test_arcade(void) {
     fixture *f = fixture_new();
@@ -352,24 +406,24 @@ static void test_arcade(void) {
     CHECK((int)hud(f, GAME_HUD_CARS + GAME_HUD_CAR_SCORE) == 0); // each stage from nothing
     check_stage(f, 2, 400, ARENA_GLADEPORT);
 
-    // Nobody waits there: straight to the results, and on.
-    CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_NONE);
-    finish(f, 150);
-    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
-    check_stage(f, 2, 550, ARENA_GLADEPORT);
+    test_the_lift(f);
+    check_stage(f, 2, 600, ARENA_GLADEPORT);
     headless_menu(f->bridge, GAME_MENU_NEXT, 0);
     run(f, 0.1f);
     answer(f, "gladeport", "gladeport");
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_GLADEPORT);
-    check_stage(f, 3, 550, ARENA_NEON_MILE);
+    check_stage(f, 3, 600, ARENA_NEON_MILE);
+
+    // Nobody waits there: straight to the results, and on.
+    CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_NONE && boss_parts(f) == 0);
     finish(f, 50);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
-    check_stage(f, 3, 600, ARENA_NEON_MILE);
+    check_stage(f, 3, 650, ARENA_NEON_MILE);
     headless_menu(f->bridge, GAME_MENU_NEXT, 0);
     run(f, 0.1f);
     answer(f, "neon_mile", "neon_mile");
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_NEON_MILE);
-    check_stage(f, 4, 600, -1);
+    check_stage(f, 4, 650, -1);
 
     // Here it is the front of the tram, and the signs that stop it.
     CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_RUNAWAY && hud(f, GAME_HUD_BOSS_HERE) == 0.0f);
@@ -398,7 +452,7 @@ static void test_arcade(void) {
     CHECK(boss_parts(f) == BOSS_LIVES);
     finish(f, 50);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
-    check_stage(f, 4, 900, -1);
+    check_stage(f, 4, 950, -1);
     headless_menu(f->bridge, GAME_MENU_NEXT, 0); // that was all
     run(f, 0.1f);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
@@ -823,6 +877,29 @@ static view_camera tasted(follow_taste taste, float look_x) {
         follow_step(&follow, &camera, &car, look_x, false, SIM_DT);
     }
     return camera;
+}
+
+// Whoever hangs from the crane aims by turning: then it looks where the car points, however
+// the crane carries it, from a little lower, to see out under the magnet.
+static void test_the_camera_on_the_ropes(void) {
+    sim_start(&(sim_setup){.arena = ARENA_PROVING, .seed = 1});
+    sim_car car = sim_get()->cars[0];
+    car.position = (b3Vec3){0.0f, 20.0f, 0.0f};
+    car.rotation = b3Quat_identity;
+    car.velocity = (b3Vec3){12.0f, 0.0f, 3.0f};
+    car.speed = 3.0f;
+    car.grounded = 0;
+    float beside[2], high[2];
+    for (int i = 0; i < 2; ++i) {
+        follow_camera follow = {.hangs = i == 1};
+        view_camera camera = {0};
+        for (int t = 0; t < 240; ++t) {
+            follow_step(&follow, &camera, &car, 0.0f, false, SIM_DT);
+        }
+        beside[i] = fabsf(camera.eye.x);
+        high[i] = camera.eye.y;
+    }
+    CHECK(beside[0] > 2.0f && beside[1] < 0.05f && high[1] < high[0] - 0.4f);
 }
 
 // The camera after two seconds in one place. Nothing is between it and the car, it isn't inside
@@ -2051,6 +2128,7 @@ int main(void) {
     test_tempo_in_a_match();
     test_over_the_tram();
     test_the_cameras_taste();
+    test_the_camera_on_the_ropes();
     test_a_beaten_car();
     test_loose_parts_are_heard();
     test_circles();

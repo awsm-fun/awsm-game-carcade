@@ -448,6 +448,11 @@ uint64_t sim_hash(void) {
                          (float)boss->rammed};
         mix(&hash, after, sizeof after);
     }
+    if (boss->kind == SIM_BOSS_LIFT) {
+        float after[] = {boss->to.y,         boss->from.x, boss->from.y,     boss->from.z,
+                         (float)boss->whole, boss->harm,   (float)boss->shut};
+        mix(&hash, after, sizeof after);
+    }
     if (B3_IS_NON_NULL(match->magnet)) {
         mix_body(&hash, match->magnet);
         mix(&hash, &match->crane_mark, sizeof match->crane_mark);

@@ -6,9 +6,8 @@ browser, played straight between the players. [Play it](https://awsm.fun/games/c
 Play Arcade, against three bots: three minutes on a pier at golden hour, three in a
 container port in the morning haze, where a crane picks up whoever stands on its marks, three
 on an airfield in the swamp, where the lightning looks for whoever is highest, and three on a
-hotel strip after the rain with a tram that doesn't stop. The pier and the strip
-have a boss at the end. Or play five minutes against whoever is online, or friends you send
-a link.
+hotel strip after the rain with a tram that doesn't stop. All but the airfield have a boss at
+the end. Or play five minutes against whoever is online, or friends you send a link.
 
 Every car has a special move of its own: the Marlin, a muscle car; Zest, a furious city car;
 Repo, a rusty tow truck; Comet, a supercar with a rocket at its back; Big Kahuna, a surfers'

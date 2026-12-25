@@ -5,6 +5,7 @@
 #include "sim/claw.h"
 #include "sim/drive.h"
 #include "sim/fight.h"
+#include "sim/lift.h"
 #include "sim/runaway.h"
 #include "sim/tuning.h"
 
@@ -16,6 +17,8 @@ void boss_start(sim_match *m, int kind) {
         claw_start(m);
     } else if (kind == SIM_BOSS_RUNAWAY) {
         runaway_start(m);
+    } else if (kind == SIM_BOSS_LIFT) {
+        lift_start(m);
     }
 }
 
@@ -24,6 +27,8 @@ void boss_move(sim_match *m, sim_events *events) {
         claw_move(m, events);
     } else if (m->boss.kind == SIM_BOSS_RUNAWAY) {
         runaway_move(m, events);
+    } else if (m->boss.kind == SIM_BOSS_LIFT) {
+        lift_move(m, events);
     }
 }
 
@@ -34,7 +39,8 @@ void boss_hit(sim_match *m, sim_events *events) {
 }
 
 bool boss_comes_by(const sim_match *m, b3Vec3 at, b3Vec3 *away) {
-    return claw_comes_by(m, at, away) || runaway_comes_by(m, at, away);
+    return claw_comes_by(m, at, away) || runaway_comes_by(m, at, away) ||
+           lift_comes_by(m, at, away);
 }
 
 int boss_prey(const sim_match *m) {

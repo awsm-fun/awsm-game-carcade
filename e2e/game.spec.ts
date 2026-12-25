@@ -611,6 +611,50 @@ test('a high score is signed before the next match', async ({ page }) => {
   await expect(page.locator('#mine')).toContainText('500');
 });
 
+// The crane of the Drydock: the page says when being caught is good, and where the lamps are.
+test('the page helps whoever hangs from the Big Lift', async ({ page }) => {
+  await page.goto(GAME);
+  await expect(page.locator('body')).toHaveAttribute('data-screen', 'title', { timeout: 45_000 });
+  const show = (lamp: number, at: number, news: string, value: number) =>
+    page.evaluate(async ({ lamp, at, news, value, paths }) => {
+      const [{ MatchHud }, { HUD, PHASE, CUE, EVENT, BOSS }] = await Promise.all(paths.map((path) => import(path)));
+      document.getElementById('mine')?.remove();
+      const root = document.createElement('div');
+      root.id = 'mine';
+      document.body.append(root);
+      const mine = new MatchHud(root);
+      (root.firstElementChild as HTMLElement).style.visibility = 'visible'; // the title hides it
+      const hud = new Float32Array(254);
+      Object.assign(hud, { [HUD.PHASE]: PHASE.PLAY, [HUD.CLOCK]: 90, [HUD.BOSS]: 3, [HUD.BOSS_HERE]: 1, [HUD.LAMP]: lamp, [HUD.LAMP_AT]: at });
+      mine.update(hud, true);
+      const more: number[] = [];
+      more[CUE.CAR] = 0;
+      more[CUE.OTHER] = BOSS[news];
+      mine.event(EVENT.BOSS, value, more);
+    }, { lamp, at, news, value, paths: ['./hud.js', './layout.js'] });
+  const mine = page.locator('#mine'), arrow = mine.locator('.goal span');
+
+  await show(0, 0, 'SLAMS', 0); // its shutters are down
+  await expect(mine).toContainText('Caught');
+  await expect(arrow).toBeHidden();
+  await show(0, 0, 'OPENS', 0);
+  await expect(mine).toContainText('Lamps on');
+  await show(1, 2, 'SLAMS', 1);
+  await expect(mine).toContainText('Shoot a lamp');
+  await expect(arrow).toBeVisible();
+  const side = async () => {
+    const box = (await arrow.boundingBox())!;
+    return Math.sign(box.x + box.width / 2 - page.viewportSize()!.width / 2);
+  };
+  expect(await side()).toBe(1); // more than 0 is right
+  await show(1, -2, 'SLAMS', 1);
+  await expect(arrow).toBeVisible();
+  expect(await side()).toBe(-1);
+  await show(1, 0.1, 'HURT', 1); // right ahead
+  await expect(arrow).toBeHidden();
+  await expect(mine).toContainText('2 to go');
+});
+
 // Arcade: from one arena's results to the next one, with the points one has.
 test('the results lead to the next arena', async ({ page }) => {
   test.setTimeout(120_000);

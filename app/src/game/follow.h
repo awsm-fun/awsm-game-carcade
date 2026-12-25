@@ -27,6 +27,7 @@ typedef struct follow_taste {
 typedef struct follow_camera {
     follow_mode mode;
     follow_taste taste;
+    bool hangs;   // the car is on a crane's ropes, and aims by turning
     bool settled; // false: jump to where it belongs, without gliding
     float yaw;    // which way it looks, 0 along +Z
     float height; // eased, so that a jump shows the car rising
@@ -36,6 +37,7 @@ typedef struct follow_camera {
     float shake; // 0 .. 1, dies away
     float lift;  // over a tram that it would be in
     float rise;  // over a wall beside the car, as an angle
+    float under; // lower while it hangs, to see out between the car and the magnet, in metres
     float held;  // nearer than it would be, because of a wall
     float time;
     vec3 last_eye;

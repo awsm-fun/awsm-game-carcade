@@ -633,10 +633,12 @@ def house(art):
                     art.put("steel", beam((0.05 + 0.03 * (k % 3), 0.42, 0.006), 0, (0.42, 0.27, 0.17), faces="Z"), (at[0], y0 + up - h - 0.52, at[2]), quat(yaw))
     # Over everybody's head: the roof, a funnel, a mast.
     bar(art, x0 - 0.6, x1 + 0.6, top, top + 0.25, z0 - 2.6, z1 + 2.6, IVORY)
-    funnel = lathe([(2.5, -0.6), (2.45, 2.6), (2.4, 4.0), (2.35, 5.8), (2.5, 5.9), (2.5, 6.4), (2.1, 6.4), (2.0, 5.4), (0, 5.4)],
-                   sides=22, colors=[BRICK, IVORY, BRICK, INK, INK, INK, INK, INK])
-    funnel.positions = [(px * 0.85, py, pz * 1.35) for px, py, pz in funnel.positions]
-    art.put("steel", funnel, (x1 - 4.6, top + 0.25, 25), quat(90, 10))
+    # Low in the middle: there the boss's cab goes over her (lift.py).
+    funnel = lathe([(1.9, -0.6), (1.85, 2.4), (1.8, 3.6), (1.78, 5.0), (1.9, 5.1), (1.9, 5.5), (1.6, 5.5), (1.5, 4.6), (0, 4.6)],
+                   sides=20, colors=[BRICK, IVORY, BRICK, INK, INK, INK, INK, INK])
+    funnel.positions = [(px * 0.75, py, pz * 1.25) for px, py, pz in funnel.positions]
+    for z in (21.0, 29.0):
+        art.put("steel", funnel, (x1 - 4.6, top + 0.25, z), quat(90, 10))
     for s in (-1, 1):
         # The bridge's wings, a boat under each, and air for the engine.
         a, b = sorted((25 + s * (z1 - 25), 25 + s * (z1 - 25 + 3.2)))
@@ -654,11 +656,11 @@ def house(art):
         art.put("steel", tube([(x0 + 0.5, top, 25 + s * 3.6), (x0 + 0.5, top + 6.6, 25 + s * 3.6)], [0.26, 0.18], IVORY, 8))
         art.put("steel", tube([(x0 + 0.5, top + 0.8, 25 + s * 3.6), (x0 - 3.6, top + 7.2, 25 + s * 3.0)], [0.16, 0.10], IVORY, 6))
         art.put("steel", tube([(x0 + 0.5, top + 6.5, 25 + s * 3.6), (x0 - 3.6, top + 7.2, 25 + s * 3.0)], 0.03, INK, 4))
-    bar(art, x0 + 0.35, x0 + 0.65, top + 6.0, top + 6.25, 21.4, 28.6, IVORY)
-    art.put("steel", tube([(x0 + 3, top, 25), (x0 + 3, top + 7.5, 25)], 0.16, IVORY, 8))
-    for y, w in ((top + 4.6, 2.0), (top + 6.2, 1.1)):
+    bar(art, x0 + 0.35, x0 + 0.65, top + 2.9, top + 3.1, 21.4, 28.6, IVORY)
+    art.put("steel", tube([(x0 + 3, top, 25), (x0 + 3, top + 3.3, 25)], 0.16, IVORY, 8))
+    for y, w in ((top + 2.3, 1.7), (top + 3.0, 1.0)):
         bar(art, x0 + 2.92, x0 + 3.08, y, y + 0.14, 25 - w, 25 + w, IVORY)
-    bar(art, x0 + 2.7, x0 + 3.3, top + 3.0, top + 3.25, 23.4, 26.6, IVORY)
+    bar(art, x0 + 2.7, x0 + 3.3, top + 1.5, top + 1.7, 23.6, 26.4, IVORY)
 
 
 def bulwark(art, piece):
@@ -827,11 +829,17 @@ def bridge():
 
 
 def trolley():
-    """What runs along it: a winch, and a cabin with someone in it whom one never sees."""
+    """What runs along it: a winch."""
     art = Art(7)
     art.put("steel", beam((2.9, 0.28, 1.8), 0.05, shade(OCHRE_PAINT, 0.7)), (0, 0.35, 0))
     for z in (-0.9, 0.9):
         art.put("steel", tube([(-1.6, 1.0, z), (1.6, 1.0, z)], 0.42, (0.14, 0.14, 0.15), 12))
+    return art
+
+
+def cabin():
+    """Beside the winch, with someone in it whom one never sees. The boss has its own: lift.py."""
+    art = Art(9)
     art.put("steel", beam((0.95, 1.0, 1.0), 0.06, IVORY), (0, -1.0, 2.9))
     art.put("glass", beam((0.80, 0.55, 0.02), 0, (0.07, 0.10, 0.12)), (0, -1.05, 1.89))
     for s in (-1, 1):

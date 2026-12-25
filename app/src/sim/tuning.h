@@ -68,9 +68,10 @@ static constexpr uint16_t PROP_BACK = 900; // a loose thing that fell off
 static constexpr int GUN_EVERY = 6; // ticks
 static constexpr float GUN_DAMAGE = 2.3f;
 static constexpr float GUN_RANGE = 75.0f;
-static constexpr float GUN_CONE = 0.985f; // cosine: it helps you aim this far
-static constexpr float GUN_HEAT = 0.030f; // a shot
-static constexpr float GUN_COOL = 0.40f;  // a second
+static constexpr float GUN_CONE = 0.985f;  // cosine: it helps you aim this far
+static constexpr float LIFT_CONE = 0.985f; // the same for the lift's lamps, seen from above
+static constexpr float GUN_HEAT = 0.030f;  // a shot
+static constexpr float GUN_COOL = 0.40f;   // a second
 
 // ── What flies ──
 static constexpr float ROCKET_SPEED = 62.0f; // m/s, and the car's own on top
@@ -97,6 +98,7 @@ static constexpr float ZAPPER_DAMAGE = 20.0f;
 static constexpr float ZAPPER_FADES = 0.75f; // what is left of it with each jump
 static constexpr float ZAPPER_TURBO = 0.4f;  // what it leaves in the meter
 static constexpr float REMOTE_SPEED = 40.0f;
+static constexpr float REMOTE_FALLS = 0.35f * SIM_GRAVITY; // m/s²
 static constexpr float REMOTE_DAMAGE = 40.0f;
 static constexpr float REMOTE_WIDE = 7.5f; // m
 static constexpr int REMOTE_LASTS = 900;   // ticks, then it goes off by itself

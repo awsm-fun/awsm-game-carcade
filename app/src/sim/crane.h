@@ -35,6 +35,13 @@ void crane_let_go(sim_match *match, int index, sim_events *events);
 
 bool crane_holds(const sim_match *match, int index);
 
+// ── For the boss, which is the same crane (lift.h) ──
+
+void crane_take(sim_match *match, int index, b3Vec3 magnet);
+
+// The magnet goes from `before` to `now` in this step, and what hangs from it comes along.
+void crane_carry(sim_match *match, b3Vec3 before, b3Vec3 now, sim_events *events);
+
 // Is this place on the mark it takes from?
 bool crane_reaches(const crane_now *now, b3Vec3 at);
 

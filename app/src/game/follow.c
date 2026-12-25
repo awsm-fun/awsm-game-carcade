@@ -152,13 +152,15 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
     // It looks where the car goes more than where it points, so a slide shows
     // the car's side. Slow, backwards or tumbling, the nose is all there is.
     float wanted = nose_yaw;
-    float trust = clampf((speed - 4.0f) / 8.0f, 0.0f, 1.0f);
+    float trust = follow->hangs ? 0.0f : clampf((speed - 4.0f) / 8.0f, 0.0f, 1.0f);
     if (car->speed > 0.0f && !follow->taste.steady) {
         wanted += turn_between(nose_yaw, atan2f(v.x, v.z)) * trust * 0.62f;
     }
     bool upright = b3RotateVector(car->rotation, b3Vec3_axisY).y > 0.3f;
     float rate = upright ? 3.2f + 2.6f * trust : 0.4f;
-    if (car->grounded == 0 && upright) {
+    if (follow->hangs) {
+        rate = 6.0f; // where it points is where it shoots
+    } else if (car->grounded == 0 && upright) {
         rate = 2.0f; // in the air it follows the flight
     }
 
@@ -173,7 +175,7 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
     float height = (far ? 4.6f : 2.9f) * (1.0f + follow->taste.higher);
     float fov = 0.98f + 0.16f * pace + (car->boosting ? 0.13f : 0.0f);
     // The way it turns comes into view.
-    float lean = follow->taste.steady ? 0.0f : -car->steer * pace * 0.9f;
+    float lean = follow->taste.steady || follow->hangs ? 0.0f : -car->steer * pace * 0.9f;
 
     if (!follow->settled) {
         follow->settled = true;
@@ -185,6 +187,7 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
         follow->lift = 0.0f;
         follow->rise = 0.0f;
         follow->held = 0.0f;
+        follow->under = 0.0f;
     }
     follow->yaw += turn_between(follow->yaw, wanted) * ease(rate, dt);
     // Quick to go down with the car, slow to go up: a jump looks high.
@@ -192,6 +195,7 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
     follow->distance += (distance - follow->distance) * ease(3.0f, dt);
     follow->fov += (fov - follow->fov) * ease(4.0f, dt);
     follow->lean += (lean - follow->lean) * ease(2.5f, dt);
+    follow->under += ((follow->hangs ? 0.6f : 0.0f) - follow->under) * ease(3.0f, dt);
 
     if (follow->mode == FOLLOW_OVERVIEW) {
         vec3 centre = vec3_add(at, vec3_scale(v, 0.45f));
@@ -207,7 +211,7 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
     vec3 left = {cosf(yaw), 0.0f, -sinf(yaw)};
     vec3 head = {at.x, follow->height + 1.25f, at.z};
     vec3 eye = vec3_add(head, vec3_scale(ahead, -follow->distance));
-    eye.y = follow->height + height;
+    eye.y = follow->height + height - follow->under;
     float rise = over_the_wall(car, head, eye, follow->rise);
     follow->rise += (rise - follow->rise) * ease(rise > follow->rise ? 9.0f : 3.0f, dt);
     eye = keep_clear(head, raised(head, eye, follow->rise), &follow->held, dt);
