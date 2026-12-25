@@ -35,6 +35,9 @@ const WARNING: f32 = 0.3;
 const AFTER_A_HIT: f32 = 0.45;
 /// How long it takes until the world is back after a pause or `leave`, seconds.
 const RETURN: f32 = 0.25;
+/// How long a match with others may stand before it gets quiet, seconds: a line that stutters
+/// must not chop the sound to pieces.
+const PATIENCE: f32 = 0.5;
 
 // What a blow meets and what is under the wheels goes to the sounds as the game counts it.
 const _: () = {
@@ -99,6 +102,8 @@ mod level {
     pub const INTERFACE: f32 = 0.8;
     pub const MUSIC: f32 = 0.7;
     pub const MUSIC_TITLE: f32 = 1.1;
+    /// Of the music, while the others are waited for.
+    pub const MUSIC_WAITS: f32 = 0.5;
     /// Behind the title and the results.
     pub const BACKGROUND: f32 = 0.45;
 }
@@ -201,6 +206,12 @@ pub struct Director {
     back: Option<f32>,
     /// And after a pause.
     resumed: Option<f32>,
+    /// A pause, or a match with others that has stood for too long.
+    paused: bool,
+    /// Since when it stands.
+    stands: Option<f32>,
+    /// How far the music has gone back for that, 0 .. 1.
+    waits: f32,
     /// How far a blast has pushed the engines down.
     pressed: f32,
     /// How far the music steps back for something that matters more.
@@ -282,6 +293,9 @@ impl Default for Director {
             softly: 0.0,
             back: Some(-RETURN),
             resumed: Some(-RETURN),
+            paused: false,
+            stands: None,
+            waits: 0.0,
             pressed: 0.0,
             bows: 0.0,
             tune: 0.0,
@@ -353,11 +367,20 @@ impl Director {
             self.leads = -1;
             self.over = false;
         }
-        let paused = get(game_hud::SCREEN) as u32 == game_screen::PAUSED;
-        if paused && self.screen != game_screen::PAUSED {
+        self.screen = get(game_hud::SCREEN) as u32;
+        if hud[(game_hud::SOUND + game_sound::WAITS) as usize] > 0.5 {
+            self.stands.get_or_insert(now);
+        } else {
+            self.stands = None;
+        }
+        let waits = self.stands.is_some_and(|since| now - since >= PATIENCE);
+        let to = if waits { dt / RETURN } else { -dt / RETURN };
+        self.waits = (self.waits + to).clamp(0.0, 1.0);
+        let paused = waits || self.screen == game_screen::PAUSED;
+        if paused && !self.paused {
             self.hush(stage); // what still rings would ring on
         }
-        self.screen = get(game_hud::SCREEN) as u32;
+        self.paused = paused;
         self.me = (get(game_hud::ME).max(0.0) as usize).min(CARS - 1);
         let sound = &hud[game_hud::SOUND as usize..];
         let since = |start: &mut Option<f32>| {
@@ -371,7 +394,7 @@ impl Director {
         }
         self.events = back
             * match self.screen {
-                game_screen::PAUSED => 0.0,
+                _ if paused => 0.0,
                 game_screen::PLAY => 1.0,
                 _ => level::BACKGROUND,
             };
@@ -397,7 +420,7 @@ impl Director {
         self.pass(stage, &sound[game_sound::TRAM as usize..]);
         self.ambience(stage, sound[game_sound::ARENA as usize] as u32);
         self.music(stage, hud);
-        if self.screen == game_screen::PLAY {
+        if self.screen == game_screen::PLAY && !paused {
             self.warn(stage, hud);
         }
         let over = self.screen == game_screen::RESULTS;
@@ -869,7 +892,8 @@ impl Director {
     /// The band knows which screen this is and how long the match still lasts.
     fn music(&mut self, stage: &mut impl Stage, hud: &[f32]) {
         let get = |i: u32| hud[i as usize];
-        // It stands still, and goes on from there.
+        // In a pause it stands still, and goes on from there. While the others are waited for
+        // it plays on, low, and doesn't follow the clock, which stands.
         let plays = self.screen != game_screen::PAUSED;
         stage.set(MUSIC, "play", if plays { 1.0 } else { 0.0 });
         if !plays {
@@ -891,6 +915,8 @@ impl Director {
         };
         stage.set(MUSIC, "scene", scene as u32 as f32);
         stage.set(MUSIC, "seed", self.tune);
+        let left = if self.stands.is_some() { -1.0 } else { left };
+        let level = level * (1.0 - (1.0 - level::MUSIC_WAITS) * self.waits);
         stage.set(MUSIC, "clock", left);
         stage.set(MUSIC, "duck", self.bows.max(self.pressed).min(1.0));
         stage.set(MUSIC, "gain", level);
@@ -967,6 +993,12 @@ impl Director {
     // ── Events ──────────────────────────────────────────────────────────────
 
     pub fn cue(&mut self, stage: &mut impl Stage, cue: &Cue) {
+        // Something happens again, and it can be here before the numbers that say so.
+        if self.paused && self.stands.is_some() && self.screen == game_screen::PLAY {
+            self.stands = None;
+            self.paused = false;
+            self.events = 1.0;
+        }
         if self.events == 0.0 {
             return;
         }
@@ -1612,6 +1644,66 @@ mod tests {
         assert_eq!(s.triggers(Family::Weapon), 0.0);
         d.say(&mut s, Say::Move, 1.0);
         assert_eq!(s.triggers(Family::Interface), 1.0);
+    }
+
+    /// A match with others, which stands or not.
+    fn with_others(stands: bool) -> Vec<f32> {
+        let mut h = hud(game_screen::PLAY);
+        h[game_hud::PHASE as usize] = sim_phase::PLAY as f32;
+        h[game_hud::CLOCK as usize] = 200.0;
+        h[(game_hud::SOUND + game_sound::WAITS) as usize] = f32::from(stands);
+        h
+    }
+
+    #[test]
+    fn while_the_others_are_waited_for_only_the_music_goes_on() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let engine = |s: &Heard| s.get(Family::Engine, 1, "gain");
+        let music = |s: &Heard, param| s.get(Family::Music, 0, param);
+        d.frame(&mut s, &with_others(false), 1.0);
+        let (loud, band) = (engine(&s), music(&s, "gain"));
+        assert!(loud > 0.0 && music(&s, "clock") > 0.0);
+        let mut now = 1.0;
+        let mut goes_on = |d: &mut Director, s: &mut Heard, stands: bool, seconds: f32| {
+            for _ in 0..(seconds * 60.0).round() as u32 {
+                now += 1.0 / 60.0;
+                d.frame(s, &with_others(stands), now);
+            }
+        };
+        // A line that stutters isn't heard.
+        for _ in 0..5 {
+            goes_on(&mut d, &mut s, true, 0.4);
+            assert_eq!(engine(&s), loud);
+            goes_on(&mut d, &mut s, false, 0.05);
+        }
+        d.cue(&mut s, &cue(sim_event::HIT, 1, 15.0, [3.0, 0.0, 0.0]));
+        goes_on(&mut d, &mut s, true, 0.9);
+        for family in [Family::Engine, Family::Road, Family::Impact, Family::Place] {
+            assert_eq!(s.get(family, 0, "gain"), 0.0);
+        }
+        assert_eq!((music(&s, "play"), music(&s, "clock")), (1.0, -1.0));
+        assert!((0.4..0.6).contains(&(music(&s, "gain") / band)));
+        // The world comes back softly, the music with it.
+        goes_on(&mut d, &mut s, false, 0.1);
+        assert!((0.2..0.6).contains(&(engine(&s) / loud)), "{}", engine(&s));
+        goes_on(&mut d, &mut s, false, 0.3);
+        assert_eq!((engine(&s), music(&s, "gain")), (loud, band));
+        assert!(music(&s, "clock") > 0.0);
+    }
+
+    #[test]
+    fn what_ends_the_wait_for_the_others_is_heard() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        for now in [1.0, 1.4, 2.0] {
+            d.frame(&mut s, &with_others(true), now);
+        }
+        assert_eq!(s.get(Family::Engine, 1, "gain"), 0.0);
+        // It is here before the numbers.
+        d.cue(&mut s, &cue(sim_event::EXPLODE, 1, 5.0, [3.0, 0.0, 0.0]));
+        assert_eq!(s.triggers(Family::Weapon), 1.0);
+        let loud = s.get(Family::Weapon, GUNS, "gain");
+        d.frame(&mut s, &with_others(false), 2.02);
+        assert_eq!(s.get(Family::Weapon, GUNS, "gain"), loud);
     }
 
     #[test]

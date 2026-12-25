@@ -371,6 +371,7 @@ int main(void) {
     entry("wheel", GAME_SOUND_WHEEL);
     entry("arena", GAME_SOUND_ARENA);
     entry("tram", GAME_SOUND_TRAM);
+    entry("waits", GAME_SOUND_WAITS);
     entry("count", GAME_SOUND_COUNT);
 
     group("game_sound_wheel");

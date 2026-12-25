@@ -37,14 +37,14 @@ export const LAYOUT = {
     SPECIAL_KIND: 31,
     CARS: 32,
     SOUND: 76, // for audio/mixer/src/layout.rs
-    STAGE: 232,
-    STAGES: 233,
-    RUN_SCORE: 234,
-    ARENA: 235,
-    NEXT_ARENA: 236,
-    BOSS: 237,
-    BOSS_HERE: 238,
-    BOSS_HIT: 239,
+    STAGE: 233,
+    STAGES: 234,
+    RUN_SCORE: 235,
+    ARENA: 236,
+    NEXT_ARENA: 237,
+    BOSS: 238,
+    BOSS_HERE: 239,
+    BOSS_HIT: 240,
   },
   // GAME_HUD_CAR_*: the same for each car
   game_hud_car: {

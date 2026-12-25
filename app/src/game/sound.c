@@ -4,6 +4,7 @@
 
 #include <math.h>
 
+#include "game/online.h"
 #include "sim/cars.h"
 #include "sim/special.h"
 #include "sim/tram.h"
@@ -184,6 +185,8 @@ void sound_step(float *out, const game_state *game, const view_camera *camera) {
     put_wheel(&out[GAME_SOUND_WHEEL], match);
     out[GAME_SOUND_ARENA] = (float)match->arena;
     put_tram(&out[GAME_SOUND_TRAM], match);
+    const agree_status online = online_status();
+    out[GAME_SOUND_WAITS] = online.held || online.joining ? 1.0f : 0.0f;
     bool taken[SIM_SHOTS] = {0};
     for (int n = 0; n < GAME_SOUND_SHOTS; ++n) {
         int nearest = -1;
