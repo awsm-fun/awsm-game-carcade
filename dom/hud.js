@@ -120,6 +120,13 @@ function make(parent, className, html = '') {
   return element;
 }
 
+// What to do about the lightning that is on you, `left` seconds before it strikes. In its
+// last half second it goes nowhere else (STORM_SETTLES in app/src/sim/tuning.h).
+export function boltLine(left) {
+  if (!(left > 0)) return '';
+  return left > 0.5 ? `Lightning in ${Math.ceil(left)}: get down` : 'Hold on';
+}
+
 // Whether somebody gets nowhere with a boss: HINT_AFTER seconds of play without a hit.
 export class Stuck {
   #since = null; // what the clock said at the last hit, or when the play began
@@ -155,6 +162,7 @@ export class MatchHud {
     );
     p.clock = make(root, 'match-clock');
     p.boss = make(root, 'match-boss', '<span></span><b></b>');
+    p.bolt = make(root, 'match-bolt');
     p.feed = make(root, 'match-feed');
     p.banner = make(root, 'match-banner');
     p.banner.setAttribute('aria-live', 'polite');
@@ -275,6 +283,10 @@ export class MatchHud {
     const heat = p.arms.querySelector('.heat');
     this.#fill(heat, hud[HUD.HEAT]);
     heat.classList.toggle('jammed', hud[HUD.JAMMED] === 1);
+
+    const bolt = boltLine(hud[HUD.BOLT]);
+    p.bolt.hidden = bolt === '';
+    this.#say(p.bolt, bolt);
 
     p.threat.hidden = hud[HUD.THREAT] !== 1;
     if (!p.threat.hidden) this.#placeAround(p.threat, hud[HUD.THREAT_AT], 0.62);

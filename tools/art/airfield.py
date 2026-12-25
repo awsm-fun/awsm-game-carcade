@@ -21,9 +21,9 @@ SOCKS = ((33.0, 0.0, -30.0), (-30.0, 0.0, 15.0), (HANGAR[1] - 1.0, HANGAR[3], HA
 POLE = 5.0
 
 LOOKS = {
-    "ground": ASPHALT, "causeway": ASPHALT, "edge": shade(EARTH, 0.7), "kerb": WHITE, "lip": shade(ASPHALT, 1.5), "bank": EARTH, "hill": EARTH,
+    "ground": ASPHALT, "causeway": ASPHALT, "edge": shade(EARTH, 0.7), "kerb": WHITE, "lip": shade(ASPHALT, 1.5), "bank": EARTH, "hill": EARTH, "mound": EARTH,
     "body_roof": SKIN, "body_wall": SKIN, "wing": SKIN, "wing_foot": shade(SKIN, 0.7), "fin": RED, "engine": DARK,
-    "hangar_roof": RUST, "hangar_wall": RUST, "gangway": STEEL, "gangway_foot": STEEL, "terminal": CREAM, "terminal_roof": shade(CREAM, 0.7),
+    "hangar_roof": RUST, "hangar_bank": RUST, "hangar_wall": RUST, "gangway": STEEL, "gangway_foot": STEEL, "terminal": CREAM, "terminal_roof": shade(CREAM, 0.7),
     "ramp": shade(ASPHALT, 1.7), "post": STEEL, "tower": CREAM, "tank": WHITE, "pad": shade(ASPHALT, 1.7),
 }
 
@@ -53,9 +53,9 @@ def paint(art):
     for a, b in zip(cuts[::2], cuts[1::2]):
         stripes(art, a, b, z0 - 1.9, z0 - 0.6)
         stripes(art, a, b, z1 + 0.6, z1 + 1.9)
-    for side, x in enumerate(cuts):
+    for side, x in enumerate(cuts[1:-1], 1):
         out = 1 if side % 2 else -1
-        stripes(art, *sorted((x + out * 0.4, x + out * 1.6)), z0 + 6, z1 - 6)
+        stripes(art, *sorted((x + out * 0.4, x + out * 1.6)), z0 + 3, z1 - 3)
 
 
 def wedge(half, color):

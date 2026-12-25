@@ -200,6 +200,7 @@ typedef enum sim_event_type {
     SIM_EVENT_GRAB,    // it has a car now, or (car = -1) came down on none
     SIM_EVENT_DROP,    // a car falls off it
     SIM_EVENT_STORM,   // it is announced: value = seconds until it blows, normal = where to
+    SIM_EVENT_CHARGE,  // it is on this car now, the highest: value = seconds until it strikes
     SIM_EVENT_BOLT,    // lightning strikes a car, or (car = -1) the tower
     SIM_EVENT_TYPES,
 } sim_event_type;
@@ -475,7 +476,7 @@ typedef struct sim_match {
     uint8_t crane_mark; // which one it takes from, this time
     bool crane_rests;   // it stands still, in the garage
     sim_held held[SIM_HELD];
-    int8_t bolt; // whom the lightning has settled on, for its last moments. See storm.h
+    int8_t bolt; // whom the lightning is on, -1: the tower, -2: it isn't there. See storm.h
 } sim_match;
 
 typedef struct sim_setup {

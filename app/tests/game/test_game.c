@@ -1529,6 +1529,32 @@ static void test_the_storm_is_drawn(void) {
     fixture_free(f);
 }
 
+// Whom the lightning is on can change after the fact when a match with others is played
+// again. So the warning follows the match, and doesn't wait for an event.
+static void test_the_lightning_warns_whom_it_is_on(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_GLADEPORT);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "gladeport", "gladeport");
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    int me = f->runtime.game.me;
+    CHECK(hud(f, GAME_HUD_BOLT) == 0.0f);
+    match->tick = arena_get_spec(ARENA_GLADEPORT)->storm.every - 25u; // it has settled
+    match->bolt = (int8_t)me;
+    run(f, 0.05f);
+    CHECK_NEAR(hud(f, GAME_HUD_BOLT), 0.36, 0.05);
+    match->bolt = (int8_t)((me + 1) % SIM_CARS);
+    run(f, 0.05f);
+    CHECK(hud(f, GAME_HUD_BOLT) == 0.0f);
+    match->bolt = (int8_t)me;
+    run(f, 0.05f);
+    CHECK(hud(f, GAME_HUD_BOLT) > 0.0f);
+    run(f, 0.5f); // and after it has struck
+    CHECK(hud(f, GAME_HUD_BOLT) == 0.0f);
+    fixture_free(f);
+}
+
 // The dock is dry: a car that falls into it blows up and burns, and nothing splashes, to
 // the ear or to the eye.
 static void test_no_splash_in_the_dry_dock(void) {
@@ -1979,6 +2005,7 @@ int main(void) {
     test_the_tram_is_drawn();
     test_the_crane_is_drawn();
     test_the_storm_is_drawn();
+    test_the_lightning_warns_whom_it_is_on();
     test_the_other_weapons_are_drawn();
     test_nothing_is_lost_on_the_way();
     test_the_mouse_fights();

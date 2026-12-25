@@ -224,8 +224,8 @@ static constexpr float STORM_PUSH = 10.0f;   // m/s², on whoever is in the air
 static constexpr int STORM_AIR = 6;          // ticks: a bump is no jump
 static constexpr int STORM_CRACKLES = 180;   // ticks before it strikes
 static constexpr float STORM_SETTLES = 0.5f; // s before it strikes: no more passing it on
-static constexpr float STORM_LOW = 3.5f;     // m: up to here nobody is struck
-static constexpr float STORM_DAMAGE = 30.0f;
+static constexpr float STORM_LOW = 2.0f;     // m: up to here nobody is struck
+static constexpr float STORM_DAMAGE = 40.0f;
 static constexpr float STORM_JUMP = 7.0f; // m, to others, with half of it
 
 static constexpr uint32_t BLAME = 360; // ticks a hit still counts for a fall

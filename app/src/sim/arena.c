@@ -104,10 +104,10 @@ static const arena_spec ARENAS[ARENA_COUNT] = {
             .mapped = true,
             // Along the airliner's wings: with whoever jumps off the upper one, or against.
             .storm = {.way = {-0.342f, 0.940f},
-                      .tower = {-72.5f, 21.0f, 9.0f},
-                      .every = 2100,
+                      .tower = {-68.5f, 21.0f, 9.0f},
+                      .every = 1800,
                       .warn = 240,
-                      .blows = 720},
+                      .blows = 660},
         },
 };
 

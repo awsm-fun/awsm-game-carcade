@@ -80,29 +80,29 @@ static const walls WALLS[] = {
     },
     {
         .arena = ARENA_GLADEPORT,
-        .west = -82.0f,
-        .east = 82.0f,
-        .south = -62.0f,
-        .north = 62.0f,
+        .west = -78.0f,
+        .east = 72.0f,
+        .south = -58.0f,
+        .north = 58.0f,
         .count = 16,
         .from =
             {
                 {27.6f, 0.05f, -38.0f, -20.0f},  // over the airliner's wings
                 {6.6f, 8.0f, 19.5f, 160.0f},     // the same way back
-                {-6.0f, 5.05f, 53.0f, 90.0f},    // off the hangar, east
-                {-48.0f, 0.05f, 53.0f, 90.0f},   // up to it, and all along its roof
-                {38.0f, 0.05f, 50.5f, 90.0f},    // over the pad
-                {78.0f, 0.05f, 50.5f, -90.0f},   // the same way back
-                {40.0f, 0.05f, -45.0f, 90.0f},   // up the bank at the runway's end
-                {-40.0f, 0.05f, -45.0f, -90.0f}, // and at the other one
-                {-66.0f, 0.05f, 36.0f, 180.0f},  // over the terminal
-                {-66.0f, 0.05f, -38.0f, 0.0f},   // the same way back
-                {48.6f, 0.05f, -19.4f, 20.0f},   // the hills
-                {48.0f, 0.05f, 6.0f, 90.0f},
-                {64.0f, 0.05f, 10.0f, 30.0f},
-                {30.0f, 0.05f, 45.0f, 0.0f},    // flat into the wall
-                {-60.0f, 4.55f, 0.0f, 90.0f},   // the bridge for passengers
-                {60.0f, 0.05f, -46.0f, 135.0f}, // into a corner
+                {-6.0f, 5.05f, 51.0f, 90.0f},    // off the hangar, east
+                {-48.0f, 0.05f, 51.0f, 90.0f},   // up to it, and all along its roof
+                {36.0f, 0.05f, 52.0f, 90.0f},    // over the pad, into the corner
+                {65.0f, 0.05f, 24.0f, 0.0f},     // up to it the other way
+                {34.0f, 0.05f, -45.0f, 90.0f},   // up the bank at the runway's end
+                {-38.0f, 0.05f, -45.0f, -90.0f}, // and at the other one
+                {-64.0f, 0.05f, 38.0f, 180.0f},  // over the terminal
+                {-64.0f, 0.05f, -42.0f, 0.0f},   // the same way back
+                {41.9f, 0.05f, -23.3f, 20.0f},   // the hills
+                {66.0f, 0.05f, -18.0f, 0.0f},
+                {66.0f, 0.05f, 22.0f, 180.0f},
+                {32.0f, 0.05f, 45.0f, 0.0f},    // flat into the wall
+                {-54.0f, 4.55f, 0.0f, 90.0f},   // the bridge for passengers
+                {50.0f, 0.05f, -36.0f, 135.0f}, // into a corner
             },
     },
 };

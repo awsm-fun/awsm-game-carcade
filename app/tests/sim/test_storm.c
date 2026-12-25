@@ -110,11 +110,13 @@ static void test_it_carries_off_who_is_in_the_air(void) {
 static void test_it_strikes_the_highest(void) {
     begin(0, 240);
     put(0, -10.0f, ROOF, 50.0f);
-    put(1, 56.0f, 3.05f, 50.0f); // on the pad: not high enough
+    put(1, 65.0f, 3.05f, 52.0f); // on the pad: high, but not the highest
     float health = car(0)->health, other = car(1)->health;
     run(1);
+    CHECK(storm_target(match()) == -1); // it isn't there yet
+    run(80);
     CHECK(storm_target(match()) == 0);
-    run(260);
+    run(180);
     CHECK(seen[SIM_EVENT_BOLT] == 1 && last[SIM_EVENT_BOLT].car == 0);
     CHECK_NEAR(car(0)->health, health - STORM_DAMAGE, 0.01);
     CHECK_NEAR(car(1)->health, other, 0.01);
@@ -132,13 +134,15 @@ static void test_it_can_be_passed_on_until_it_settles(void) {
     begin(0, 240);
     put(0, -10.0f, ROOF, 50.0f);
     run(120);
-    CHECK(storm_target(match()) == 0);
+    CHECK(storm_target(match()) == 0 && seen[SIM_EVENT_CHARGE] == 1);
+    CHECK_NEAR(last[SIM_EVENT_CHARGE].value, STORM_CRACKLES * SIM_DT, 0.05);
     put(1, 4.2f, 8.6f, 18.0f); // on the wing: higher
     run(1);
     CHECK(storm_target(match()) == 1);
+    CHECK(seen[SIM_EVENT_CHARGE] == 2 && last[SIM_EVENT_CHARGE].car == 1);
     put(1, 40.0f, 0.05f, 0.0f); // and down again
     run(1);
-    CHECK(storm_target(match()) == 0);
+    CHECK(storm_target(match()) == 0 && seen[SIM_EVENT_CHARGE] == 3);
     run(100); // now it has settled
     put(1, 4.2f, 8.6f, 18.0f);
     put(0, 40.0f, 0.05f, 0.0f);

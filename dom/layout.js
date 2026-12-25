@@ -45,6 +45,7 @@ export const LAYOUT = {
     BOSS: 246,
     BOSS_HERE: 247,
     BOSS_HIT: 248,
+    BOLT: 249,
   },
   // GAME_HUD_CAR_*: the same for each car
   game_hud_car: {
@@ -177,7 +178,8 @@ export const LAYOUT = {
     GRAB: 37,
     DROP: 38,
     STORM: 39,
-    BOLT: 40,
+    CHARGE: 40,
+    BOLT: 41,
   },
   // sim_wheel_news: what there is to say about the Ferris wheel
   sim_wheel_news: { HURT: 0, BREAKS: 1, LANDS: 2, CRASHES: 3, SPLASHES: 4 },

@@ -43,7 +43,7 @@ static int find_highest(const sim_match *m) {
 }
 
 int storm_target(const sim_match *m) {
-    return m->bolt == NOT_YET ? find_highest(m) : m->bolt;
+    return m->bolt == NOT_YET ? NOBODY : m->bolt;
 }
 
 void storm_blow(sim_match *m, sim_events *events) {
@@ -80,8 +80,17 @@ void storm_strike(sim_match *m, sim_events *events) {
         m->bolt = NOT_YET;
         return;
     }
-    if (m->bolt == NOT_YET && now.strikes <= STORM_SETTLES) {
-        m->bolt = (int8_t)find_highest(m);
+    if (m->bolt == NOT_YET || now.strikes > STORM_SETTLES) {
+        int highest = find_highest(m);
+        if (highest >= 0 && highest != m->bolt) {
+            sim_emit(m, events,
+                     (sim_event){.type = SIM_EVENT_CHARGE,
+                                 .car = (int8_t)highest,
+                                 .other = -1,
+                                 .value = now.strikes,
+                                 .where = m->cars[highest].position});
+        }
+        m->bolt = (int8_t)highest;
     }
     if (now.strikes > 1.5f * SIM_DT) {
         return;

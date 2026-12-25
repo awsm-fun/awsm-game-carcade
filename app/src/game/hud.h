@@ -99,6 +99,7 @@ enum {
     GAME_HUD_BOSS,      // SIM_BOSS_*: who waits after this match, or is here
     GAME_HUD_BOSS_HERE, // 0 or 1
     GAME_HUD_BOSS_HIT,  // how many of its weak places are done
+    GAME_HUD_BOLT,      // seconds until lightning strikes my car, or 0: it isn't on me
     GAME_HUD_COUNT,
 };
 static_assert(GAME_HUD_COUNT <= BRIDGE_HUD_WORDS, "more numbers than the bridge holds");

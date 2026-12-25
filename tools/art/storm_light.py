@@ -28,7 +28,7 @@ def settings():
 def light(scene):
     ktx = lambda name: {"ktx": {"asset_id": scene.file(name, SKY / f"{name}.ktx2")}}
     scene.settings["environment"] = {
-        "skybox": ktx("white_sky_small"), "specular": ktx("white_reflections"), "irradiance": ktx("white_light"),
+        "skybox": ktx("white_sky"), "specular": ktx("white_reflections"), "irradiance": ktx("white_light"),
     }
     scene.sun(-70, 16, (1.0, 0.70, 0.36), 14.0, resolution=2048, max_distance=90.0, cascade_count=2,
               cascade_split_lambda=0.75)

@@ -289,6 +289,17 @@ body:not([data-screen='play']) .match {
   grid-area: 1 / 1;
 }
 
+.match-bolt {
+  position: absolute;
+  top: 7.2em;
+  left: 50%;
+  transform: translateX(-50%) skewX(-8deg);
+  padding: 0.3em 1em;
+  background: #fff6c2;
+  color: #1d0f2e;
+  white-space: nowrap;
+}
+
 .match-threat {
   position: absolute;
   width: 0;
