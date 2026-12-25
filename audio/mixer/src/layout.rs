@@ -38,6 +38,7 @@ pub mod game_cue {
     pub const OTHER: u32 = 1;
     pub const NORMAL: u32 = 2;
     pub const MADE_OF: u32 = 5;
+    pub const BOUNCE: u32 = 39;
 }
 pub mod sim_points {
     pub const DOUBLE_FOR: u32 = 60;
@@ -228,5 +229,8 @@ pub mod game_sound_of {
     pub const BARREL: u32 = 6;
     pub const BALL: u32 = 7;
     pub const BIN: u32 = 8;
+    pub const PANEL: u32 = 9;
+    pub const BUMPER: u32 = 10;
+    pub const TYRE: u32 = 11;
 }
 // bridge.h mirror: end

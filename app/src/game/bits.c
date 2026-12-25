@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "game/hud.h"
 #include "game/view.h"
 #include "sim/sim.h"
 
@@ -11,10 +12,11 @@ constexpr int SINKS = 40;     // of those, the last: into the ground
 constexpr float FALLS = 9.8f; // m/s²
 constexpr float KEEPS = 0.42f;
 constexpr float RESTS = 1.1f;    // m/s: slower than that after a bounce, and it stays
+constexpr float HEARD = 1.0f;    // m/s: a bounce slower than that makes no sound
 constexpr float FLAT = 0.05f;    // m, a panel or a bumper: from its middle to its edge
 constexpr float SETTLES = 0.25f; // a step, of the way that is left to how it lies
 
-enum { PANEL, BUMPER, WHEEL, PIECES };
+enum { PANEL, BUMPER, WHEEL, PIECES }; // in the order of GAME_SOUND_OF_PANEL and the next
 
 static const char *const PANEL_NODES[SIM_CARS] = {"bit_panel_1", "bit_panel_2", "bit_panel_3",
                                                   "bit_panel_4"};
@@ -56,6 +58,7 @@ void bits_burst(runtime_state *runtime, game_state *game, int car, int count) {
         int piece = i % PIECES;
         const car_spec *spec = car_get_spec(from->kind);
         game->bits[index].round = piece == WHEEL;
+        game->bits[index].made_of = (uint8_t)(GAME_SOUND_OF_PANEL + piece);
         game->bits[index].reach = piece == WHEEL ? spec->wheel_radius : FLAT;
         game->bits[index].half_thick = piece == WHEEL ? 0.5f * spec->wheel_width : 0.0f;
         const char *node = piece == PANEL    ? PANEL_NODES[car]
@@ -93,8 +96,8 @@ static void settle(game_bit *bit) {
     bit->position = vec3_add(bit->position, vec3_scale(vec3_sub(bit->bed, bit->position), SETTLES));
 }
 
-// Flies for one step, and bounces off what is in its way.
-static void fly(game_bit *bit) {
+// Flies for one step, and bounces off what is in its way. Returns how fast it hit that, m/s.
+static float fly(game_bit *bit) {
     vec3 step = vec3_scale(bit->velocity, STEP);
     float fraction = 1.0f;
     b3Vec3 normal;
@@ -105,7 +108,7 @@ static void fly(game_bit *bit) {
         bit->velocity.y -= FALLS * STEP;
         quat turn = quat_from_axis_angle(bit->axis, bit->spin * STEP);
         bit->rotation = quat_normalize(quat_mul(turn, bit->rotation));
-        return;
+        return 0.0f;
     }
     vec3 up = {normal.x, normal.y, normal.z};
     float into = vec3_dot(bit->velocity, up);
@@ -115,6 +118,7 @@ static void fly(game_bit *bit) {
     if (up.y > 0.6f && vec3_length(bit->velocity) < RESTS) {
         lie_down(bit, vec3_add(bit->position, vec3_scale(ahead, fraction)), up);
     }
+    return -into;
 }
 
 void bits_step(runtime_state *runtime, game_state *game) {
@@ -133,7 +137,10 @@ void bits_step(runtime_state *runtime, game_state *game) {
         if (bit->rests) {
             settle(bit);
         } else {
-            fly(bit);
+            float hit = fly(bit);
+            if (hit > HEARD) {
+                hud_send_bounce(runtime, bit, hit);
+            }
         }
         if (bit->left < SINKS) {
             bit->bed.y -= 0.4f * STEP;

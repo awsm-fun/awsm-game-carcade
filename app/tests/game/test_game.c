@@ -1013,6 +1013,46 @@ static void test_a_beaten_car(void) {
     fixture_free(f);
 }
 
+// What comes off a car is heard where it bounces, each piece as what it is made of, and slower
+// and slower until it lies there.
+static void test_loose_parts_are_heard(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->phase = SIM_PHASE_COUNTDOWN; // nobody shoots
+    match->clock = 60 * SIM_HZ;
+    match->cars[0].wrecked = 1000;
+    bridge_ring *ring = bridge_get_ring(f->bridge, BRIDGE_RING_APP_TO_DOM);
+    int bounces[3] = {0};
+    int late = 0;
+    for (int i = 0; i < 6 * APP_STEP_HZ; ++i) {
+        runtime_step(&f->runtime, 1.0f / (float)APP_STEP_HZ); // run() would throw them away
+        bridge_record record;
+        while (bridge_ring_pop(ring, &record)) {
+            int made_of = record.type == BRIDGE_CUE && record.u[0] == GAME_CUE_BOUNCE
+                              ? (int)record.f[5 + GAME_CUE_MADE_OF]
+                              : -1;
+            if (made_of < 0) {
+                continue;
+            }
+            CHECK(made_of >= GAME_SOUND_OF_PANEL && made_of <= GAME_SOUND_OF_TYRE);
+            CHECK(record.f[1] >= 1.0f && record.f[1] < 15.0f);
+            CHECK(fabsf(record.f[2] - match->cars[0].position.x) < 25.0f);
+            bounces[made_of - GAME_SOUND_OF_PANEL] += 1;
+            late += i > 5 * APP_STEP_HZ ? 1 : 0;
+        }
+        headless_drain(f->bridge, &f->outbox);
+    }
+    printf("loose parts: %d panels, %d bumpers, %d wheels heard\n", bounces[0], bounces[1],
+           bounces[2]);
+    // Two of each came off.
+    CHECK(bounces[0] >= 2 && bounces[1] >= 2 && bounces[2] >= 2);
+    CHECK(bounces[0] + bounces[1] + bounces[2] < 60);
+    CHECK(late == 0);
+    fixture_free(f);
+}
+
 static void test_settings(void) {
     fixture *f = fixture_driving();
     run(f, 1.0f);
@@ -1914,6 +1954,7 @@ int main(void) {
     test_over_the_tram();
     test_the_cameras_taste();
     test_a_beaten_car();
+    test_loose_parts_are_heard();
     test_circles();
     test_the_camera_at_a_wall();
     test_settings();

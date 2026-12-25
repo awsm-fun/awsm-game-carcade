@@ -16,12 +16,12 @@ fn main() {
     let folder = std::env::args().nth(1).unwrap_or_else(|| "renders".into());
     heading();
     let kinds = [
-        "wood", "concrete", "metal", "sand", "car", "crate", "barrel", "ball", "bin", "bullet",
-        "chip",
+        "wood", "concrete", "metal", "sand", "car", "crate", "barrel", "ball", "bin", "panel",
+        "bumper", "tyre", "bullet", "chip",
     ];
     for (kind, name) in kinds.iter().enumerate() {
         for speed in [2.0, 6.0, 16.0] {
-            if kind >= 9 && speed != 6.0 {
+            if kind >= 12 && speed != 6.0 {
                 continue;
             }
             save(

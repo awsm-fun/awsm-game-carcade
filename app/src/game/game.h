@@ -83,6 +83,7 @@ typedef struct game_bit {
     uint16_t left; // steps until it is gone, 0: it already is
     bool rests;
     bool round;       // a wheel: it comes to lie on its side
+    uint8_t made_of;  // GAME_SOUND_OF_*
     float reach;      // m, from its middle to its edge, while it tumbles,
     float half_thick; // and to the ground when it lies there
     vec3 bed;         // where it lies in the end,

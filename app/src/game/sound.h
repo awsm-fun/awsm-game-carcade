@@ -97,11 +97,15 @@ enum {
                                                          // aims no more; before that 0
 };
 
-// What something is made of: first the ARENA_SURFACE_*, then a car, then the ARENA_PROP_*.
+// What something is made of: first the ARENA_SURFACE_*, then a car, then the ARENA_PROP_*,
+// then what comes off a car (bits.h).
 enum {
     GAME_SOUND_OF_NOTHING = -1,
     GAME_SOUND_OF_CAR = ARENA_SURFACE_COUNT,
     GAME_SOUND_OF_PROP,
+    GAME_SOUND_OF_PANEL = GAME_SOUND_OF_PROP + ARENA_PROP_KINDS,
+    GAME_SOUND_OF_BUMPER,
+    GAME_SOUND_OF_TYRE,
 };
 
 // Fills GAME_SOUND_COUNT numbers.

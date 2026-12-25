@@ -53,6 +53,9 @@ const _: () = {
     assert!(Blow::Barrel as u32 == game_sound_of::BARREL);
     assert!(Blow::Ball as u32 == game_sound_of::BALL);
     assert!(Blow::Bin as u32 == game_sound_of::BIN);
+    assert!(Blow::Panel as u32 == game_sound_of::PANEL);
+    assert!(Blow::Bumper as u32 == game_sound_of::BUMPER);
+    assert!(Blow::Tyre as u32 == game_sound_of::TYRE);
 };
 
 /// What each weapon sounds like when it is fired. One that isn't here is silent: the
@@ -255,6 +258,8 @@ pub struct Director {
     /// When each car last hit something, and how hard.
     hits: [(f32, f32); CARS],
     prop_hit: (f32, f32),
+    /// The same for what came off a car: a panel, a bumper, a wheel.
+    piece_hits: [(f32, f32); 3],
     /// Where the last bolt ended, when, and how many jumps it had made.
     bolt: (V3, f32, u32),
     /// What each car holds: 1 is the chain of a wrecking ball, 0 a rope.
@@ -362,6 +367,7 @@ impl Default for Director {
             hops: [0.0; CARS],
             hits: [(-1.0, 0.0); CARS],
             prop_hit: (-1.0, 0.0),
+            piece_hits: [(-1.0, 0.0); 3],
             bolt: ([0.0; 3], -1.0, 0),
             chain: [0.0; CARS],
             balls: [(-1.0, 0.0); CARS],
@@ -1288,14 +1294,21 @@ impl Director {
                 }
             }
             sim_event::PROP => {
+                let kind = cue.made_of().max(0) as u32;
                 if fresh(&mut self.prop_hit, self.now, cue.value) {
-                    self.blow(
-                        stage,
-                        cue.made_of().max(0) as u32,
-                        cue.value,
-                        cue.at,
-                        0.8 * level::IMPACT,
-                    );
+                    self.blow(stage, kind, cue.value, cue.at, 0.8 * level::IMPACT);
+                }
+            }
+            game_cue::BOUNCE => {
+                let kind = cue.made_of().max(0) as u32;
+                let piece = kind.checked_sub(game_sound_of::PANEL);
+                let Some(last) = piece.and_then(|i| self.piece_hits.get_mut(i as usize)) else {
+                    return;
+                };
+                if fresh(last, self.now, cue.value) {
+                    // Tin makes far more noise for its weight than a car.
+                    let speed = 1.6 * cue.value;
+                    self.blow(stage, kind, speed, cue.at, 1.4 * level::IMPACT);
                 }
             }
             sim_event::HOP | sim_event::LAND => {
@@ -1576,7 +1589,14 @@ impl Director {
             (speed / 16.0).min(1.0).powf(1.2)
         };
         let long = if bullet { 0.2 } else { 0.25 + 0.9 * hard };
-        let Some(index) = choose(&mut self.impacts, 0, self.now, gain * hard, long) else {
+        // A wreck throws off a dozen parts at once. They never hold a voice that a crash needs.
+        let (weight, held) = if (game_sound_of::PANEL..=game_sound_of::TYRE).contains(&kind) {
+            (0.3, 0.3)
+        } else {
+            (1.0, long)
+        };
+        let weight = gain * hard * weight;
+        let Some(index) = choose(&mut self.impacts, 0, self.now, weight, held) else {
             return;
         };
         let voice = Voice {
@@ -2805,6 +2825,70 @@ mod tests {
             }
             assert_eq!(place(&s)[..], h[at..at + 3], "after {before}");
         }
+    }
+
+    #[test]
+    fn what_came_off_a_car_lands_piece_by_piece() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        let lands = |made_of: u32, speed: f32| {
+            let crate_or_bin = made_of < game_sound_of::PANEL;
+            let what = if crate_or_bin {
+                sim_event::PROP
+            } else {
+                game_cue::BOUNCE
+            };
+            let mut cue = cue(what, -1, speed, [3.0, 0.0, 3.0]);
+            cue.more[game_cue::MADE_OF as usize] = made_of as f32;
+            cue
+        };
+        let kinds = [
+            game_sound_of::PANEL,
+            game_sound_of::BUMPER,
+            game_sound_of::TYRE,
+        ];
+        // Six pieces in one moment, two of each: both panels are one sound, but no panel
+        // takes the sound from a wheel, or from a crate that is knocked then.
+        for kind in kinds.into_iter().chain(kinds) {
+            d.cue(&mut s, &lands(kind, 6.0));
+        }
+        d.cue(&mut s, &lands(game_sound_of::CRATE, 6.0));
+        assert_eq!(s.triggers(Family::Impact), 4.0);
+        let voices = FAMILIES[Family::Impact as usize].voices;
+        for kind in kinds {
+            assert!((0..voices).any(|i| s.get(Family::Impact, i, "kind") == kind as f32));
+        }
+    }
+
+    #[test]
+    fn what_came_off_a_car_leaves_room_for_a_crash() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        let lands = |made_of: u32, speed: f32| {
+            let crate_or_bin = made_of < game_sound_of::PANEL;
+            let what = if crate_or_bin {
+                sim_event::PROP
+            } else {
+                game_cue::BOUNCE
+            };
+            let mut cue = cue(what, -1, speed, [3.0, 0.0, 3.0]);
+            cue.more[game_cue::MADE_OF as usize] = made_of as f32;
+            cue
+        };
+        // Wreck after wreck, for a second.
+        for i in 0..7 {
+            d.frame(&mut s, &hud(game_screen::PLAY), 1.0 + 0.15 * i as f32);
+            for kind in [
+                game_sound_of::PANEL,
+                game_sound_of::BUMPER,
+                game_sound_of::TYRE,
+            ] {
+                d.cue(&mut s, &lands(kind, 10.0));
+            }
+        }
+        assert_eq!(s.triggers(Family::Impact), 21.0, "all of them land");
+        d.cue(&mut s, &lands(game_sound_of::CRATE, 9.0));
+        assert_eq!(s.triggers(Family::Impact), 22.0, "and then a crate");
     }
 
     #[test]
