@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { shareAfter } from '../runtime/progress.js';
+import { shareAfter, shareOfBytes } from '../runtime/progress.js';
 
 test('the loading bar only ever goes forward, and is full at the end', () => {
   const lines = [
@@ -24,4 +24,14 @@ test('the loading bar only ever goes forward, and is full at the end', () => {
   assert.ok(shares[2] > shares[1] && shares[3] > shares[2]);
   assert.ok(shares.at(-2) < 1);
   assert.equal(shares.at(-1), 1);
+});
+
+test("the files' bytes move the bar between the same two places as their number", () => {
+  const start = shareAfter('Fetching assets 0/2…', 0);
+  const end = shareAfter('Fetching assets 2/2…', 0);
+  assert.equal(shareOfBytes(0, 100, 0), start);
+  assert.equal(shareOfBytes(100, 100, 0), end);
+  assert.ok(shareOfBytes(50, 100, 0) > start && shareOfBytes(50, 100, 0) < end);
+  assert.equal(shareOfBytes(10, 100, 0.9), 0.9);
+  assert.equal(shareOfBytes(0, 0, 0.2), 0.2);
 });

@@ -44,23 +44,38 @@ pub async fn take(url: &str) -> Option<Vec<u8>> {
 
 /// The loader's asset source: [`HttpAssets`] for `bundle_url`, except that a
 /// file the worker's script is already downloading is taken from there.
+///
+/// The loader numbers a scene's packs from 0. Number 0 is what the scenes share;
+/// number 1 is the scene's own, and only the first scene's file is called that
+/// (tools/pack-scenes.mjs).
 pub struct EarlyAssets {
     bundle_url: String,
+    own_pack: Option<String>,
     http: HttpAssets,
 }
 
 impl EarlyAssets {
     /// `bundle_url`: the bundle's absolute URL, without a trailing `/`.
-    pub fn new(bundle_url: String) -> Self {
+    /// `scene`: the name of the scene to load from it.
+    pub fn new(bundle_url: String, scene: &str) -> Self {
         Self {
             http: HttpAssets::new(bundle_url.clone()),
             bundle_url,
+            own_pack: (scene != crate::scene::FIRST).then(|| format!("assets/{scene}.bin")),
+        }
+    }
+
+    fn file<'a>(&'a self, path: &'a str) -> &'a str {
+        match &self.own_pack {
+            Some(own) if path == "assets/pack-1.bin" => own,
+            _ => path,
         }
     }
 }
 
 impl SceneAssets for EarlyAssets {
     async fn fetch(&self, path: &str) -> anyhow::Result<Vec<u8>> {
+        let path = self.file(path);
         if let Some(bytes) = take(&format!("{}/{path}", self.bundle_url)).await {
             return Ok(bytes);
         }
@@ -68,6 +83,6 @@ impl SceneAssets for EarlyAssets {
     }
 
     fn asset_url(&self, path: &str) -> Option<String> {
-        self.http.asset_url(path)
+        self.http.asset_url(self.file(path))
     }
 }

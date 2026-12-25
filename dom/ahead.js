@@ -2,7 +2,7 @@
 // go into the browser's cache: when the game asks for that scene, they are there.
 //
 // bundle/<scene>.json lists the files a scene needs that the first one didn't
-// (tools/list-scenes.mjs).
+// (tools/pack-scenes.mjs).
 import { HUD } from './layout.js';
 import { ARENAS } from './settings.js';
 

@@ -257,7 +257,7 @@ pub async fn load(
     // this fetches them from next to the scene's file, or takes them from the
     // worker's script, which started downloading the packs at once (see
     // crate::early).
-    let assets = EarlyAssets::new(bundle_url);
+    let assets = EarlyAssets::new(bundle_url, name);
     // Several load phases report the same counts back to back; only pass on
     // lines that changed, and skip empty phases.
     let mut last_line = String::new();
