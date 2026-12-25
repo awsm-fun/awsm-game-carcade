@@ -706,6 +706,35 @@ static void test_saves_fit(uint8_t arena) {
     CHECK(most < (size_t)REPLAY_SAVE_BYTES * 3 / 4);
 }
 
+// The lightning looks for whom to strike as often on a display that shows only every
+// second tick, whichever of them that is, and no more often.
+static void test_lightning_on_a_slow_display(void) {
+    int bolts[3] = {0};
+    for (int way = 0; way < 3; ++way) {
+        fixture *f = fixture_new();
+        sim_start(&(sim_setup){.arena = ARENA_GLADEPORT, .seed = 5});
+        replay_begin();
+        sim_match *match = (sim_match *)(uintptr_t)sim_get();
+        uint32_t strikes = arena_get_spec(ARENA_GLADEPORT)->storm.every;
+        match->tick = strikes - STORM_CRACKLES - 2 - (way == 2 ? 1 : 0);
+        const game_state *game = &f->runtime.game;
+        sim_input none[SIM_CARS] = {0};
+        for (int left = (int)(strikes - match->tick) - 6; left > 0;) {
+            for (int t = 0; t < (way == 0 ? 1 : 2); ++t, --left) {
+                replay_step(&f->runtime, none);
+            }
+            int before = game->next_effect;
+            replay_show(&f->runtime, &f->runtime.game, 0);
+            // Each is two pieces and a spark.
+            bolts[way] += (game->next_effect - before + GAME_EFFECTS) % GAME_EFFECTS / 3;
+        }
+        fixture_free(f);
+    }
+    printf("lightning looked around %d times, and %d and %d on a slow display\n", bolts[0],
+           bolts[1], bolts[2]);
+    CHECK(bolts[0] >= 15 && abs(bolts[1] - bolts[0]) <= 1 && abs(bolts[2] - bolts[0]) <= 1);
+}
+
 int main(void) {
     play_the_truth();
     printf("%d events, %d wrecks\n", event_count, count_events(SIM_EVENT_WRECK));
@@ -724,6 +753,7 @@ int main(void) {
             test_a_new_fire_is_a_new_one(ticks, (uint16_t)(40 + first));
         }
     }
+    test_lightning_on_a_slow_display();
     test_saves_fit(ARENA_BOARDWALK);
     test_saves_fit(ARENA_NEON_MILE);
     test_saves_fit(ARENA_DRYDOCK);

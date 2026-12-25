@@ -35,7 +35,7 @@ static int find_highest(const sim_match *m) {
     float high = STORM_LOW;
     for (int i = 0; i < SIM_CARS; ++i) {
         const sim_car *car = &m->cars[i];
-        if (car->wrecked == 0 && car->position.y > high) {
+        if (!sim_is_out(car) && car->position.y > high) {
             high = car->position.y;
             best = i;
         }
@@ -44,7 +44,8 @@ static int find_highest(const sim_match *m) {
 }
 
 int storm_target(const sim_match *m) {
-    return m->bolt == NOT_YET ? NOBODY : m->bolt;
+    // Whoever is gone since it settled, also into somebody's mouth, is spared.
+    return m->bolt < 0 || sim_is_out(&m->cars[m->bolt]) ? NOBODY : m->bolt;
 }
 
 void storm_blow(sim_match *m, sim_events *events) {
@@ -96,10 +97,7 @@ void storm_strike(sim_match *m, sim_events *events) {
     if (now.strikes > 1.5f * SIM_DT) {
         return;
     }
-    int target = m->bolt;
-    if (target >= 0 && m->cars[target].wrecked > 0) {
-        target = NOBODY;
-    }
+    int target = storm_target(m);
     const float *tower = arena_get_spec(m->arena)->storm.tower;
     b3Vec3 at = target >= 0 ? m->cars[target].position : (b3Vec3){tower[0], tower[1], tower[2]};
     sim_emit(m, events,

@@ -507,8 +507,7 @@ static void step_lightning(runtime_state *runtime, game_state *game) {
     if (!storm_look(sim_get(), &now) || now.strikes < 0.0f) {
         return;
     }
-    int every = now.strikes < STORM_SETTLES ? 5 : now.strikes < 1.5f ? 10 : 18;
-    if (sim_get()->tick % (uint32_t)every == 0) {
+    if (every(game, now.strikes < STORM_SETTLES ? 5 : now.strikes < 1.5f ? 10 : 18)) {
         int target = storm_target(sim_get());
         const float *tower = arena_get_spec(sim_get()->arena)->storm.tower;
         b3Vec3 at =

@@ -25,7 +25,7 @@ YELLOW = (0.72, 0.43, 0.025)
 LEAF = ((0.040, 0.070, 0.024), (0.060, 0.088, 0.028), (0.085, 0.100, 0.034), (0.032, 0.056, 0.030))
 THICKET = (0.095, 0.145, 0.050)
 SINKS = -1.2  # where the mud is: water() in app/src/game/view.c
-SOCKS = ((33.0, 0.0, -30.0), (-30.0, 0.0, 15.0), (HANGAR[1] - 1.0, HANGAR[3], HANGAR[2] + 1.0))  # as in view.c
+SOCKS = ((0.0, -0.4, -24.0), (-20.0, -0.4, 21.2), (25.0, 6.0, 50.0))  # in the bog and on a tank, where nobody drives. As in storm_view.c
 POLE = 5.0
 MIDDLE = sum(RUNWAY) / 2
 
@@ -973,7 +973,7 @@ def build():
     hangar(art)
     walls(art)
     for x, y, z in SOCKS:
-        art.put("steel", tube([(x, y, z), (x, y + POLE, z)], 0.07, IVORY, 8))
+        art.put("steel", tube([(x, y - 1.5, z), (x, y + POLE, z)], 0.07, IVORY, 8))
         art.put("paint", lathe([(0.30, 0), (0.30, 0.25), (0, 0.28)], YELLOW, 10), (x, y, z))
     return art
 

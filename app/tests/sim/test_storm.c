@@ -168,6 +168,36 @@ static void test_it_jumps_to_who_is_near(void) {
     CHECK_NEAR(car(3)->health, whole, 0.01); // a shield keeps it off
 }
 
+// Whoever is between a dustcart's teeth is not up there: the dustcart is.
+static void test_it_spares_who_is_swallowed(void) {
+    for (int late = 0; late < 2; ++late) {
+        begin(0, 90);
+        car(0)->kind = CAR_MULCH;
+        car_place(car(0), (b3Vec3){-14.0f, ROOF, 48.0f}, arena_yaw(0.5f * B3_PI));
+        car_place(car(1), (b3Vec3){-8.5f, ROOF, 48.0f}, arena_yaw(0.5f * B3_PI));
+        run(20);
+        car(0)->special = 1.0f;
+        in[0].buttons = SIM_BUTTON_SPECIAL;
+        run(1);
+        in[0].buttons = 0;
+        run(10);
+        CHECK(car(1)->inside == 0 && car(1)->position.y > car(0)->position.y + 0.3f);
+        CHECK(storm_target(match()) == 0);
+        car(1)->special = 0.0f;
+        float health = car(0)->health;
+        run(30);
+        if (late) { // it had settled on the one that is swallowed now
+            match()->bolt = 1;
+            CHECK(storm_target(match()) == -1);
+        }
+        run(30);
+        CHECK(car(1)->inside == 0);
+        CHECK(seen[SIM_EVENT_BOLT] == 1 && last[SIM_EVENT_BOLT].car == (late ? -1 : 0));
+        CHECK_NEAR(car(0)->health, late ? health : health - STORM_DAMAGE, 0.01);
+        CHECK(car(0)->last_by == -1 && car(1)->special == 0.0f);
+    }
+}
+
 // In the garage one looks at a car, and no storm carries it off meanwhile.
 static void test_it_rests_in_the_garage(void) {
     sim_setup setup = {.arena = ARENA_GLADEPORT, .seed = 3, .ready = true};
@@ -187,6 +217,7 @@ int main(void) {
     test_it_strikes_the_highest();
     test_it_can_be_passed_on_until_it_settles();
     test_it_jumps_to_who_is_near();
+    test_it_spares_who_is_swallowed();
     test_it_rests_in_the_garage();
     return check_report();
 }

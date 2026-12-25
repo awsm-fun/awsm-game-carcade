@@ -9,7 +9,7 @@
 
 // The tops of the windsocks' poles, as in tools/art/airfield.py.
 static const vec3 SOCKS[GAME_SOCKS] = {
-    {33.0f, 5.0f, -30.0f}, {-30.0f, 5.0f, 15.0f}, {11.0f, 10.0f, 44.0f}};
+    {0.0f, 4.6f, -24.0f}, {-20.0f, 4.6f, 21.2f}, {25.0f, 11.0f, 50.0f}};
 
 static constexpr float RAIN_BOX = 28.0f; // m, as in tools/art/shaders.py
 static constexpr float RAIN_FALLS = 19.5f;
