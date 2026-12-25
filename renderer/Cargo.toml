@@ -23,11 +23,11 @@ crate-type = ["cdylib"]
 #   awsm-renderer-scene-loader `load_scene_for_player` and the `ParticleDriver`
 #                              that runs its emitters; `http` adds the
 #                              ready-made asset source that fetches bundle files
-awsm-renderer = "0.49.0"
-awsm-renderer-scene = "0.49.0"
+awsm-renderer = "0.50.2"
+awsm-renderer-scene = "0.50.2"
 # UniformValue, for setting custom-material uniforms (BRIDGE_CMD_SET_UNIFORM).
-awsm-renderer-materials = "0.49.0"
-awsm-renderer-scene-loader = { version = "0.49.0", features = ["http"] }
+awsm-renderer-materials = "0.50.2"
+awsm-renderer-scene-loader = { version = "0.50.2", features = ["http"] }
 
 # ── Settings and stats, shared by every awsm-renderer app ───────────────────
 #   awsm-renderer-settings  the anti-aliasing modes (with TAA), applying one,
@@ -35,11 +35,11 @@ awsm-renderer-scene-loader = { version = "0.49.0", features = ["http"] }
 #   awsm-renderer-stats     the stats panel's numbers: frame windows,
 #                           smoothing, renderer CPU and GPU timings, the report
 # The page side is the kit's JS twins, synced into dom/runtime/kit/.
-awsm-renderer-settings = { git = "https://github.com/awsm-fun/awsm-renderer-kit", tag = "v0.1.9", features = ["renderer", "scene"] }
-awsm-renderer-stats = { git = "https://github.com/awsm-fun/awsm-renderer-kit", tag = "v0.1.9", features = ["renderer"] }
+awsm-renderer-settings = { git = "https://github.com/awsm-fun/awsm-renderer-kit", tag = "v0.1.16", features = ["renderer", "scene"] }
+awsm-renderer-stats = { git = "https://github.com/awsm-fun/awsm-renderer-kit", tag = "v0.1.16", features = ["renderer"] }
 
 # glam types cross the renderer's API, so this must be the version the renderer
-# uses (0.32 as of awsm-renderer 0.49), not the latest.
+# uses (0.32 as of awsm-renderer 0.50), not the latest.
 glam = "0.32.1"
 
 # Typed, checked access to bytes copied out of the bridge block.
@@ -60,9 +60,9 @@ anyhow = "1.0.105"
 # No exact pins: Cargo.lock records the versions, and the tasks require a
 # `wasm-bindgen` CLI of exactly the locked version. `cargo update` moves these
 # four together; afterwards install the CLI that `task setup` names.
-wasm-bindgen = "0.2.130"
-wasm-bindgen-futures = "0.4.80"
-js-sys = "0.3.107"
+wasm-bindgen = "0.2.131"
+wasm-bindgen-futures = "0.4.81"
+js-sys = "0.3.108"
 
 # ── logging to the browser console ───────────────────────────────────────────
 tracing = "0.1.45"
@@ -70,7 +70,7 @@ tracing-subscriber = "0.3.24"
 tracing-web = "0.1.4"
 
 [dependencies.web-sys]
-version = "0.3.107"
+version = "0.3.108"
 features = [
     "console",
     "DedicatedWorkerGlobalScope",
@@ -102,11 +102,3 @@ debug = false
 opt-level = 3
 lto = true
 codegen-units = 1
-
-# awsm-renderer-kit's latest tag (v0.1.9) still asks for awsm-renderer 0.47.
-# Until the kit has a tag for 0.49, its crates come from a copy of that tag
-# with only the version bumped (vendored/awsm-renderer-kit/README.md). To drop
-# it: raise the two tags above, delete this table and that directory.
-[patch."https://github.com/awsm-fun/awsm-renderer-kit"]
-awsm-renderer-settings = { path = "vendored/awsm-renderer-kit/crates/settings" }
-awsm-renderer-stats = { path = "vendored/awsm-renderer-kit/crates/stats" }

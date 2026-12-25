@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "awsm-audio-worklet"
-version = "2.7.0"
+version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6533ead55d417f6b5564647dc781128c5f20f4d98b4841a7fdf8c0cdb3c2a9b"
+checksum = "6691435f8c0776d4d79d4fceb39006c0c4fe5fa10008b2024a03bd16e9f8c725"
 
 [[package]]
 name = "claw"
