@@ -385,7 +385,7 @@ if (material_uv(input, 0u).x > 0.5) {
         let light = (0.30 + 0.32 * f32(i)) * (0.6 + 0.8 * dice.x) * (0.75 + 0.5 * step(0.0, q.x));
         leaves = mix(leaves, light, leaf);
     }
-    c *= mix(leaves, 0.42, smoothstep(18.0, 60.0, away)) * (0.55 + 0.6 * clump);
+    c *= mix(leaves, 0.42, smoothstep(5.0, 32.0, away)) * (0.55 + 0.6 * clump);
 }
 var light = sample_ibl_diffuse(vec3<f32>(0.0, 1.0, 0.0));
 let info = get_lights_info();
