@@ -47,7 +47,8 @@ static bool look_at_tick(const arena_crane *crane, uint32_t tick, int mark, cran
 }
 
 bool crane_look(const sim_match *m, crane_now *now) {
-    return look_at_tick(&arena_get_spec(m->arena)->crane, m->tick, m->crane_mark, now);
+    uint32_t tick = m->crane_rests ? 0 : m->tick;
+    return look_at_tick(&arena_get_spec(m->arena)->crane, tick, m->crane_mark, now);
 }
 
 void crane_start(sim_match *m) {
@@ -193,6 +194,9 @@ static uint8_t choose_mark(const sim_match *m, const arena_crane *crane) {
 void crane_move(sim_match *m, sim_events *events) {
     const arena_crane *crane = &arena_get_spec(m->arena)->crane;
     crane_now before, now;
+    if (m->crane_rests) {
+        return;
+    }
     if (crane->mark_count > 0 && m->tick % CRANE_EVERY == (uint32_t)CRANE_CHOOSES) {
         m->crane_mark = choose_mark(m, crane);
     }

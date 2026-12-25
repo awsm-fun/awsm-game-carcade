@@ -88,6 +88,7 @@ void sim_start(const sim_setup *setup) {
     }
     boss_start(match, setup->boss);
     tram_start(match);
+    match->crane_rests = setup->ready;
     crane_start(match);
     match->length = setup->length;
     match->phase = setup->length > 0 ? SIM_PHASE_COUNTDOWN : SIM_PHASE_FREE;

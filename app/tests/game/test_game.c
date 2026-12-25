@@ -1062,7 +1062,8 @@ static void test_the_garage_shows_the_move(int arena) {
         headless_menu(f->bridge, GAME_MENU_ARENA, (uint32_t)arena);
         headless_menu(f->bridge, GAME_MENU_PLAY, 1);
         run(f, 0.1f);
-        answer(f, "neon_mile", "neon_mile");
+        const char *scene = arena == ARENA_DRYDOCK ? "drydock" : "neon_mile";
+        answer(f, scene, scene);
     }
     headless_menu(f->bridge, GAME_MENU_GARAGE, 0);
     const game_state *game = &f->runtime.game;
@@ -1097,6 +1098,7 @@ static void test_the_garage_shows_the_move(int arena) {
         CHECK(kind != CAR_COMET || farthest > 20.0f);
         CHECK(cues[SIM_EVENT_WRECK] == wrecks && game->follow.shake == 0.0f);
         CHECK(cues[SIM_EVENT_TRAM] == 0); // it starts again before one would come
+        CHECK(cues[SIM_EVENT_CRANE] == 0 && cues[SIM_EVENT_GRAB] == 0);
     }
     // With less motion the camera is in one place or the other, and nowhere between.
     headless_menu(f->bridge, GAME_MENU_SHAKE, 0);
@@ -1779,6 +1781,7 @@ int main(void) {
     test_the_garage();
     test_the_garage_shows_the_move(ARENA_BOARDWALK);
     test_the_garage_shows_the_move(ARENA_NEON_MILE);
+    test_the_garage_shows_the_move(ARENA_DRYDOCK);
     test_the_camera_looks_at_who_did_it();
     test_everything_that_moves_is_drawn();
     test_a_new_match_puts_the_old_one_away();
