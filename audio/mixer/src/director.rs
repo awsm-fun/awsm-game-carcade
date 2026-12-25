@@ -10,8 +10,8 @@
 
 use crate::layout::{
     car_special, game_cue, game_hud, game_hud_car, game_screen, game_sound, game_sound_car,
-    game_sound_of, game_sound_shot, sim_event, sim_how, sim_jackpot, sim_phase, sim_shot,
-    sim_weapon,
+    game_sound_of, game_sound_shot, game_sound_wheel, sim_event, sim_how, sim_jackpot, sim_phase,
+    sim_shot, sim_weapon, sim_wheel_news,
 };
 use crate::voices::{Family, Stage, Voice, V3};
 use dsp::settle;
@@ -89,6 +89,7 @@ mod level {
     pub const BULLET: f32 = 0.5;
     pub const FLIGHT: f32 = 0.8;
     pub const PLACE: f32 = 0.24;
+    pub const WHEEL: f32 = 0.85;
     pub const INTERFACE: f32 = 0.8;
     pub const MUSIC: f32 = 0.7;
     pub const MUSIC_TITLE: f32 = 1.1;
@@ -108,6 +109,9 @@ const REACH_IMPACT: Reach = Reach(13.0);
 const REACH_WEAPON: Reach = Reach(18.0);
 const REACH_BLAST: Reach = Reach(30.0);
 const REACH_FLIGHT: Reach = Reach(11.0);
+const REACH_WHEEL: Reach = Reach(26.0);
+/// The Ferris wheel is big: so much nearer than its middle it begins, m.
+const WHEEL_SIZE: f32 = 9.0;
 
 // ── Vectors ─────────────────────────────────────────────────────────────────
 
@@ -213,6 +217,10 @@ pub struct Director {
     /// Whether each car still drove, and when it last fell into the sea.
     drove: [bool; CARS],
     splash: [f32; CARS],
+    /// Where the Ferris wheel is or was, and how often each of its news came.
+    wheel_at: V3,
+    wheel_news: [f32; 5],
+    stills: f32,
     // What the interface has said already.
     count: i32,
     hot: bool,
@@ -227,6 +235,10 @@ pub struct Director {
 const GUNS: usize = 4;
 const MUSIC: Voice = Voice {
     family: Family::Music,
+    index: 0,
+};
+const WHEEL: Voice = Voice {
+    family: Family::Wheel,
     index: 0,
 };
 /// Seconds: points count double, and the music knows it.
@@ -267,6 +279,9 @@ impl Default for Director {
             bullet: [-1.0; CARS],
             drove: [false; CARS],
             splash: [-10.0; CARS],
+            wheel_at: [0.0; 3],
+            wheel_news: [0.0; 5],
+            stills: 0.0,
             count: 0,
             hot: false,
             low: 0,
@@ -354,6 +369,7 @@ impl Director {
         }
         self.fly(stage, &sound[game_sound::SHOT as usize..]);
         self.burn(stage, &sound[game_sound::FIRE as usize..]);
+        self.roll(stage, &sound[game_sound::WHEEL as usize..]);
         self.ambience(stage);
         self.music(stage, hud);
         if self.screen == game_screen::PLAY {
@@ -381,6 +397,7 @@ impl Director {
             }
         }
         stage.set(MUSIC, "gain", 0.0);
+        stage.set(WHEEL, "gain", 0.0);
         self.world = 0.0;
         self.events = 0.0;
         self.back = None;
@@ -449,6 +466,9 @@ impl Director {
             index: MACHINE,
         };
         stage.set(machine, "gain", 0.0);
+        self.stills += 1.0;
+        stage.set(WHEEL, "still", self.stills);
+        stage.set(WHEEL, "rolls", 0.0);
         // The triggers go on counting: a worklet hears a change, not a number.
         for slot in self.impacts.iter_mut().chain(self.weapons.iter_mut()) {
             slot.until = 0.0;
@@ -661,6 +681,55 @@ impl Director {
         stage.set(voice, "close", much);
         stage.set(voice, "air", air);
         stage.set(voice, "gain", gain * level::FLIGHT * self.world);
+    }
+
+    /// The Ferris wheel, hanging or loose.
+    fn roll(&mut self, stage: &mut impl Stage, wheel: &[f32]) {
+        let get = |i: u32| wheel[i as usize];
+        // When it is gone, its splash is still where it was.
+        let at = v3(&wheel[game_sound_wheel::AT as usize..]);
+        if get(game_sound_wheel::THERE) > 0.5 && at.iter().all(|x| x.is_finite()) {
+            self.wheel_at = at;
+        }
+        let to = sub(self.wheel_at, self.ear);
+        let far = length(to);
+        let near = add_scaled(self.ear, (1.0 - WHEEL_SIZE / far.max(0.1)).max(0.0), to);
+        let (gain, air, _) = self.hear(near, [0.0; 3], &REACH_WHEEL);
+        let fast = get(game_sound_wheel::ROLLS);
+        stage.place(WHEEL, self.wheel_at);
+        // It gets going by itself, in the voice.
+        stage.set(WHEEL, "rolls", if self.world > 0.0 { fast } else { 0.0 });
+        stage.set(WHEEL, "air", air);
+        stage.set(WHEEL, "gain", gain * level::WHEEL * self.events);
+        // The band makes room for it while it is close.
+        let close = 1.0 - dsp::ramp(far, 20.0, 55.0);
+        self.bows = self.bows.max(0.7 * close * dsp::ramp(fast, 2.0, 10.0));
+    }
+
+    /// What there is to say about it.
+    fn wheel(&mut self, stage: &mut impl Stage, cue: &Cue) {
+        let Some(news) = usize::try_from(cue.other())
+            .ok()
+            .filter(|i| *i < self.wheel_news.len())
+        else {
+            return;
+        };
+        let (number, trigger, press) = match news as u32 {
+            sim_wheel_news::HURT => ("left", "ping", 0.0),
+            sim_wheel_news::BREAKS => ("lasts", "groan", 0.0),
+            sim_wheel_news::LANDS => ("force", "land", 0.6),
+            sim_wheel_news::CRASHES => ("force", "crash", 0.5),
+            _ => ("force", "splash", 0.2),
+        };
+        self.wheel_news[news] += 1.0;
+        stage.set(WHEEL, number, cue.value);
+        stage.set(WHEEL, trigger, self.wheel_news[news]);
+        let far = length(sub(cue.at, self.ear));
+        let press = press * dsp::ramp(cue.value, 1.0, 12.0) * (1.0 - far / 60.0).max(0.0);
+        self.pressed = self.pressed.max(press);
+        if news as u32 != sim_wheel_news::HURT {
+            self.bows = self.bows.max(0.8);
+        }
     }
 
     fn ambience(&mut self, stage: &mut impl Stage) {
@@ -918,6 +987,7 @@ impl Director {
                 let power = cue.value / 25.0;
                 self.fire(stage, Fire::Clang, power, cue.at, held, &REACH_BLAST);
             }
+            sim_event::WHEEL => self.wheel(stage, cue),
             sim_event::REELS if self.screen == game_screen::PLAY => {
                 self.say(stage, Say::Reels, cue.value);
             }
@@ -1221,6 +1291,7 @@ mod tests {
             Family::Impact,
             Family::Weapon,
             Family::Interface,
+            Family::Wheel,
         ] {
             assert!(families.contains(&(family as usize)), "{family:?}");
         }
@@ -1672,6 +1743,86 @@ mod tests {
         }
         let blows = s.triggers(Family::Weapon);
         assert!((3.0..=8.0).contains(&blows), "{blows}");
+    }
+
+    /// The numbers of the Ferris wheel: where it is, whether, and how fast it rolls.
+    fn with_wheel(screen: u32, numbers: [f32; 5]) -> Vec<f32> {
+        let mut h = hud(screen);
+        let wheel = (game_hud::SOUND + game_sound::WHEEL) as usize;
+        h[wheel..wheel + 5].copy_from_slice(&numbers);
+        h
+    }
+
+    #[test]
+    fn the_wheel_is_heard_where_it_is_and_where_it_sank() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let get = |s: &Heard, what| s.get(Family::Wheel, 0, what);
+        let place = (Family::Wheel as usize, 0);
+        d.frame(
+            &mut s,
+            &with_wheel(game_screen::PLAY, [0.0, 17.5, 60.0, 1.0, 0.0]),
+            1.0,
+        );
+        let far = get(&s, "gain");
+        assert_eq!(get(&s, "rolls"), 0.0);
+        d.frame(
+            &mut s,
+            &with_wheel(game_screen::PLAY, [0.0, 11.0, 14.0, 1.0, 14.0]),
+            1.1,
+        );
+        assert_eq!(
+            (get(&s, "rolls"), s.places[&place]),
+            (14.0, [0.0, 11.0, 14.0])
+        );
+        assert!(get(&s, "gain") > 1.5 * far);
+        assert!(s.get(Family::Music, 0, "duck") > 0.5, "the band makes room");
+        // It has sunk. What still splashes does it there.
+        d.frame(&mut s, &with_wheel(game_screen::PLAY, [0.0; 5]), 1.2);
+        assert_eq!(
+            (get(&s, "rolls"), s.places[&place]),
+            (0.0, [0.0, 11.0, 14.0])
+        );
+        assert!(get(&s, "gain") > 0.0);
+    }
+
+    #[test]
+    fn each_news_of_the_wheel_is_heard_once() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(
+            &mut s,
+            &with_wheel(game_screen::PLAY, [0.0, 17.5, 30.0, 1.0, 0.0]),
+            1.0,
+        );
+        let engine = s.get(Family::Engine, 0, "gain");
+        for (news, trigger, number, value) in [
+            (sim_wheel_news::HURT, "ping", "left", 0.4),
+            (sim_wheel_news::BREAKS, "groan", "lasts", 1.33),
+            (sim_wheel_news::LANDS, "land", "force", 14.0),
+            (sim_wheel_news::CRASHES, "crash", "force", 14.5),
+            (sim_wheel_news::SPLASHES, "splash", "force", 8.0),
+        ] {
+            let at = [0.0, 6.0, 30.0];
+            d.cue(&mut s, &with(sim_event::WHEEL, 1, news as i32, value, at));
+            assert_eq!(s.get(Family::Wheel, 0, trigger), 1.0, "{trigger}");
+            assert_eq!(s.get(Family::Wheel, 0, number), value, "{trigger}");
+        }
+        d.cue(&mut s, &with(sim_event::WHEEL, 1, 9, 1.0, [0.0; 3]));
+        d.frame(
+            &mut s,
+            &with_wheel(game_screen::PLAY, [0.0, 11.0, 30.0, 1.0, 0.0]),
+            1.01,
+        );
+        let pressed = s.get(Family::Engine, 0, "gain");
+        assert!(pressed < 0.85 * engine, "{pressed} {engine}");
+        // A pause ends what rings.
+        let stills = s.get(Family::Wheel, 0, "still");
+        d.frame(
+            &mut s,
+            &with_wheel(game_screen::PAUSED, [0.0, 11.0, 30.0, 1.0, 9.0]),
+            1.02,
+        );
+        assert!(s.get(Family::Wheel, 0, "still") > stills);
+        assert_eq!(s.get(Family::Wheel, 0, "rolls"), 0.0);
     }
 
     #[test]

@@ -51,7 +51,7 @@ int main(int argc, char **argv) {
                            .cars = {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
                            .seed = (uint32_t)strtoul(argv[3], nullptr, 10),
                            .bots = {3, 2, 3, 2},
-                           .length = 5 * 60 * SIM_HZ});
+                           .length = 2 * 60 * SIM_HZ}); // so that the last minute is in it
 
     const float words = (float)GAME_HUD_COUNT;
     put(file, &words, 1);

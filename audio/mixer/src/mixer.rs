@@ -59,6 +59,7 @@ fn make(family: Family, sr: f32) -> Box<dyn Runs> {
         Family::Place => Box::new(place::Place::new(sr)),
         Family::Interface => Box::new(interface::Interface::new(sr)),
         Family::Music => Box::new(music::Music::new(sr)),
+        Family::Wheel => Box::new(wheel::Wheel::new(sr)),
     }
 }
 
@@ -475,7 +476,7 @@ mod tests {
     const HEARD: f32 = 0.003;
 
     /// How many kinds of event the game has.
-    const EVENTS: usize = sim_event::BALL as usize + 1;
+    const EVENTS: usize = sim_event::WHEEL as usize + 1;
 
     /// Three seconds in which everything there is happens.
     fn play(mixer: &mut Mixer) -> (f32, [f32; FAMILIES.len()]) {

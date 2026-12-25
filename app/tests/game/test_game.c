@@ -20,6 +20,7 @@
 #include "sim/runaway.h"
 #include "sim/tram.h"
 #include "sim/tuning.h"
+#include "sim/wheel.h"
 
 typedef struct fixture {
     bridge_header *bridge;
@@ -1531,6 +1532,32 @@ static void test_sound_hears_the_road_burn(void) {
     fixture_free(f);
 }
 
+// The Ferris wheel says where it is, and rolls only while it is on the ground.
+static void test_sound_hears_the_wheel(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    const int wheel = GAME_HUD_SOUND + GAME_SOUND_WHEEL;
+    run(f, 1.0f / 60.0f);
+    CHECK_NEAR(hud(f, wheel + GAME_SOUND_WHEEL_THERE), 1.0, 0.0);
+    CHECK_NEAR(hud(f, wheel + GAME_SOUND_WHEEL_AT + 1), WHEEL_HUB.y, 0.0);
+    CHECK_NEAR(hud(f, wheel + GAME_SOUND_WHEEL_ROLLS), 0.0, 0.0);
+    wheel_hurt(match, 0, 1000.0f, nullptr);
+    float fastest = 0.0f;
+    for (int i = 0; i < 1500 && match->wheel.state != SIM_WHEEL_GONE; ++i) {
+        run(f, 1.0f / 60.0f);
+        float rolls = hud(f, wheel + GAME_SOUND_WHEEL_ROLLS);
+        fastest = fmaxf(fastest, rolls);
+        if (match->wheel.state < SIM_WHEEL_OUT || match->wheel.rise != 0.0f) {
+            CHECK_NEAR(rolls, 0.0, 0.0);
+        }
+    }
+    CHECK(fastest > 14.0f);
+    CHECK(match->wheel.state == SIM_WHEEL_GONE);
+    run(f, 1.0f / 60.0f);
+    CHECK_NEAR(hud(f, wheel + GAME_SOUND_WHEEL_THERE), 0.0, 0.0);
+    fixture_free(f);
+}
+
 static void test_sound_knows_what_was_hit(void) {
     fixture *f = fixture_driving();
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
@@ -1633,6 +1660,7 @@ int main(void) {
     test_sound_hears_a_remote_move_with_its_car();
     test_sound_hears_the_afterburner();
     test_sound_hears_the_road_burn();
+    test_sound_hears_the_wheel();
     test_sound_knows_what_was_hit();
     test_sound_hears_the_rocket_behind_the_gum();
     return check_report();

@@ -7,6 +7,7 @@
 #include "sim/cars.h"
 #include "sim/special.h"
 #include "sim/tuning.h"
+#include "sim/wheel.h"
 
 static void put(float *out, b3Vec3 v) {
     out[0] = v.x;
@@ -140,6 +141,18 @@ static void put_fire(float *out, const sim_match *match, b3Vec3 eye) {
     out[3] = fminf(out[3], 1.0f);
 }
 
+static void put_wheel(float *out, const sim_match *match) {
+    const sim_big_wheel *wheel = &match->wheel;
+    if (wheel->state == SIM_WHEEL_NONE || wheel->state == SIM_WHEEL_GONE) {
+        return;
+    }
+    put(&out[GAME_SOUND_WHEEL_AT], wheel_look(match).hub);
+    out[GAME_SOUND_WHEEL_THERE] = 1.0f;
+    bool on_its_way = wheel->state == SIM_WHEEL_OUT || wheel->state == SIM_WHEEL_BACK;
+    bool in_the_air = wheel->rise != 0.0f;
+    out[GAME_SOUND_WHEEL_ROLLS] = on_its_way && !in_the_air ? wheel->speed : 0.0f;
+}
+
 void sound_step(float *out, const game_state *game, const view_camera *camera) {
     const sim_match *match = sim_get();
     for (int i = 0; i < GAME_SOUND_COUNT; ++i) {
@@ -153,6 +166,7 @@ void sound_step(float *out, const game_state *game, const view_camera *camera) {
         put_car(&out[GAME_SOUND_CARS + c * GAME_SOUND_CAR_SIZE], &match->cars[c]);
     }
     put_fire(&out[GAME_SOUND_FIRE], match, eye);
+    put_wheel(&out[GAME_SOUND_WHEEL], match);
     bool taken[SIM_SHOTS] = {0};
     for (int n = 0; n < GAME_SOUND_SHOTS; ++n) {
         int nearest = -1;
