@@ -318,6 +318,37 @@ static void test_pickups(void) {
     CHECK_NEAR(car(0)->health, 75.0f, 0.01);
 }
 
+// How often of 400 a shield or a slot machine lies in a weak place that car 0 is nearest to.
+// Only strong places have them, or places near somebody who is far behind.
+static int strong_finds(int32_t mine, int32_t leaders) {
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 5});
+    const arena_spec *arena = arena_get_spec(ARENA_BOARDWALK);
+    int weak = 0;
+    while (arena->pickups[weak].good) {
+        ++weak;
+    }
+    const float *at = arena->pickups[weak].position;
+    int strong = 0;
+    for (int i = 0; i < 400; ++i) {
+        put(0, at[0] + 4.0f, at[2], 0.0f); // near, but out of reach
+        car(0)->score = mine;
+        car(1)->score = leaders;
+        match()->pickups[weak].wait = 1;
+        run(1);
+        uint8_t kind = match()->pickups[weak].kind;
+        strong += kind == SIM_PICKUP_SHIELD || kind == SIM_PICKUP_JACKPOT ? 1 : 0;
+    }
+    return strong;
+}
+
+static void test_the_last_find_better_things(void) {
+    CHECK(strong_finds(0, 0) == 0);
+    CHECK(strong_finds(100, 300) == 0); // behind, but not far
+    CHECK(strong_finds(900, 0) == 0);   // the leader never
+    int found = strong_finds(0, 300);
+    CHECK(found > 20 && found < 65); // about one in ten
+}
+
 // Nothing loose stands on a pickup: one would see neither.
 static void test_pickups_stand_free(void) {
     const arena_spec *arena = arena_get_spec(ARENA_BOARDWALK);
@@ -725,5 +756,6 @@ int main(void) {
     test_stuck_is_no_repair();
     test_clock();
     test_pickups();
+    test_the_last_find_better_things();
     return check_report();
 }

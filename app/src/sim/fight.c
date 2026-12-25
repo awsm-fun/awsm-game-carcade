@@ -1062,6 +1062,23 @@ static uint8_t draw_pickup(sim_match *m, bool good) {
     return SIM_PICKUP_REPAIR;
 }
 
+// Whether the car that is nearest to `place` is far behind the leader.
+static bool is_for_the_last(const sim_match *m, const float place[3]) {
+    int nearest = -1, best = 0;
+    float nearest_far = 0.0f;
+    for (int i = 0; i < SIM_CARS; ++i) {
+        const sim_car *car = &m->cars[i];
+        best = b3MaxInt(best, car->score);
+        float x = car->position.x - place[0], z = car->position.z - place[2];
+        float far = x * x + z * z;
+        if (!sim_is_out(car) && (nearest < 0 || far < nearest_far)) {
+            nearest = i;
+            nearest_far = far;
+        }
+    }
+    return nearest >= 0 && best - m->cars[nearest].score >= FAR_BEHIND;
+}
+
 // Room for one more kind: what has the fewest rounds goes, but not what is chosen.
 static void make_room(sim_car *car, int kind) {
     int kinds = 0, least = -1;
@@ -1118,7 +1135,10 @@ static void hand_out(sim_match *m, sim_events *events) {
         const arena_pickup *place = &arena->pickups[p];
         if (pickup->wait > 0) {
             if (--pickup->wait == 0) {
-                pickup->kind = draw_pickup(m, place->good);
+                // Who is far behind finds a strong one every other time.
+                bool good =
+                    place->good || (is_for_the_last(m, place->position) && sim_random(m) < 0.5f);
+                pickup->kind = draw_pickup(m, good);
             }
             continue;
         }

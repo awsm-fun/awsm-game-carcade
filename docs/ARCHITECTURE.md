@@ -189,6 +189,7 @@ away from where it is comes back somewhere else, like one that fell in the sea.
   fell, it counts as theirs.
 - **The gun** never runs out, but it overheats, and it bends its aim a little towards what
   is in front. Weapons lie around the arena, the good ones where fetching them is risky.
+  Whoever is far behind the leader sometimes finds a good one in an ordinary place, too.
 - **What you pick up** goes in one of three places, keys 1 to 3. A fourth kind takes the
   place of the one with the fewest rounds left, never the one in your hand.
 
