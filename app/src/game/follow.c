@@ -30,19 +30,89 @@ static float wobble(float t, float seed) {
     return sinf(t * 31.0f + seed) * 0.6f + sinf(t * 53.0f + seed * 2.3f) * 0.4f;
 }
 
-// The eye comes in when something solid is between it and the car.
-static vec3 keep_clear(vec3 from, vec3 eye) {
-    constexpr float MARGIN = 0.35f;
+constexpr float MARGIN = 0.35f; // m between the eye and a wall
+constexpr float LEAST = 0.6f;   // m: it never comes nearer to the car's middle
+
+// How far one sees from `from` towards `eye`, up to the eye itself, in metres.
+static float free_way(vec3 from, vec3 eye) {
     vec3 way = vec3_sub(eye, from);
     float length = vec3_length(way);
     float fraction;
     b3Vec3 normal;
     if (length < 0.01f || !sim_look((b3Vec3){from.x, from.y, from.z}, (b3Vec3){way.x, way.y, way.z},
                                     &fraction, &normal)) {
+        return length;
+    }
+    return fraction * length;
+}
+
+// The eye comes in at once when something solid is between it and the car, and takes its time
+// to go out again. `held`: how much nearer it is than it would be, in metres.
+static vec3 keep_clear(vec3 from, vec3 eye, float *held, float dt) {
+    float length = vec3_length(vec3_sub(eye, from));
+    float room = free_way(from, eye);
+    float in = room < length ? length - fmaxf(room - MARGIN, LEAST) : 0.0f;
+    *held += in > *held ? in - *held : (in - *held) * ease(5.0f, dt);
+    if (*held < 0.01f) {
         return eye;
     }
-    float room = fmaxf(fraction * length - MARGIN, 0.6f);
-    return vec3_add(from, vec3_scale(way, room / length));
+    return vec3_add(from, vec3_scale(vec3_sub(eye, from), fmaxf(length - *held, LEAST) / length));
+}
+
+// `eye`, higher by the angle `rise` and as far from `from` as before.
+static vec3 raised(vec3 from, vec3 eye, float rise) {
+    vec3 way = vec3_sub(eye, from);
+    float flat = sqrtf(way.x * way.x + way.z * way.z);
+    if (flat < 0.01f) {
+        return eye;
+    }
+    float c = cosf(rise), s = sinf(rise);
+    float further = (flat * c - way.y * s) / flat;
+    return vec3_add(from, (vec3){way.x * further, way.y * c + flat * s, way.z * further});
+}
+
+// Whether the eye would be in the car, or so near that it sees little else. `near`: how much
+// room it wants around the car, in metres.
+static bool in_the_car(const sim_car *car, vec3 eye, float near) {
+    const car_spec *spec = car_get_spec(car->kind);
+    b3Vec3 at =
+        b3InvRotateVector(car->rotation, b3Sub((b3Vec3){eye.x, eye.y, eye.z}, car->position));
+    bool cabin = at.z < spec->cabin_front + near && at.z > spec->cabin_back - near;
+    float top = cabin ? spec->roof : spec->waist;
+    if (at.z < spec->cabin_back) {
+        top = fmaxf(top, spec->crane);
+    }
+    return fabsf(at.x) < spec->half_width + near && fabsf(at.z) < spec->half_length + near &&
+           at.y < top + near && at.y > spec->floor - near;
+}
+
+// With a wall right beside the car, the eye would come in until it is inside the car. It looks
+// over the wall instead: how much higher, as an angle. `now`: how much it is.
+static float over_the_wall(const sim_car *car, vec3 from, vec3 eye, float now) {
+    constexpr float ENOUGH = 4.2f; // m, once it goes up
+    constexpr float MOST = 1.05f, STEPS = 7.0f;
+    constexpr float SIGNS = 0.6f; // m: what stands on a wall and isn't solid, like a shop's name
+    float length = vec3_length(vec3_sub(eye, from));
+    float most_room = free_way(from, eye), best = 0.0f;
+    float in = fmaxf(most_room - MARGIN, LEAST) / length;
+    if (most_room >= length || !in_the_car(car, vec3_add(from, vec3_scale(vec3_sub(eye, from), in)),
+                                           now > 0.1f ? 0.6f : 0.45f)) {
+        return 0.0f;
+    }
+    for (float step = 1.0f; step <= STEPS && most_room < ENOUGH; step += 1.0f) {
+        float rise = MOST * step / STEPS;
+        vec3 there = raised(from, eye, rise);
+        float room = free_way(from, there);
+        there.y -= SIGNS;
+        room = fminf(room, free_way(from, there));
+        // What it does already is as good as something a little better.
+        room += fabsf(rise - now) < 0.5f * MOST / STEPS ? 0.5f : 0.0f;
+        if (room > most_room + 0.01f) {
+            most_room = room;
+            best = rise;
+        }
+    }
+    return best;
 }
 
 static void bonnet(view_camera *camera, const sim_car *car, bool back) {
@@ -113,6 +183,8 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
         follow->fov = fov;
         follow->lean = 0.0f;
         follow->lift = 0.0f;
+        follow->rise = 0.0f;
+        follow->held = 0.0f;
     }
     follow->yaw += turn_between(follow->yaw, wanted) * ease(rate, dt);
     // Quick to go down with the car, slow to go up: a jump looks high.
@@ -136,14 +208,18 @@ void follow_step(follow_camera *follow, view_camera *camera, const sim_car *car,
     vec3 head = {at.x, follow->height + 1.25f, at.z};
     vec3 eye = vec3_add(head, vec3_scale(ahead, -follow->distance));
     eye.y = follow->height + height;
-    eye = keep_clear(head, eye);
+    float rise = over_the_wall(car, head, eye, follow->rise);
+    follow->rise += (rise - follow->rise) * ease(rise > follow->rise ? 9.0f : 3.0f, dt);
+    eye = keep_clear(head, raised(head, eye, follow->rise), &follow->held, dt);
     // Inside the tram there is nothing to see: over its roof, then.
     float roof = tram_roof(sim_get(), (b3Vec3){eye.x, eye.y, eye.z}, 0.5f);
     float lift = roof > 0.0f ? fmaxf(roof + 0.7f - eye.y, 0.0f) : 0.0f;
     follow->lift += (lift - follow->lift) * ease(lift > follow->lift ? 25.0f : 4.0f, dt);
     eye.y += follow->lift;
+    // Higher up it also looks down more, so that the car keeps its place in the picture.
     vec3 target = vec3_add(head, vec3_scale(ahead, 5.0f));
     target.y += far ? -0.6f : -0.1f;
+    target = raised(head, target, -follow->rise);
     target = vec3_add(target, vec3_scale(left, back ? 0.0f : follow->lean));
 
     float s = follow->shake * follow->shake;

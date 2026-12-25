@@ -10,8 +10,8 @@ constexpr int LIES = 420;     // steps, from when it comes off
 constexpr int SINKS = 40;     // of those, the last: into the ground
 constexpr float FALLS = 9.8f; // m/s²
 constexpr float KEEPS = 0.42f;
-constexpr float RESTS = 1.1f; // m/s: slower than that after a bounce, and it stays
-constexpr float FLAT = 0.05f; // m, a panel or a bumper: from its middle to its edge
+constexpr float RESTS = 1.1f;    // m/s: slower than that after a bounce, and it stays
+constexpr float FLAT = 0.05f;    // m, a panel or a bumper: from its middle to its edge
 constexpr float SETTLES = 0.25f; // a step, of the way that is left to how it lies
 
 enum { PANEL, BUMPER, WHEEL, PIECES };
@@ -90,8 +90,7 @@ static void settle(game_bit *bit) {
     float to = SETTLES * same, from = 1.0f - SETTLES;
     bit->rotation = quat_normalize((quat){from * a.x + to * b.x, from * a.y + to * b.y,
                                           from * a.z + to * b.z, from * a.w + to * b.w});
-    bit->position =
-        vec3_add(bit->position, vec3_scale(vec3_sub(bit->bed, bit->position), SETTLES));
+    bit->position = vec3_add(bit->position, vec3_scale(vec3_sub(bit->bed, bit->position), SETTLES));
 }
 
 // Flies for one step, and bounces off what is in its way.

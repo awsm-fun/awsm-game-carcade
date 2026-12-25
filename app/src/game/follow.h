@@ -35,6 +35,8 @@ typedef struct follow_camera {
     float lean;  // to the side, into the turn
     float shake; // 0 .. 1, dies away
     float lift;  // over a tram that it would be in
+    float rise;  // over a wall beside the car, as an angle
+    float held;  // nearer than it would be, because of a wall
     float time;
     vec3 last_eye;
 } follow_camera;

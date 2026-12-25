@@ -803,6 +803,79 @@ static view_camera tasted(follow_taste taste, float look_x) {
     return camera;
 }
 
+// The camera after two seconds in one place. Nothing is between it and the car, it isn't inside
+// the car, and the car is in the picture.
+static view_camera at_the_wall(follow_camera *follow, const sim_car *car, float look_x) {
+    view_camera camera = {0};
+    for (int t = 0; t < 2 * SIM_HZ; ++t) {
+        follow_step(follow, &camera, car, look_x, false, SIM_DT);
+    }
+    b3Vec3 head = b3Add(car->position, (b3Vec3){0.0f, 1.25f, 0.0f}), normal;
+    b3Vec3 eye = {camera.eye.x, camera.eye.y, camera.eye.z};
+    float free;
+    CHECK(!sim_look(head, b3Sub(eye, head), &free, &normal));
+    const car_spec *spec = car_get_spec(car->kind);
+    b3Vec3 at = b3InvRotateVector(car->rotation, b3Sub(eye, car->position));
+    bool cabin = at.z < spec->cabin_front && at.z > spec->cabin_back;
+    float top = cabin ? spec->roof : at.z < 0.0f ? fmaxf(spec->waist, spec->crane) : spec->waist;
+    CHECK(fabsf(at.x) > spec->half_width || fabsf(at.z) > spec->half_length || at.y > top + 0.1f);
+    b3Vec3 looks =
+        b3Normalize(b3Sub((b3Vec3){camera.target.x, camera.target.y, camera.target.z}, eye));
+    CHECK(b3Dot(looks, b3Normalize(b3Sub(head, eye))) > cosf(0.5f * camera.fov_y));
+    return camera;
+}
+
+// Every car, with its tail or a side against a wall `wall` metres from `spot` along -Z, and
+// the camera on that side.
+static void check_the_cars_at(uint8_t arena, b3Vec3 spot, b3Quat turned, float wall) {
+    sim_start(&(sim_setup){.arena = arena, .seed = 1});
+    sim_car car = sim_get()->cars[0];
+    car.grounded = SIM_WHEELS;
+    for (int kind = 0; kind < CAR_KINDS; ++kind) {
+        car.kind = (uint8_t)kind;
+        const car_spec *spec = car_get_spec(kind);
+        for (int side = -1; side <= 1; ++side) {
+            float room = wall - 0.05f - (side == 0 ? spec->half_length : spec->half_width);
+            car.position = b3Add(spot, b3RotateVector(turned, (b3Vec3){0.0f, 0.0f, -room}));
+            car.rotation = b3MulQuat(
+                turned, b3MakeQuatFromAxisAngle(b3Vec3_axisY, 0.5f * B3_PI * (float)side));
+            for (follow_mode mode = FOLLOW_NEAR; mode <= FOLLOW_FAR; ++mode) {
+                follow_camera follow = {.mode = mode};
+                at_the_wall(&follow, &car, 0.5f * MATH3D_PI / 2.4f * (float)side);
+            }
+        }
+    }
+}
+
+static void test_the_camera_at_a_wall(void) {
+    // A stall one can look over, and walls that are too high for that.
+    check_the_cars_at(ARENA_BOARDWALK, (b3Vec3){20.0f, 0.0f, -19.0f}, b3Quat_identity, 3.4f);
+    b3Quat round = b3MakeQuatFromAxisAngle(b3Vec3_axisY, B3_PI);
+    check_the_cars_at(ARENA_BOARDWALK, (b3Vec3){-14.6f, 0.0f, -54.0f}, round, 3.2f);
+    check_the_cars_at(ARENA_NEON_MILE, (b3Vec3){-40.0f, 0.0f, 32.0f}, round, 3.2f);
+
+    sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 1});
+    sim_car car = sim_get()->cars[0];
+    car.grounded = SIM_WHEELS;
+    // A low car with its tail against the stall: there is room behind it.
+    car.rotation = b3Quat_identity;
+    car.position = (b3Vec3){20.0f, 0.0f, -19.9f};
+    follow_camera follow = {0};
+    view_camera camera = at_the_wall(&follow, &car, 0.0f);
+    CHECK(camera.eye.z < car.position.z - 2.0f && camera.eye.y < 2.5f);
+    // Out past the stall's corner, from where the camera has all the room again: it glides
+    // back to where it belongs.
+    float most = 0.0f, far = 0.0f;
+    for (int t = 0; t < 2 * SIM_HZ; ++t) {
+        car.position.x += 4.0f * SIM_DT;
+        follow_step(&follow, &camera, &car, 0.0f, false, SIM_DT);
+        float now = car.position.z - camera.eye.z;
+        most = fmaxf(most, t > 0 ? now - far : 0.0f);
+        far = now;
+    }
+    CHECK(most < 0.5f && far > 6.0f);
+}
+
 // Round and round, a few circles to each side: the camera turns along, and never takes the
 // long way around the car.
 static void test_circles(void) {
@@ -1459,8 +1532,9 @@ int main(void) {
     test_tempo_in_a_match();
     test_over_the_tram();
     test_the_cameras_taste();
-    test_circles();
     test_a_beaten_car();
+    test_circles();
+    test_the_camera_at_a_wall();
     test_settings();
     test_the_garage();
     test_the_camera_looks_at_who_did_it();
