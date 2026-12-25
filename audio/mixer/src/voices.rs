@@ -17,6 +17,7 @@ pub enum Family {
     Music,
     Wheel,
     Tram,
+    Water,
 }
 
 /// What a volume in the settings belongs to.
@@ -56,7 +57,7 @@ const fn spec<P: Processor>(
     }
 }
 
-pub const FAMILIES: [FamilySpec; 10] = [
+pub const FAMILIES: [FamilySpec; 11] = [
     // One for each car.
     spec::<engine::Engine>(Family::Engine, "engine", 4, Bus::Engines, true),
     spec::<road::Road>(Family::Road, "road", 4, Bus::Effects, true),
@@ -70,6 +71,8 @@ pub const FAMILIES: [FamilySpec; 10] = [
     spec::<music::Music>(Family::Music, "music", 1, Bus::Music, false),
     spec::<wheel::Wheel>(Family::Wheel, "wheel", 1, Bus::Effects, true),
     spec::<tram::Tram>(Family::Tram, "tram", 1, Bus::Effects, true),
+    // One for each car: its wave or its whirlpool.
+    spec::<water::Water>(Family::Water, "water", 4, Bus::Effects, true),
 ];
 
 /// One voice.

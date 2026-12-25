@@ -400,6 +400,7 @@ int main(void) {
     entry("scrape_on", GAME_SOUND_CAR_SCRAPE_ON);
     entry("sunk", GAME_SOUND_CAR_SUNK);
     entry("horn", GAME_SOUND_CAR_HORN);
+    entry("water", GAME_SOUND_CAR_WATER);
     entry("size", GAME_SOUND_CAR_SIZE);
 
     group("game_sound_shot");
@@ -546,6 +547,8 @@ int main(void) {
     entry("pips", CAR_SPECIAL_PIPS);
     entry("ball", CAR_SPECIAL_BALL);
     entry("afterburn", CAR_SPECIAL_AFTERBURN);
+    entry("wipeout", CAR_SPECIAL_WIPEOUT);
+    entry("undertow", CAR_SPECIAL_UNDERTOW);
 
     group("sim_how");
     entry("skyrocket", SIM_BY_SKYROCKET);

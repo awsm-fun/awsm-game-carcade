@@ -24,6 +24,8 @@
 //! * **Wrecking ball:** a chain rattles out and stops dead. The ball is 620 kg of steel: a bell
 //!   too heavy to ring for long. Slow, it thuds; fast, it clangs.
 //! * **Afterburn:** a gas cooker as big as a car lights. The engine does the rest.
+//! * **Thrown:** by a wave or a whirlpool. The slap of water against a floor of tin. The water
+//!   itself is another voice; only the whirlpool's **burst** is here, a geyser.
 //!
 //! Aims at a gain of 1: a shot peaks at -8 dB, its crack within 1 ms, -20 dB after 60 ms,
 //! so that the next one has room. An explosion of 5 m peaks at -1, 0.9 .. 1.6 s to -40 dB,
@@ -85,6 +87,10 @@ pub enum Kind {
     Clang = 25,
     /// The afterburner lights.
     Ignite = 26,
+    /// Water throws a car. `power`: how hard, 0 .. 1.
+    Thrown = 27,
+    /// The whirlpool bursts.
+    Burst = 28,
 }
 
 #[repr(usize)]
@@ -168,7 +174,7 @@ pub struct Weapon {
 impl Processor for Weapon {
     const PARAMS: &'static [ParamDesc] = &[
         ParamDesc::new("trigger", 0.0, 1.0e6, 0.0),
-        ParamDesc::new("kind", 0.0, 26.0, 0.0),
+        ParamDesc::new("kind", 0.0, 28.0, 0.0),
         ParamDesc::new("power", 0.0, 12.0, 1.0),
         ParamDesc::new("near", 0.0, 1.0, 1.0), // 1: it is on your own car
         ParamDesc::new("air", 0.0, 1.0, 0.0),
@@ -906,6 +912,42 @@ impl Weapon {
                 self.tail_hz = 380.0;
                 goes_on = 1.4;
             }
+            27 => {
+                let hard = 0.4 + 0.6 * power.clamp(0.0, 1.0);
+                self.drop(0, 0.0, 0.85 * hard, (175.0 * v, 58.0), 0.03, 0.24, 0.1);
+                self.rush(
+                    0,
+                    1.7 * hard,
+                    0.003,
+                    0.3,
+                    (1700.0 * v, 480.0),
+                    0.12,
+                    0.7,
+                    0.5,
+                );
+                self.rush(1, 0.6 * hard, 0.10, 0.8, (3300.0, 2100.0), 0.6, 0.6, 0.9);
+                self.metal([
+                    (165.0, 0.10, 0.6),
+                    (370.0, 0.08, 0.5),
+                    (810.0, 0.05, 0.3),
+                    (1500.0, 0.03, 0.2),
+                    (2600.0, 0.02, 0.1),
+                ]);
+                self.blow = Blow::new(0.0022, 0.7 * hard, sr);
+                goes_on = 1.0;
+            }
+            28 => {
+                // Up it goes, all of it: first the push from below, then a column, then rain.
+                self.drop(0, 0.0, 1.05, (112.0 * v, 40.0), 0.08, 0.7, 0.2);
+                self.drop(1, 0.04, 0.5, (90.0, 260.0), 0.12, 0.3, 0.1);
+                self.rush(0, 2.0, 0.006, 0.7, (420.0, 1700.0 * v), 0.25, 0.6, 0.4);
+                self.rush(1, 0.8, 0.07, 1.1, (2100.0, 3600.0), 0.5, 0.6, 0.6);
+                self.rush(2, 0.45, 0.45, 1.5, (4000.0, 2600.0), 1.2, 0.6, 0.95);
+                self.crack = Fade::new(0.6, 0.03, sr);
+                self.tail = Fade::new(0.18, 1.8, sr);
+                self.tail_hz = 320.0;
+                goes_on = 2.3;
+            }
             _ => {
                 // Higher with every wall: you can hear how dangerous it has become.
                 let up = 2f32.powf(power.clamp(0.0, 8.0) * 2.0 / 12.0) * 830.0;
@@ -1064,6 +1106,8 @@ mod tests {
             Kind::Chain,
             Kind::Clang,
             Kind::Ignite,
+            Kind::Thrown,
+            Kind::Burst,
         ];
         for old in before {
             let mut used = Weapon::new(48_000.0);

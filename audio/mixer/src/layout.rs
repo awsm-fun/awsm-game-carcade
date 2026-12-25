@@ -62,6 +62,8 @@ pub mod car_special {
     pub const PIPS: u32 = 1;
     pub const BALL: u32 = 2;
     pub const AFTERBURN: u32 = 3;
+    pub const WIPEOUT: u32 = 4;
+    pub const UNDERTOW: u32 = 5;
 }
 pub mod sim_jackpot {
     pub const MOON: u32 = 1;
@@ -101,6 +103,8 @@ pub mod sim_event {
     pub const BALL: u32 = 26;
     pub const WHEEL: u32 = 27;
     pub const TRAM: u32 = 28;
+    pub const THROWN: u32 = 29;
+    pub const BURST: u32 = 30;
 }
 pub mod sim_wheel_news {
     pub const HURT: u32 = 0;
@@ -120,13 +124,13 @@ pub mod game_sound {
     pub const TARGET: u32 = 3;
     pub const WATCHED: u32 = 6;
     pub const CARS: u32 = 7;
-    pub const SHOT: u32 = 83;
+    pub const SHOT: u32 = 87;
     pub const SHOTS: u32 = 6;
-    pub const FIRE: u32 = 137;
-    pub const WHEEL: u32 = 141;
-    pub const ARENA: u32 = 146;
-    pub const TRAM: u32 = 147;
-    pub const COUNT: u32 = 152;
+    pub const FIRE: u32 = 141;
+    pub const WHEEL: u32 = 145;
+    pub const ARENA: u32 = 150;
+    pub const TRAM: u32 = 151;
+    pub const COUNT: u32 = 156;
 }
 pub mod game_sound_tram {
     pub const GATE: u32 = 0;
@@ -156,7 +160,8 @@ pub mod game_sound_car {
     pub const SCRAPE_ON: u32 = 16;
     pub const SUNK: u32 = 17;
     pub const HORN: u32 = 18;
-    pub const SIZE: u32 = 19;
+    pub const WATER: u32 = 19;
+    pub const SIZE: u32 = 20;
 }
 pub mod game_sound_shot {
     pub const KIND: u32 = 0;

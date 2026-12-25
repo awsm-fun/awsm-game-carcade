@@ -66,11 +66,13 @@ const fn car(name: &'static str, n: [f32; 6]) -> Car {
     }
 }
 
-const CARS: [Car; 4] = [
+const CARS: [Car; 6] = [
     car("marlin", [31.0, 44.0, 19.0, 30.0, 38.0, 14.0]),
     car("zest", [31.0, 43.0, 23.0, 33.0, 44.0, 15.0]),
     car("repo", [26.0, 38.0, 14.5, 24.0, 21.0, 11.0]),
-    car("comet", [36.0, 52.0, 22.0, 36.0, 34.0, 13.0]),
+    car("comet", [36.0, 52.0, 22.0, 36.0, 42.0, 14.0]),
+    car("kahuna", [27.0, 39.5, 16.5, 26.0, 27.0, 12.0]),
+    car("riptide", [28.0, 40.5, 21.5, 30.0, 32.0, 14.0]),
 ];
 
 /// A stretch of road as a player drives it: the car's speed follows its pedals.

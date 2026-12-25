@@ -43,6 +43,8 @@ fn main() {
         "chain",
         "clang",
         "ignite",
+        "thrown",
+        "geyser",
     ];
     for (kind, name) in kinds.iter().enumerate() {
         match *name {

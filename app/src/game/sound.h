@@ -36,6 +36,9 @@ enum {
     GAME_SOUND_CAR_SCRAPE_ON, // GAME_SOUND_OF_*
     GAME_SOUND_CAR_SUNK,      // 1: a wreck, in the sea
     GAME_SOUND_CAR_HORN,      // 1: as long as it is pressed
+    // Above 0: how far its wave is from where it started, m. Below 0: its whirlpool, and at -1
+    // it bursts.
+    GAME_SOUND_CAR_WATER,
     GAME_SOUND_CAR_SIZE,
 };
 

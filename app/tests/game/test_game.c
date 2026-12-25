@@ -1590,6 +1590,40 @@ static void test_sound_hears_the_tram(void) {
     fixture_free(f);
 }
 
+static void test_sound_hears_a_wave_and_a_whirlpool(void) {
+    fixture *f = fixture_driving();
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    const int water = GAME_HUD_SOUND + GAME_SOUND_CARS + GAME_SOUND_CAR_WATER;
+    run(f, 1.0f / 60.0f);
+    CHECK_NEAR(hud(f, water), 0.0, 0.0);
+    sim_car *car = &match->cars[0];
+    const struct {
+        uint8_t car;
+        int lasts;
+        float from, to; // one tick after it starts, and at its end
+    } specials[] = {
+        {CAR_KAHUNA, WAVE_TICKS, 0.4f, 32.0f},
+        {CAR_RIPTIDE, POOL_TICKS + 1, -0.01f, -0.99f},
+    };
+    for (int s = 0; s < 2; ++s) {
+        car->kind = specials[s].car;
+        car->special_left = (uint16_t)specials[s].lasts;
+        car->special_at = car->position;
+        run(f, 1.0f / 60.0f);
+        CHECK_NEAR(hud(f, water), specials[s].from, 0.05);
+        float last = 0.0f;
+        for (int i = 0; i < specials[s].lasts + 5; ++i) {
+            run(f, 1.0f / 60.0f);
+            float now = hud(f, water);
+            CHECK(now == 0.0f || fabsf(now) >= fabsf(last));
+            last = now != 0.0f ? now : last;
+        }
+        CHECK_NEAR(last, specials[s].to, 0.5);
+        CHECK_NEAR(hud(f, water), 0.0, 0.0);
+    }
+    fixture_free(f);
+}
+
 static void test_sound_knows_what_was_hit(void) {
     fixture *f = fixture_driving();
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
@@ -1694,6 +1728,7 @@ int main(void) {
     test_sound_hears_the_road_burn();
     test_sound_hears_the_wheel();
     test_sound_hears_the_tram();
+    test_sound_hears_a_wave_and_a_whirlpool();
     test_sound_knows_what_was_hit();
     test_sound_hears_the_rocket_behind_the_gum();
     return check_report();
