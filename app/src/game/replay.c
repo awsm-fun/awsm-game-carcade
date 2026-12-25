@@ -115,7 +115,7 @@ uint32_t replay_show(runtime_state *runtime, game_state *game, uint32_t settled)
     hud_send_events(runtime, &tell);
     for (uint32_t i = 0; i < ticks && i < STEPS_MAX; ++i) {
         game->time += STEP;
-        view_step(runtime, game, &draw, STEP);
+        view_step(runtime, game, &draw, settled, STEP);
         draw.count = 0;
     }
     cut_shots(runtime, shots, ticks);

@@ -8,10 +8,11 @@ surfaces: paint, glass, trim, metal, lamp, tail, and perhaps rust and badge.
 import math
 
 import bpy
+import numpy as np
 
 import livery
 from bundle import Mesh, unit
-from kit import from_blender, grid, lathe, occlude, shade, tube, two_sided
+from kit import Art, from_blender, grid, lathe, occlude, shade, tube, two_sided
 from layout import quat
 
 RUBBER, BLACK, GUNMETAL, CHROME = (0.028, 0.027, 0.028), (0.02, 0.02, 0.022), (0.20, 0.21, 0.23), (0.62, 0.62, 0.64)
@@ -208,6 +209,85 @@ def wreck(art, seed=11):
             out.colors.append(shade(burnt, 0.35 + 0.65 * c[0] if name == "paint" else 1.0))
         out.indices += [base + i for i in mesh.indices]
     return out
+
+
+def beaten(art, seed=3, dents=15):
+    """The same car after some hard hits: dents, scraped paint, one headlamp and one tail
+    lamp gone. What is stiffer than sheet metal is not in here."""
+    rng = np.random.default_rng(seed)
+    paint = art["paint"]
+    points, normals = np.array(paint.positions), np.array(paint.normals)
+    # Where one gets hit: on the flanks, the nose and the tail, and a little on top.
+    likely = np.where(points[:, 1] > 0.35, 1.0, 0.0) * np.where(normals[:, 1] > 0.6, 0.25, 1.0) * (normals[:, 1] > -0.2)
+    likely *= 0.3 + np.abs(points[:, 2]) / np.abs(points[:, 2]).max()
+    chosen = rng.choice(len(points), dents, replace=False, p=likely / likely.sum())
+    middles, ways = points[chosen], -normals[chosen]
+    radii, depths = rng.uniform(0.28, 0.60, dents), rng.uniform(0.09, 0.17, dents)
+
+    def pushed(at):
+        """How far each point moves, and how much of its paint is scraped off."""
+        move, scraped = np.zeros_like(at), np.zeros(len(at))
+        for middle, way, radius, depth in zip(middles, ways, radii, depths):
+            off = at - middle
+            near = np.clip(1.0 - (off ** 2).sum(1) / radius ** 2, 0.0, 1.0)
+            # Sheet metal folds: a dent has ridges, not just a hollow.
+            folds = 1.0 + 0.35 * np.sin(off @ np.array((17.0, 23.0, 14.0)) + 9.0 * middle[2])
+            move += (near ** 1.5 * depth * folds)[:, None] * way
+            scraped = np.maximum(scraped, near)
+        return move, scraped
+
+    out = Art()
+    for name in ("paint", "glass", "lamp", "tail"):
+        if name not in art.surfaces:
+            continue
+        mesh = art[name]
+        at, n = np.array(mesh.positions), np.array(mesh.normals)
+        move, scraped = pushed(at)
+        # A surface that is pushed unevenly also looks another way.
+        slope = np.stack([((pushed(at + step)[0] - pushed(at - step)[0]) * n).sum(1) / 0.02 for step in np.eye(3) * 0.01], 1)
+        turned = n - slope
+        turned /= np.linalg.norm(turned, axis=1)[:, None]
+        color = np.array(mesh.colors)
+        if name == "paint":
+            grain = 0.5 + 0.5 * np.sin(at @ np.array((31.0, 67.0, 9.0))) * np.sin(at @ np.array((-12.0, 41.0, 23.0)))
+            color = color * (1.0 - 0.75 * np.clip((scraped * (0.6 + 0.8 * grain) - 0.45) * 3.0, 0.0, 1.0))[:, None]
+        new = out[name]
+        new.positions, new.normals = [tuple(map(float, p)) for p in at + move], [tuple(map(float, p)) for p in turned]
+        new.colors, new.uvs, new.indices = [tuple(map(float, c)) for c in color], list(mesh.uvs), list(mesh.indices)
+    # Seen from behind, the tail lamp says the most.
+    for name, side in (("lamp", 1), ("tail", -1)):
+        if name in out.surfaces:
+            broken = Mesh()
+            whole = out[name]
+            keep = []
+            for t in range(0, len(whole.indices), 3):
+                corners = whole.indices[t:t + 3]
+                if all(whole.positions[i][0] * side > 0.12 for i in corners):
+                    broken.face([whole.positions[i] for i in corners], (0.35, 0.35, 0.35))
+                else:
+                    keep += corners
+            whole.indices = keep
+            out["glass"].add(broken)
+    return out
+
+
+def panel(color):
+    """A piece of bodywork that came off: bent, painted outside, bare inside."""
+    out = Mesh()
+    bend = lambda u, v: (0.42 * u, 0.05 + 0.10 * u * u + 0.05 * math.sin(3.0 * v + 2.0 * u), 0.30 * v * (1.0 - 0.2 * u))
+    steps = [i / 3 - 1 for i in range(7)]
+    for a, b in zip(steps, steps[1:]):
+        for c, d in zip(steps, steps[1:]):
+            dirt = 0.55 + 0.45 * math.sin(5 * a + 7 * c) ** 2
+            corners = [bend(a, c), bend(a, d), bend(b, d), bend(b, c)]
+            out.face(corners, shade(color, dirt))
+            out.face(corners[::-1], (0.08, 0.08, 0.085))
+    return out
+
+
+def bumper():
+    """Bent in the middle."""
+    return tube([(0.78 * u, 0.08, 0.20 * abs(u) - 0.05) for u in (-1, -0.7, -0.3, 0.05, 0.4, 0.75, 1)], 0.055, (0.55, 0.55, 0.57), 8)
 
 
 def coarse(mesh, size):

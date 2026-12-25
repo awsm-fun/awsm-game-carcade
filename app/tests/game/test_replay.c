@@ -30,11 +30,25 @@ static sim_event events[LIST_MAX]; // everything that is worth a cue
 static int event_count;
 static uint64_t last_hash;
 
+// How often a car got worse, by what it is then: beaten, or a wreck.
+typedef struct worse {
+    int beaten, wrecks;
+} worse;
+static worse real;
+
+static game_body body_of(int car) {
+    const sim_car *is = &sim_get()->cars[car];
+    return is->wrecked > 0                                           ? GAME_BODY_WRECK
+           : is->health < 0.5f * car_get_spec(is->kind)->health ? GAME_BODY_BEATEN
+                                                                     : GAME_BODY_WHOLE;
+}
+
 static void begin(void) {
     sim_start(&(sim_setup){.arena = ARENA_BOARDWALK, .seed = 5});
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
     for (int c = 0; c < SIM_CARS; ++c) {
-        match->cars[c].health = 25.0f; // so that there are wrecks
+        // So that there are wrecks, but nobody is beaten yet.
+        match->cars[c].health = 0.6f * car_get_spec(match->cars[c].kind)->health;
         // Everyone has three kinds, and all kinds are there.
         match->cars[c].weapon = SIM_WEAPON_ROCKET;
         match->cars[c].ammo[SIM_WEAPON_ROCKET] = 3;
@@ -50,6 +64,11 @@ static bool light(const sim_event *event) {
 static void play_the_truth(void) {
     begin();
     event_count = 0;
+    real = (worse){0};
+    game_body before[SIM_CARS];
+    for (int c = 0; c < SIM_CARS; ++c) {
+        before[c] = body_of(c);
+    }
     for (uint32_t t = 0; t < TICKS; ++t) {
         for (int c = 0; c < SIM_CARS; ++c) {
             // The last second is all quiet, so that everything can settle.
@@ -61,6 +80,12 @@ static void play_the_truth(void) {
             if (!light(&now.list[i])) {
                 events[event_count++] = now.list[i];
             }
+        }
+        for (int c = 0; c < SIM_CARS; ++c) {
+            game_body is = body_of(c);
+            real.wrecks += is > before[c] && is == GAME_BODY_WRECK ? 1 : 0;
+            real.beaten += is > before[c] && is == GAME_BODY_BEATEN ? 1 : 0;
+            before[c] = is;
         }
     }
     last_hash = sim_hash();
@@ -74,6 +99,7 @@ typedef struct cue {
 } cue;
 static cue cues[CUES_MAX];
 static int cue_count;
+static worse shown_worse; // how often parts came off
 
 static void collect(fixture *f, uint32_t tick) {
     bridge_record rec;
@@ -97,6 +123,7 @@ static fixture *fixture_new(void) {
     replay_begin();
     collect(f, 0);
     cue_count = 0;
+    shown_worse = (worse){0};
     return f;
 }
 
@@ -187,8 +214,21 @@ static uint32_t play(fixture *f, network net) {
         // A picture now and then, as on a slow or an uneven display.
         if (now % 5 != 2 || now >= TICKS) {
             f->runtime.step += 1;
+            const game_state *drawn = &f->runtime.game;
+            uint8_t before[SIM_CARS];
+            memcpy(before, drawn->shed, sizeof before);
+            int bit = drawn->next_bit;
             replay_show(&f->runtime, &f->runtime.game, settled);
             collect(f, game);
+            int parts = (drawn->next_bit - bit + GAME_BITS) % GAME_BITS;
+            for (int c = 0; c < SIM_CARS; ++c) {
+                // Not from a car that is better: that throws nothing.
+                bool worse_now = drawn->shed[c] > before[c];
+                shown_worse.wrecks += worse_now && drawn->shed[c] == GAME_BODY_WRECK ? 1 : 0;
+                shown_worse.beaten += worse_now && drawn->shed[c] == GAME_BODY_BEATEN ? 1 : 0;
+                parts -= !worse_now ? 0 : drawn->shed[c] == GAME_BODY_WRECK ? 6 : 2;
+            }
+            CHECK(parts == 0);
         }
     }
     CHECK(!replay_failed());
@@ -230,6 +270,12 @@ static void check_exactly(uint32_t mask) {
     CHECK(next >= cue_count);
 }
 
+// Parts come off once for each time a car really got worse.
+static void check_the_parts(void) {
+    CHECK(real.beaten > 2 && real.wrecks > 2);
+    CHECK(shown_worse.beaten == real.beaten && shown_worse.wrecks == real.wrecks);
+}
+
 // The guesses are right, and everything is still played again all the time: the
 // player doesn't notice.
 static void test_nothing_is_said_twice(void) {
@@ -239,6 +285,7 @@ static void test_nothing_is_said_twice(void) {
     CHECK(sim_hash() == last_hash);
     check_exactly(~SETTLED);
     check_exactly(SETTLED); // these come a little later than the rest
+    check_the_parts();
     fixture_free(f);
 }
 
@@ -250,6 +297,7 @@ static void test_wrong_guesses(network net) {
     CHECK(sim_hash() == last_hash);
     // ...the same wrecks and points, and not a single one that wasn't...
     check_exactly(SETTLED);
+    check_the_parts();
     // ...and everything else that happened was said, too. A little more than that
     // was: what was guessed wrong can't be taken back.
     int extra = 0;

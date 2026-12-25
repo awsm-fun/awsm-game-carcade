@@ -57,7 +57,10 @@ enum {
     GAME_SKIDS = 150, // two metres of rubber each
     SLOT_EFFECTS = SLOT_SKIDS + GAME_SKIDS,
     GAME_EFFECTS = 96, // blasts, puffs and tracers at once
-    GAME_SLOT_COUNT = SLOT_EFFECTS + GAME_EFFECTS,
+    SLOT_BITS = SLOT_EFFECTS + GAME_EFFECTS,
+    GAME_BITS = 24,                        // what came off the cars
+    SLOT_FITTINGS = SLOT_BITS + GAME_BITS, // a car's metal and trim, which never dent
+    GAME_SLOT_COUNT = SLOT_FITTINGS + SIM_CARS,
 };
 
 // ── State ──────────────────────────────────────────────────────────────────
@@ -69,6 +72,21 @@ typedef struct game_effect {
     vec3 position, step;
     quat rotation;
 } game_effect;
+
+// What came off a car: a panel, a bumper, a wheel. See bits.h.
+typedef struct game_bit {
+    uint16_t left; // steps until it is gone, 0: it already is
+    bool rests;
+    bool round;       // a wheel: it comes to lie on its side
+    float reach;      // m, from its middle to its edge, while it tumbles,
+    float half_thick; // and to the ground when it lies there
+    vec3 bed;         // where it lies in the end,
+    quat lies;        // and how
+    vec3 position, velocity;
+    vec3 axis;  // what it tumbles around,
+    float spin; // rad/s
+    quat rotation;
+} game_bit;
 
 // The rubber a sliding tyre leaves.
 typedef struct game_skid {
@@ -105,6 +123,9 @@ typedef struct game_run {
     game_tally before[SIM_CARS]; // what everyone had when the boss came
 } game_run;
 
+// How a car looks.
+typedef enum game_body { GAME_BODY_WHOLE, GAME_BODY_BEATEN, GAME_BODY_WRECK } game_body;
+
 typedef struct game_state {
     int screen; // game_screen
     int match;  // how many so far
@@ -131,11 +152,18 @@ typedef struct game_state {
 
     game_effect effects[GAME_EFFECTS];
     int next_effect;
+    game_bit bits[GAME_BITS];
+    int next_bit;
     game_skid skids[SIM_CARS][SIM_WHEELS];
     uint16_t skid_left[GAME_SKIDS]; // steps until it is gone
     int next_skid;
     // What each slot shows now, or 0: a kind, plus one.
-    uint8_t shown_shots[SIM_SHOTS], shown_pickups[SIM_PICKUPS], shown_wrecks[SIM_CARS];
+    uint8_t shown_shots[SIM_SHOTS], shown_pickups[SIM_PICKUPS];
+    uint8_t shown_bodies[SIM_CARS]; // game_body
+    // How it looked when parts last came off or it was repaired, and since which tick it has
+    // looked different, or 0. See shed() in view.c.
+    uint8_t shed[SIM_CARS];
+    uint32_t shed_waits[SIM_CARS];
     uint8_t shown_burns[SIM_CARS];
     bool shown_shields[SIM_CARS], shown_turbos[SIM_CARS], shown_gummed[SIM_CARS], shown_crown;
     uint8_t shown_ropes[SIM_CARS]; // 1: a rope, 2: a chain

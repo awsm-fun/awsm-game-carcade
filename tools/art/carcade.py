@@ -64,7 +64,8 @@ def picture(scene, name, kind):
 
 
 def cars(scene, shader):
-    """Every car: four in their seats' paint, a burnt one, a wheel, and the turbo's flames."""
+    """Every car: whole and beaten in the four seats' paint, its fittings, a burnt one, a
+    wheel, and the turbo's flames."""
     glow = lambda strength: {"shader": shader["glow"], "uniforms": {"strength": ("f32", strength)}, "shadow": False}
     parts = {
         "trim": {"roughness": 0.55},
@@ -76,19 +77,25 @@ def cars(scene, shader):
     for model in CARS:
         kind = model.__name__
         art = coach.finish(model.car(), getattr(model, "LAY", None))
-        for seat in range(4):
-            name = f"car_{kind}_{seat + 1}"
-            scene.group(name, template=True)
-            # The four liveries fit every car: each says how they lie on it (LAY).
-            scene.mesh("paint", art["paint"], group=name, metallic=1.0, roughness=1.0, normal_scale=0.8,
-                       base_color_texture=picture(scene, f"livery_{seat + 1}_color", "albedo"),
-                       normal_texture=picture(scene, "livery_normal", "normal"),
-                       metallic_roughness_texture=picture(scene, "livery_surface", "metallic_roughness"),
-                       occlusion_texture=picture(scene, "livery_surface", "metallic_roughness"),
-                       extensions={"clearcoat": {"factor": 1.0, "roughness_factor": 0.05}})
-            for part, look in parts.items():
-                if part in art.surfaces:
-                    scene.mesh(part, art[part], group=name, **look)
+        for state, body in (("car", art), ("beaten", coach.beaten(art))):
+            for seat in range(4):
+                name = f"{state}_{kind}_{seat + 1}"
+                scene.group(name, template=True)
+                # The four liveries fit every car: each says how they lie on it (LAY).
+                scene.mesh("paint", body["paint"], group=name, metallic=1.0, roughness=1.0, normal_scale=0.8,
+                           base_color_texture=picture(scene, f"livery_{seat + 1}_color", "albedo"),
+                           normal_texture=picture(scene, "livery_normal", "normal"),
+                           metallic_roughness_texture=picture(scene, "livery_surface", "metallic_roughness"),
+                           occlusion_texture=picture(scene, "livery_surface", "metallic_roughness"),
+                           extensions={"clearcoat": {"factor": 1.0, "roughness_factor": 0.05}})
+                for part in ("glass", "lamp", "tail"):
+                    if part in body.surfaces:
+                        scene.mesh(part, body[part], group=name, **parts[part])
+        # What never dents is one node for all of these.
+        scene.group(f"fittings_{kind}", template=True)
+        for part in ("trim", "metal", "rust"):
+            if part in art.surfaces:
+                scene.mesh(part, art[part], group=f"fittings_{kind}", **parts[part])
         wreck = coach.wreck(art)
         if hasattr(model, "COARSE"):
             wreck = coach.coarse(wreck, model.COARSE)
@@ -100,6 +107,11 @@ def cars(scene, shader):
         scene.mesh(f"fx_turbo_{kind}", things.turbo(model.PIPES, **getattr(model, "FLAMES", {})), template=True, **glow(9.0))
         for name, one in (("car", art), ("wheel", wheel)):
             print(kind, name, sum(len(m.indices) // 3 for m in one.surfaces.values()), "triangles")
+
+    # What comes off when they are hit hard.
+    for seat, (base, *_) in enumerate(coach.livery.SEATS):
+        scene.mesh(f"bit_panel_{seat + 1}", coach.panel(base), template=True, roughness=0.35, double_sided=True)
+    scene.mesh("bit_bumper", coach.bumper(), template=True, metallic=1.0, roughness=0.3)
 
     for name, art in (("lid_stretch", stretch.lid()), ("jaw_mulch", mulch.jaw())):
         scene.group(name, template=True)

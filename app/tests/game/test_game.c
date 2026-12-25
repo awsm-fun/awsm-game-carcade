@@ -87,6 +87,7 @@ static void test_everything_that_moves_is_drawn(void) {
     run(f, 0.5f);
     for (int c = 0; c < SIM_CARS; ++c) {
         CHECK_NEAR(slot_position(f, SLOT_CARS + c).x, match->cars[c].position.x, 0.0);
+        CHECK_NEAR(slot_position(f, SLOT_FITTINGS + c).x, match->cars[c].position.x, 0.0);
         for (int w = 0; w < SIM_WHEELS; ++w) {
             // Standing still, the bottom of a wheel is where the ground is.
             const car_spec *spec = car_get_spec(match->cars[c].kind);
@@ -591,7 +592,7 @@ static void test_shooting(void) {
     CHECK(f->outbox.cues_by_id[SIM_EVENT_SHOT] == 1);
     // And everything that flew is gone again.
     run(f, 6.0f);
-    for (uint32_t i = SLOT_SHOTS; i < GAME_SLOT_COUNT; ++i) {
+    for (uint32_t i = SLOT_SHOTS; i < SLOT_FITTINGS; ++i) {
         bool flies = i < SLOT_PICKUPS || i >= SLOT_EFFECTS;
         CHECK(!flies || !runtime_get_slot(&f->runtime, i)->active);
     }
@@ -853,6 +854,76 @@ static void test_the_cameras_taste(void) {
     CHECK_NEAR(taste->further, 0.4f, 0.001f);
     CHECK_NEAR(taste->higher, -0.2f, 0.001f);
     CHECK(taste->steady && taste->reversed);
+    fixture_free(f);
+}
+
+// How many loose parts are in the picture.
+static int loose_parts(const fixture *f) {
+    int count = 0;
+    for (int i = 0; i < GAME_BITS; ++i) {
+        count += runtime_get_slot(&f->runtime, (uint32_t)(SLOT_BITS + i))->active ? 1 : 0;
+    }
+    return count;
+}
+
+// One can read from a car's body how it is doing, and what comes off lies about for a while.
+static void test_a_beaten_car(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    match->phase = SIM_PHASE_COUNTDOWN; // nobody shoots
+    match->clock = 60 * SIM_HZ;
+    float whole = car_get_spec(match->cars[0].kind)->health;
+    CHECK(f->runtime.game.shown_bodies[0] == GAME_BODY_WHOLE && loose_parts(f) == 0);
+    match->cars[0].health = 0.45f * whole;
+    run(f, 0.05f);
+    CHECK(f->runtime.game.shown_bodies[0] == GAME_BODY_BEATEN && loose_parts(f) == 2);
+    // They come down on the pier, and lie on it.
+    run(f, 4.0f);
+    for (int i = 0; i < 2; ++i) {
+        const game_bit *bit = &f->runtime.game.bits[i];
+        CHECK(bit->rests && bit->position.y > -0.2f && bit->position.y < 3.0f);
+    }
+    // Repaired: as new, and nothing comes off.
+    match->cars[0].health = whole;
+    run(f, 0.05f);
+    CHECK(f->runtime.game.shown_bodies[0] == GAME_BODY_WHOLE && loose_parts(f) == 2);
+    match->cars[0].wrecked = 1000; // it stays where it is
+    run(f, 0.05f);
+    CHECK(f->runtime.game.shown_bodies[0] == GAME_BODY_WRECK && loose_parts(f) == 8);
+    CHECK(!runtime_get_slot(&f->runtime, SLOT_FITTINGS)->active); // burnt with the rest
+    CHECK(runtime_get_slot(&f->runtime, SLOT_FITTINGS + 1)->active);
+    // Its wheels end up on their sides, half their width above what they lie on.
+    run(f, 4.5f);
+    int wheels = 0;
+    for (int i = 2; i < 8; ++i) {
+        const game_bit *bit = &f->runtime.game.bits[i];
+        if (!bit->round || !bit->rests) {
+            continue;
+        }
+        wheels += 1;
+        const runtime_slot *drawn = runtime_get_slot(&f->runtime, (uint32_t)(SLOT_BITS + i));
+        vec3 axle = quat_rotate(drawn->rotation, (vec3){1.0f, 0.0f, 0.0f});
+        float down = 1.0f;
+        b3Vec3 up, from = {drawn->position.x, drawn->position.y, drawn->position.z};
+        CHECK(sim_look(from, (b3Vec3){0.0f, -1.0f, 0.0f}, &down, &up));
+        CHECK(fabsf(axle.x * up.x + axle.y * up.y + axle.z * up.z) > 0.999f);
+        CHECK_NEAR(down * up.y, 0.5f * car_get_spec(match->cars[0].kind)->wheel_width, 0.01);
+    }
+    CHECK(wheels == 2);
+    run(f, 9.0f);
+    CHECK(loose_parts(f) == 0);
+    // A new match starts clean.
+    match->cars[0].wrecked = 0;
+    match->cars[0].health = whole;
+    run(f, 0.05f);
+    match->cars[0].wrecked = 100;
+    run(f, 0.05f);
+    CHECK(loose_parts(f) > 0);
+    headless_menu(f->bridge, GAME_MENU_RESTART, 0);
+    run(f, 0.05f);
+    CHECK(loose_parts(f) == 0);
     fixture_free(f);
 }
 
@@ -1389,6 +1460,7 @@ int main(void) {
     test_over_the_tram();
     test_the_cameras_taste();
     test_circles();
+    test_a_beaten_car();
     test_settings();
     test_the_garage();
     test_the_camera_looks_at_who_did_it();
