@@ -474,7 +474,7 @@ typedef struct sim_match {
     b3BodyId tram;      // null: there is none in this arena
     b3BodyId magnet;    // the crane's; the same
     uint8_t crane_mark; // which one it takes from, this time
-    bool crane_rests;   // it stands still, in the garage
+    bool crane_rests;   // it stands still, in the garage, and there is no storm either
     sim_held held[SIM_HELD];
     int8_t bolt; // whom the lightning is on, -1: the tower, -2: it isn't there. See storm.h
 } sim_match;
@@ -487,7 +487,8 @@ typedef struct sim_setup {
     uint32_t length; // ticks; 0: no countdown, no clock, no end
     uint8_t boss;    // SIM_BOSS_*
     // Only for the garage: where each car starts, null for the arena's own places, and whether
-    // the special moves are ready at once. The crane rests then: it would come for them.
+    // the special moves are ready at once. The crane and the storm rest then: they would
+    // come for them.
     const arena_place *places;
     bool ready;
 } sim_setup;

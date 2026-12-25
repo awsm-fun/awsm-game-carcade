@@ -1,7 +1,7 @@
 // hud.js — what lies over the picture during a match: health, turbo, weapons,
 // scores, the clock, marks on the rivals, and short loud words for what just
 // happened. It reads the game's numbers (layout.js) and never decides anything.
-import { BOSS, CAR, CUE, EVENT, HUD, PHASE, PICKUP, WHEEL } from './layout.js';
+import { ARENA, BOSS, CAR, CUE, EVENT, HUD, PHASE, PICKUP, WHEEL } from './layout.js';
 import { arenaName } from './settings.js';
 
 // Who sits where: a colour and a shape, so that nobody depends on colour alone.
@@ -24,6 +24,7 @@ const WEAPON_ICONS = [
 ];
 // How a rival was wrecked (sim_how).
 const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the deep', 'pipped', 'hooked', 'flattened', 'fried', 'wheeled away', 'met the tram', 'wiped out', 'pulled under', 'celebrated', 'compacted', 'struck down'];
+const FELL = HOW.indexOf('into the deep');
 // Who waits at the end of an arena, in the order of SIM_BOSS_*: how often it must be
 // hit, what to say then, and what helps whoever doesn't find out how.
 export const BOSSES = [
@@ -404,7 +405,7 @@ export class MatchHud {
         }
         break;
       case EVENT.WRECK: {
-        const how = HOW[value] ?? 'wrecked';
+        const how = value === FELL && hud[HUD.ARENA] === ARENA.GLADEPORT ? 'into the mud' : (HOW[value] ?? 'wrecked');
         if (who === me) {
           this.shout('Wrecked', 'bad', 2200, other >= 0 ? `by ${nameOf(hud, other)}` : how);
         } else if (other === me) {

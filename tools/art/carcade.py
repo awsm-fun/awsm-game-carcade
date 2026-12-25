@@ -304,12 +304,39 @@ def drydock():
 def airport():
     scene = Scene("gladeport", storm_light.settings())
     storm_light.light(scene)
-    shader = shaders.add(scene)
-    art = airfield.build()
-    shaded(art)
-    for name, mesh in solid(art).items():
-        scene.mesh(f"field_{name}", mesh, roughness=0.8)
+    shader = shaders.add(scene) | shaders.add_weather(scene)
+    art, far = airfield.build(), airfield.far_away()
+    shaded(art, floor=0.25)
+    near = solid(art)
+
+    # Wet from the rain, but not so much that a car's paint is lost in it.
+    scene.mesh("field_asphalt", near["asphalt"], **{**surface(scene, "asphalt", 6.0, 0.6), "roughness": 0.70})
+    scene.mesh("field_concrete", near["concrete"], **{**surface(scene, "concrete", 5.0, 0.9), "roughness": 0.80})
+    scene.mesh("field_plaster", near["plaster"], **surface(scene, "concrete", 6.0, 0.5))
+    scene.mesh("field_ribbed", near["ribbed"], **surface(scene, "ribbed", 2.6, 1.0))
+    scene.mesh("field_steel", near["steel"], **surface(scene, "paint", 3.0, 0.5, worn=False))
+    scene.mesh("field_paint", near["paint"], **surface(scene, "paint", 3.0, 0.3))
+    scene.mesh("field_skin", near["skin"], metallic=0.85, roughness=0.36)
+    scene.mesh("field_metal", near["metal"], metallic=1.0, roughness=0.4)
+    scene.mesh("field_glass", near["glass"], roughness=0.08)
+    scene.mesh("field_earth", near["earth"], **{**surface(scene, "asphalt", 4.0, 1.6, wet=0.5), "roughness": 0.95})
+    scene.mesh("field_matte", together(near, MATTE), roughness=0.92)
+    scene.mesh("field_lit", near["lit"], **glowing(shader, 1.3))
+    scene.mesh("field_glow", art["glow"], **glowing(shader, 2.6))
+    scene.mesh("field_lamp", near["lamp"], shader=shader["alive"], uniforms={"lamp": ("f32", 14.0)}, shadow=False)
+    scene.mesh("field_rubber", airfield.old_rubber(), shader=shader["skid"], uniforms={"age": ("f32", 0.35)}, shadow=False)
+    scene.mesh("swamp", together(far.surfaces, ("plain",)), roughness=1.0, shadow=False)
+    scene.mesh("far_lights", far["glow"], **glowing(shader, 5.0))
+    scene.mesh("mud", airfield.mud(), shader=shader["mud"], shadow=False)
+    scene.mesh("reeds", airfield.reeds(), shader=shader["reeds"], shadow=False)
+
+    scene.mesh("rain", airfield.rain(), template=True, shader=shader["rain"], shadow=False)
     scene.mesh("windsock", airfield.sock(), template=True, roughness=0.8)
+    for name, part in (("mud_jaws", airfield.jaws()), ("mud_eyes", airfield.eyes())):
+        scene.group(name, template=True)
+        for kind, mesh in part.surfaces.items():
+            scene.mesh(kind, mesh, group=name, **(glowing(shader, 5.0) if kind == "glow" else {"roughness": 0.30}))
+    things.effects(scene, shader, airfield.EFFECTS, storm_light.SMOKE)
 
     match(scene, shader, storm_light.SMOKE)
     scene.camera((30, 6, -50), -20, -8)

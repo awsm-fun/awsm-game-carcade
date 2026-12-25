@@ -1,11 +1,12 @@
-"""Gladeport's light. For now it borrows the Drydock's sky, darker: a low sun under a
-storm that is coming in.
+"""Gladeport's light: the last of the sun, straight down the runway, under a storm that is
+nearly here. The sky's files come from `bake_sky.sh storm`.
 """
 
 from bundle import floats
 from golden_hour import SKY
+from storm_sky import SUN_UP, SUN_YAW
 
-SMOKE = (0.090, 0.095, 0.090), (0.420, 0.370, 0.270)  # its dark and its light side
+SMOKE = (0.075, 0.085, 0.080), (0.520, 0.390, 0.240)  # its dark and its light side
 
 
 def settings():
@@ -15,11 +16,15 @@ def settings():
             "atlas_size": 4096, "evsm_atlas_size": 1024,
         },
         "post_process": {
-            "tonemapping": "aces", "exposure": -1.1, "bloom": True, "bloom_threshold": 1.2, "bloom_knee": 0.5,
-            "bloom_intensity": 0.2, "bloom_scatter": 0.72,
+            "tonemapping": "aces", "exposure": 0.55, "bloom": True, "bloom_threshold": 1.4, "bloom_knee": 0.5,
+            "bloom_intensity": 0.18, "bloom_scatter": 0.72,
             "atmosphere": {
-                "mode": "fog", "color": floats((0.330, 0.350, 0.300)), "density": 0.0035,
-                "base_height": -5.0, "height_falloff": 0.040,
+                "mode": "fog", "color": floats((0.072, 0.098, 0.080)), "density": 0.0052,
+                "base_height": -4.0, "height_falloff": 0.035,
+            },
+            "ssr": {
+                "enabled": True, "intensity": 0.8, "max_distance": 40.0, "thickness": 0.6, "max_steps": 24,
+                "spread_cutoff": 0.45, "edge_fade": 0.08, "resolution_scale": 0.5,
             },
         },
     }
@@ -28,7 +33,9 @@ def settings():
 def light(scene):
     ktx = lambda name: {"ktx": {"asset_id": scene.file(name, SKY / f"{name}.ktx2")}}
     scene.settings["environment"] = {
-        "skybox": ktx("white_sky"), "specular": ktx("white_reflections"), "irradiance": ktx("white_light"),
+        "skybox": ktx("storm_sky"), "specular": ktx("storm_reflections"), "irradiance": ktx("storm_light"),
     }
-    scene.sun(-70, 16, (1.0, 0.70, 0.36), 14.0, resolution=2048, max_distance=90.0, cascade_count=2,
+    scene.sun(SUN_YAW, SUN_UP, (1.0, 0.60, 0.26), 9.0, resolution=2048, max_distance=90.0, cascade_count=2,
               cascade_split_lambda=0.75)
+    # The lightning. Dark until the game makes it flash.
+    scene.sun(40, 62, (0.72, 0.84, 1.0), 0.0, name="flash", cast=False)

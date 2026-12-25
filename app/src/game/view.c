@@ -3,6 +3,7 @@
 #include "game/view.h"
 #include "game/claw_view.h"
 #include "game/runaway_view.h"
+#include "game/storm_view.h"
 
 #include <math.h>
 
@@ -325,37 +326,6 @@ static void begin_crane(runtime_state *runtime) {
     runtime_release_slot(runtime, SLOT_MARK);
 }
 
-// The tops of the windsocks' poles.
-static const vec3 SOCKS[GAME_SOCKS] = {
-    {33.0f, 5.0f, -30.0f}, {-30.0f, 5.0f, 15.0f}, {11.0f, 10.0f, 45.0f}};
-
-// They hang down when it is calm, turn when a storm is announced, and stand out when it
-// blows.
-static void step_storm(runtime_state *runtime, game_state *game, bool teleport) {
-    storm_now now;
-    if (!storm_look(sim_get(), &now)) {
-        return;
-    }
-    float full = now.blows ? 1.0f : now.warns ? 0.45f : 0.1f;
-    game->wind = teleport ? full : game->wind + 0.04f * (full - game->wind);
-    float turn = atan2f(now.way.x, now.way.z);
-    float beat = (float)(sim_get()->tick % 628) * 0.1f; // round after ten beats
-    for (int i = 0; i < GAME_SOCKS; ++i) {
-        float sway = 0.16f * game->wind * sinf(beat + 2.0f * (float)i);
-        float hangs = 1.45f * (1.0f - game->wind) + 0.5f * sway;
-        quat rotation = quat_mul(quat_from_axis_angle((vec3){0.0f, 1.0f, 0.0f}, turn + sway),
-                                 quat_from_axis_angle((vec3){1.0f, 0.0f, 0.0f}, hangs));
-        runtime_set_pose(runtime, (uint32_t)(SLOT_SOCKS + i), SOCKS[i], rotation, teleport);
-    }
-}
-
-static void begin_storm(runtime_state *runtime) {
-    for (int i = 0; i < GAME_SOCKS; ++i) {
-        runtime_spawn_node(runtime, (uint32_t)(SLOT_SOCKS + i), "windsock", SOCKS[i],
-                           quat_identity());
-    }
-}
-
 // What moves in an arena besides the match.
 static void step_scenery(runtime_state *runtime, game_state *game, bool teleport) {
     if (sim_get()->arena == ARENA_BOARDWALK) {
@@ -367,7 +337,7 @@ static void step_scenery(runtime_state *runtime, game_state *game, bool teleport
             step_runaway(runtime, game);
         }
         step_crane(runtime, teleport);
-        step_storm(runtime, game, teleport);
+        storm_step(runtime, game, teleport);
     }
 }
 
@@ -448,7 +418,7 @@ void view_begin(runtime_state *runtime, game_state *game) {
     } else if (match->arena == ARENA_DRYDOCK) {
         begin_crane(runtime);
     } else if (match->arena == ARENA_GLADEPORT) {
-        begin_storm(runtime);
+        storm_begin(runtime, game);
     }
     step_scenery(runtime, game, true);
 }
@@ -911,8 +881,10 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
             if ((int)event->value != SIM_BY_FALL || arena_get_spec(match->arena)->dry) {
                 add_puff(runtime, game, "fx_blast", to_vec3(event->where), 1.7f, 120);
             } else {
-                add_puff(runtime, game, "fx_splash",
-                         (vec3){event->where.x, water(), event->where.z}, 1.5f, 80);
+                vec3 in = {event->where.x, water(), event->where.z};
+                bool mud = match->arena == ARENA_GLADEPORT;
+                add_puff(runtime, game, mud ? "fx_mud" : "fx_splash", in, 1.5f, 80);
+                storm_feed(game, event->car);
             }
             if (mine) {
                 game->killer = event->other;
@@ -925,6 +897,7 @@ static void read_events(runtime_state *runtime, game_state *game, const sim_even
             break;
         case SIM_EVENT_BOLT: {
             add_bolt(runtime, game, event->where, 36.0f);
+            storm_flash(game);
             add_puff(runtime, game, "fx_blast", to_vec3(event->where), 1.2f, 40);
             float far = b3Distance(event->where, match->cars[game->me].position);
             shake = clampf(1.0f - far / 60.0f, 0.1f, 1.0f);

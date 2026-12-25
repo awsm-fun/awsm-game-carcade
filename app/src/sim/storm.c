@@ -26,7 +26,8 @@ static bool look_at_tick(const arena_storm *storm, uint32_t tick, storm_now *now
 }
 
 bool storm_look(const sim_match *m, storm_now *now) {
-    return look_at_tick(&arena_get_spec(m->arena)->storm, m->tick, now);
+    // In the garage it stays calm: it would announce a storm that never comes.
+    return !m->crane_rests && look_at_tick(&arena_get_spec(m->arena)->storm, m->tick, now);
 }
 
 static int find_highest(const sim_match *m) {

@@ -345,6 +345,146 @@ return OpaqueShadingOutput(c * sample_ibl_diffuse(vec3<f32>(0.0, 1.0, 0.0)) * 1.
 """
 
 
+# ── Gladeport's weather. The game says how the wind blows: `wind_x`, `wind_z`, 0 .. 1 ──
+#
+# Reeds and grass: uv.y is how far above its foot a corner is, in metres.
+REEDS_VERTEX = """
+let m = input.material;
+let time = input.globals.time;
+let p = input.position;
+let high = input.uv[0].y;
+let wind = vec2<f32>(m.wind_x, m.wind_z);
+// Gusts run over the field, and everything shivers a little by itself.
+let gust = 0.5 + 0.5 * sin(dot(p.xz, wind) * 0.45 - time * 5.0 + sin(p.x * 0.31 + p.z * 0.17) * 1.5);
+let shiver = vec2<f32>(sin(time * 1.3 + p.x * 0.7 + p.z * 0.3), sin(time * 1.1 + p.z * 0.8)) * 0.07;
+let bend = (wind * (0.50 + 0.38 * gust + 0.07 * sin(time * 13.0 + p.x * 7.0 + p.z * 5.0)) + shiver) * high;
+return VertexDisplaceOutput(p + vec3<f32>(bend.x, -0.45 * dot(bend, bend) / max(high, 0.1), bend.y), input.normal, input.tangent);
+"""
+
+REEDS = """
+let c = material_vertex_color(input, 0u).rgb;
+let v = input.surface_to_camera;
+var light = sample_ibl_diffuse(vec3<f32>(0.0, 1.0, 0.0));
+let info = get_lights_info();
+for (var i = 0u; i < info.n_lights; i = i + 1u) {
+    let s = light_sample(get_light(i), vec3<f32>(0.0, 1.0, 0.0), input.world_position);
+    // The sun shines through the leaves.
+    light += s.radiance * (0.10 + 0.22 * pow(max(dot(-v, s.light_dir), 0.0), 3.0));
+}
+return OpaqueShadingOutput(c * light, 1.0);
+"""
+
+# Rain in a box around the camera. A square's normal says where its drop is in the box, its
+# uv which corner it is. The drops stand in the world and only the box moves: the game puts
+# it down in steps as long as itself, and says where in it the camera is (`at`), how far the
+# wind has carried them (`gone`), and the streak that a drop draws (`go`).
+RAIN_VERTEX = """
+let m = input.material;
+let time = input.globals.time;
+let box = 28.0;
+let dice = input.normal * 0.5 + 0.5;
+let corner = input.uv[0];
+let leaf = input.position.y;
+let eye = vec3<f32>(m.at_x, m.at_y, m.at_z);
+let sinks = mix(17.0 + 5.0 * dice.x, 1.2, leaf);
+let p = dice * box + vec3<f32>(m.gone_x, -time * sinks, m.gone_z) - eye;
+let at = p - box * floor(p / box + 0.5) + eye;
+let to_eye = eye - at;
+let away = length(to_eye);
+var along = vec3<f32>(m.go_x, m.go_y, m.go_z);
+var wide = 0.004 + 0.0011 * away;
+if (leaf > 0.0) {
+    let turn = time * (5.0 + 6.0 * dice.x) + dice.y * 40.0;
+    along = vec3<f32>(cos(turn), sin(turn * 0.7), sin(turn)) * 0.10;
+    wide = 0.035;
+}
+let across = normalize(cross(along, to_eye) + vec3<f32>(0.0001, 0.0, 0.0));
+let shown = step(dice.z * 0.999, m.amount) * step(1.6, away) * step(leaf * 0.3, m.amount);
+return VertexDisplaceOutput(at + (along * (corner.y - 0.5) + across * (corner.x - 0.5) * wide) * shown, input.normal, input.tangent);
+"""
+
+RAIN = """
+let c = material_vertex_color(input, 0u).rgb;
+let uv = material_uv(input, 0u);
+let away = length(camera_from_raw(camera_raw).position - input.world_position);
+if (c.r > 0.5) { return TransparentShadingOutput(vec4<f32>(vec3<f32>(0.05, 0.045, 0.018), 0.9)); }
+let left = pow(sin(3.1416 * clamp(uv.y, 0.0, 1.0)), 0.7) * smoothstep(1.6, 4.0, away) * (1.0 - smoothstep(9.0, 14.0, away)) * 0.34;
+// Grey, and gold towards the sun (storm_sky.py).
+let light = vec3<f32>(0.20, 0.23, 0.22) + vec3<f32>(1.30, 0.70, 0.26) * pow(max(dot(-input.surface_to_camera, vec3<f32>(-0.927, 0.225, 0.301)), 0.0), 6.0);
+return TransparentShadingOutput(vec4<f32>(light * left, left * 0.55));
+"""
+
+# Mud that swallows cars: black and smooth where it is wet, with a green skin on it, and
+# rings where the rain falls.
+MUD = """
+let t = frame_globals_from_raw(frame_globals_raw).time;
+let p = input.world_position.xz;
+let v = input.surface_to_camera;
+let away = length(camera_from_raw(camera_raw).position - input.world_position);
+var skin = 0.0;
+var q = p * 0.22 + vec2<f32>(t * 0.012, 0.0);
+var weight = 0.5;
+for (var i = 0; i < 4; i = i + 1) {
+    let cell = floor(q);
+    let f = fract(q);
+    let u = f * f * (3.0 - 2.0 * f);
+    let k = vec2<f32>(127.1, 311.7);
+    let h = fract(sin(vec4<f32>(dot(cell, k), dot(cell + vec2<f32>(1.0, 0.0), k), dot(cell + vec2<f32>(0.0, 1.0), k), dot(cell + 1.0, k))) * 43758.5453);
+    skin += weight * mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
+    q = vec2<f32>(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8) * 2.3 + 5.1;
+    weight *= 0.55;
+}
+let green = smoothstep(0.50, 0.60, skin);
+let thick = smoothstep(0.42, 0.50, skin) * (1.0 - green);
+var slope = vec2<f32>(sin(p.x * 0.9 + t * 0.6 + skin * 7.0), sin(p.y * 1.1 - t * 0.5 + skin * 6.0)) * 0.012;
+// Rings: one drop in each cell, again and again.
+let near = 1.0 - smoothstep(14.0, 34.0, away);
+if (near > 0.0) {
+    for (var i = 0; i < 2; i = i + 1) {
+        let g = p * array<f32, 2>(1.1, 1.7)[i] + f32(i) * 0.37;
+        let cell = floor(g);
+        let dice = fract(sin(vec3<f32>(dot(cell, vec2<f32>(12.99, 78.23)), dot(cell, vec2<f32>(39.35, 11.14)), dot(cell, vec2<f32>(73.16, 52.24)))) * 43758.5453);
+        let age = fract(t * 0.8 + dice.z);
+        let d = fract(g) - 0.3 - 0.4 * dice.xy;
+        let far = length(d);
+        slope += d / max(far, 0.01) * sin((far - age * 0.42) * 46.0) * smoothstep(0.07, 0.0, abs(far - age * 0.42)) * (1.0 - age) * 0.22 * near;
+    }
+}
+let n = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
+let facing = max(dot(n, v), 0.02);
+let rough = mix(0.10, 0.75, max(green, thick * 0.6));
+var bounce = reflect(-v, n);
+bounce.y = abs(bounce.y);
+let sky = sample_ibl_specular(bounce, rough);
+var color = mix(mix(vec3<f32>(0.016, 0.012, 0.006), vec3<f32>(0.040, 0.028, 0.013), thick), vec3<f32>(0.030, 0.052, 0.010) * (0.5 + skin * 0.9), green);
+var light = sample_ibl_diffuse(vec3<f32>(0.0, 1.0, 0.0));
+var glint = vec3<f32>(0.0);
+let info = get_lights_info();
+for (var i = 0u; i < info.n_lights; i = i + 1u) {
+    let s = light_sample(get_light(i), n, input.world_position);
+    light += s.radiance * s.n_dot_l * 0.32;
+    let a = rough * rough + 0.004;
+    let nh = max(dot(n, normalize(s.light_dir + v)), 0.0);
+    let d = nh * nh * (a * a - 1.0) + 1.0;
+    glint += s.radiance * s.n_dot_l * min(a * a / (3.14159 * d * d), 14.0) * 0.03 * (1.0 - green);
+}
+// Mud isn't water: seen flatly it still stays dark, so that nobody takes it for ground.
+let mirror = (0.03 + 0.42 * pow(1.0 - facing, 5.0)) * mix(1.0, 0.25, max(green, thick * 0.7));
+return OpaqueShadingOutput(color * light * (1.0 - mirror) + sky * mirror + glint, 1.0);
+"""
+
+
+def add_weather(scene):
+    lit = ["vertex_color", "ibl", "camera", "frame_globals"]
+    zeros = lambda names: [(name, "f32", 0.0) for name in names.split()]
+    return {
+        "reeds": scene.shader("reeds", REEDS, zeros("wind_x wind_z"), lit, ["view_dir"], double_sided=True, vertex=REEDS_VERTEX),
+        "rain": scene.shader("rain", RAIN, zeros("at_x at_y at_z gone_x gone_z go_x go_y go_z amount"), ["vertex_color", "textures", "camera", "frame_globals"], ["view_dir"],
+                             alpha="blend", double_sided=True, vertex=RAIN_VERTEX),
+        "mud": scene.shader("mud", MUD, (), ["ibl", "camera", "frame_globals"], ["view_dir"]),
+    }
+
+
 def add(scene):
     lit = ["vertex_color", "textures", "camera", "frame_globals"]
     return {

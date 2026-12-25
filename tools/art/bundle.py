@@ -281,9 +281,9 @@ class Scene:
             "material_variants": [{"id": variant, "name": "main", "instance": instance}],
         }}, position, rotation, not template, group)
 
-    def sun(self, yaw, up, color, intensity, **shadow):
+    def sun(self, yaw, up, color, intensity, name="sun", **shadow):
         """Stands at `yaw`, `up` degrees above the horizon."""
-        self._node("sun", {"light": {"directional": {
+        self._node(name, {"light": {"directional": {
             "color": floats(color), "intensity": float(intensity), "shadow": {"cast": True, **shadow},
         }}}, rotation=quat(yaw, up))
 

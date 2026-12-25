@@ -67,6 +67,11 @@ static const arena_piece GLADEPORT_PIECES[] = {
     {ARENA_BOX, ARENA_SURFACE_METAL, {-15.7659f, 1.85f, -6.22772f}, {0.0f, 0.573576f, 0.0f, 0.819152f}, {0.2f, 1.85f, 10.0f}},
     // fin
     {ARENA_BOX, ARENA_SURFACE_METAL, {-21.0099f, 9.2f, -12.2867f}, {0.0f, 0.573576f, 0.0f, 0.819152f}, {0.25f, 5.0f, 3.0f}},
+    // tailplane
+    {ARENA_BOX, ARENA_SURFACE_METAL, {-19.2395f, 3.95f, -18.6127f}, {0.0f, 0.984808f, 0.0f, 0.173648f}, {2.5f, 0.15f, 2.55f}},
+    {ARENA_BOX, ARENA_SURFACE_METAL, {-23.7199f, 3.95f, -6.30269f}, {0.0f, -0.173648f, 0.0f, 0.984808f}, {2.5f, 0.15f, 2.55f}},
+    // nose
+    {ARENA_BOX, ARENA_SURFACE_METAL, {26.6435f, 5.70269f, 5.05773f}, {0.09775f, 0.569478f, -0.0684453f, 0.813299f}, {3.3f, 1.85f, 2.11009f}},
     // wing
     {ARENA_BOX, ARENA_SURFACE_METAL, {18.0156f, 1.88157f, -11.3274f}, {-0.118973f, -0.172376f, -0.0209782f, 0.977595f}, {4.5f, 0.225f, 8.75557f}},
     // wing_foot

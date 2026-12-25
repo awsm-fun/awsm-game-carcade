@@ -53,6 +53,9 @@ enum {
     SLOT_MARK,               // where it comes down next
     SLOT_SOCKS = SLOT_WHEEL, // and Gladeport's windsocks
     GAME_SOCKS = 3,
+    SLOT_RAIN = SLOT_SOCKS + GAME_SOCKS,
+    SLOT_EYES,                           // what lives in the mud: how one sees it mostly,
+    SLOT_JAWS,                           // and its mouth, two halves
     SLOT_GUMMED = SLOT_CAROUSEL + 1,     // the gum that holds a car
     SLOT_ROPES = SLOT_GUMMED + SIM_CARS, // the rope or chain at each car
     SLOT_BALLS = SLOT_ROPES + SIM_CARS,
@@ -168,7 +171,18 @@ typedef struct game_state {
     uint32_t mouse, mouse_tapped; // BRIDGE_EV_POINTER_MOVE's bits
     int wheel;                    // -1, 0, 1
 
-    float wind; // how far the windsocks stand out, 0 .. 1
+    // Gladeport's weather (storm_view.c).
+    float wind;                  // how hard it blows, 0 .. 1,
+    vec3 blows;                  // and the same with its way
+    float rain;                  // how much of it there is, 0 .. 1
+    vec3 rain_eye, rain_gone;    // where the camera was, and how far the wind has carried it
+    float flash;                 // 1 .. 0, after lightning
+    vec3 lurks;                  // where the eyes in the mud are,
+    float lurks_deep;            // and whether one sees them: 0 .. 1, not
+    int bite;                    // steps left of it
+    vec3 bite_at;
+    float bite_yaw;
+
     game_effect effects[GAME_EFFECTS];
     int next_effect;
     game_bit bits[GAME_BITS];

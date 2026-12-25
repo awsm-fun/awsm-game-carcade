@@ -90,7 +90,7 @@ static const arena_spec ARENAS[ARENA_COUNT] = {
     [ARENA_GLADEPORT] =
         {
             .name = "Gladeport",
-            .fall = -4.0f,
+            .fall = -2.0f,
             .pieces = GLADEPORT_PIECES,
             .piece_count = COUNT(GLADEPORT_PIECES),
             .props = GLADEPORT_PROPS,

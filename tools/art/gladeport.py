@@ -93,6 +93,10 @@ def build():
         for v in (0.2 - WIDE / 2, WIDE / 2 - 0.2):
             a.wall(on_plane(u0, v), on_plane(u1, v), 0, BODY - 0.5, 0.4, METAL, "body_wall")
     a.wall(on_plane(BACK[0], 0), on_plane(BACK[0] + 6, 0), BODY, 10, 0.5, METAL, "fin")
+    for side in (-1, 1):
+        ends = [on_plane(BACK[0] + 2.5, side * out, BODY - 0.1) for out in (WIDE / 2 - 0.1, WIDE / 2 + 5)]
+        a.slab(*ends, 5, 0.3, METAL, "tailplane")
+    a.slab(on_plane(FRONT[1] + 0.1, 0, 8.0), on_plane(FRONT[1] + 4.2, 0, 7.0), 6.6, 3.7, METAL, "nose")  # swung up, to load it
 
     root = WIDE / 2
     a.slab(on_plane(WING, FOOT, 0), on_plane(WING, 0.1 - root, BODY), CHORD, 0.45, METAL, "wing")
