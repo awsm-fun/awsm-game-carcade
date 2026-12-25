@@ -153,7 +153,9 @@ export function onSceneGone(page, scene) {
   touch?.reset();
   sound?.away(true);
   if (scene === undefined) return;
-  document.querySelector('#loading .subtitle').textContent = ARENAS.find((a) => a.scene === scene)?.name ?? '';
+  const loading = document.getElementById('loading');
+  loading.dataset.scene = scene; // each arena has its own sky (game.css)
+  loading.querySelector('.subtitle').textContent = ARENAS.find((a) => a.scene === scene)?.name ?? '';
 }
 
 // The scene is on screen: the first one, and every one after onSceneGone().

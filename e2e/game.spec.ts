@@ -279,7 +279,7 @@ test('two thumbs drive and shoot', async ({ playwright, channel }) => {
     await screen('title');
     // Every choice is on the screen, above the buttons in the corners, also with an invite
     // and on a smaller phone. The first touch makes them all taller.
-    await page.locator('.logo').tap();
+    await page.locator('.screen .logo').tap();
     await expect(page.locator('body')).toHaveClass(/touched/);
     await page.evaluate(() => (location.hash = `#join-${'ab'.repeat(16)}`));
     await expect(page.getByRole('button', { name: 'Join your friends' })).toBeVisible();
@@ -428,6 +428,7 @@ test('Neon Mile is chosen on the title, loaded when a match starts, and remember
   expect(await heard()).toBe(false);
   await screen('play');
   await expect(page.locator('#loading')).toHaveClass(/done/, { timeout: 45_000 });
+  await expect(page.getByRole('progressbar', { name: 'Loading', includeHidden: true })).toHaveAttribute('aria-valuenow', '100');
   expect(isAsked()).toBe(true);
   await expect.poll(heard).toBe(true); // the sound is back, too
   // The Boardwalk's own things stay where they are.
@@ -465,6 +466,7 @@ test('the garage: another car, and it is remembered', async ({ page }) => {
   await screen('garage');
   await expect(name).toHaveText('Marlin');
   await expect(page.getByRole('img', { name: 'Armour: 3 of 5' })).toBeVisible();
+  await expect(page.locator('.special-move')).toContainText('Harpoon');
   await page.keyboard.press('ArrowLeft'); // round to the last one
   await expect(name).toHaveText('Mulch');
   await page.keyboard.press('KeyD');
@@ -472,6 +474,7 @@ test('the garage: another car, and it is remembered', async ({ page }) => {
   await page.getByRole('button', { name: 'Next car' }).click();
   await expect(name).toHaveText('Zest');
   await expect(page.getByRole('img', { name: 'Armour: 1 of 5' })).toBeVisible();
+  await expect(page.locator('.special-move')).toContainText('Pips');
   await page.keyboard.press('Escape');
   await screen('title');
 

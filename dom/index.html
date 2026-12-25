@@ -35,6 +35,7 @@
     <link rel="modulepreload" href="runtime/kit/tune.js" />
     <link rel="modulepreload" href="runtime/loading.js" />
     <link rel="modulepreload" href="runtime/modal.js" />
+    <link rel="modulepreload" href="runtime/progress.js" />
     <link rel="modulepreload" href="scores.js" />
     <link rel="modulepreload" href="screens.js" />
     <link rel="modulepreload" href="settings.js" />
@@ -344,13 +345,23 @@
     </div>
 
     <!-- In the static HTML so it shows the moment the page arrives, while the
-         workers are still downloading and compiling. runtime/loading.js appends the
-         progress lines, fades it out when the first frames are up, and shows
+         workers are still downloading and compiling. runtime/loading.js moves the
+         bar, fades it out when the first frames are up, and shows
          it again while the scene is reloaded. -->
-    <div id="loading">
-      <div class="orb"></div>
-      <div class="title"><b>carcade</b><span class="subtitle">The Boardwalk</span></div>
-      <div id="loading-log"><div>loading code… (fetching and compiling the wasm modules)</div></div>
+    <div id="loading" data-scene="scene">
+      <div class="logo">Carcade</div>
+      <div class="subtitle">The Boardwalk</div>
+      <div
+        id="loading-bar"
+        role="progressbar"
+        aria-label="Loading"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+      >
+        <i></i>
+      </div>
+      <p>The first time takes longest.</p>
     </div>
 
     <div id="error" role="alert" hidden>

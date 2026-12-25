@@ -33,7 +33,17 @@ export const BOSSES = [
 ];
 const HINT_AFTER = 25; // seconds without a hit
 // The special moves, in the order of CAR_SPECIAL_*.
-const SPECIALS = ['Harpoon', 'Pips', 'Wrecking ball', 'Afterburn', 'Wipeout', 'Undertow', 'Sunroof', 'Compactor'];
+// By CAR_SPECIAL_* (app/src/sim/cars.h): the name, and what it does.
+export const SPECIALS = [
+  { name: 'Harpoon', does: 'Hooks a rival on a rope.' },
+  { name: 'Pips', does: 'Six little rockets that find someone by themselves.' },
+  { name: 'Wrecking ball', does: 'Swings on a chain. Keep turning.' },
+  { name: 'Afterburn', does: 'A burst of speed that leaves the road on fire.' },
+  { name: 'Wipeout', does: 'A wave through the ground throws everyone near you.' },
+  { name: 'Undertow', does: 'A whirlpool pulls everyone in, then bursts.' },
+  { name: 'Sunroof', does: 'Fireworks in every direction.' },
+  { name: 'Compactor', does: 'Swallows the car in front, chews, and spits it out.' },
+];
 
 // How full the meter is, and whether the move is '', 'ready' or running 'now'.
 export function specialOf(hud) {
@@ -246,7 +256,7 @@ export class MatchHud {
     this.#fill(special, full);
     special.classList.toggle('ready', state === 'ready');
     special.classList.toggle('now', state === 'now');
-    this.#say(special.querySelector('span'), SPECIALS[hud[HUD.SPECIAL_KIND]] ?? '');
+    this.#say(special.querySelector('span'), SPECIALS[hud[HUD.SPECIAL_KIND]]?.name ?? '');
     p.status.querySelector('.parry').classList.toggle('on', hud[HUD.PARRY] >= 1);
     p.status.querySelector('.shield').classList.toggle('on', hud[HUD.SHIELD] > 0);
     const arms = carried(hud);

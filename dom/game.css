@@ -621,6 +621,88 @@ body:not([data-screen='play']) .match {
   bottom: 0.15em;
 }
 
+/* ── Loading: the sky of the arena that is coming ──────────────────────── */
+
+#loading {
+  --sun: #ffe9b8;
+  --sky: linear-gradient(180deg, #2b1240 0%, #7a2a5e 34%, #e0605a 58%, #ffb765 71%, #ffd99a 74%);
+  --sea: linear-gradient(180deg, #c9705c 0%, #5d2a55 22%, var(--plum) 70%);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.7em;
+  padding: 4vh 7vw;
+  overflow: hidden;
+  font: italic 800 calc(var(--size) * 1.25) / 1.15 var(--face);
+  color: var(--cream);
+  background: var(--sky);
+}
+
+#loading[data-scene='neon_mile'] {
+  --sun: #ff9ad5;
+  --sky: linear-gradient(180deg, #07060f 0%, #150b2e 40%, #3b1460 62%, #a02a86 73%, #ff6fae 74%);
+  --sea: linear-gradient(180deg, #7a2170 0%, #1c0d38 24%, #07060f 72%);
+}
+
+/* The sun, low over the horizon, and what lies below it. */
+#loading::before {
+  content: '';
+  position: absolute;
+  left: 72%;
+  top: 74%;
+  width: 34vmin;
+  height: 34vmin;
+  border-radius: 50%;
+  transform: translate(-50%, -66%);
+  background: var(--sun);
+  box-shadow:
+    0 0 12vh 2vh color-mix(in srgb, var(--sun) 65%, transparent),
+    0 0 50vh 12vh color-mix(in srgb, var(--sun) 25%, transparent);
+}
+
+#loading::after {
+  content: '';
+  position: absolute;
+  inset: 74% 0 0;
+  background:
+    radial-gradient(14vmin 90% at 72% 0, color-mix(in srgb, var(--sun) 80%, transparent), transparent),
+    var(--sea);
+}
+
+#loading > * {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+}
+
+#loading .logo {
+  align-self: flex-start;
+}
+
+#loading .subtitle {
+  font-size: 1.5em;
+  text-transform: uppercase;
+  transform: skewX(-8deg);
+}
+
+#loading-bar {
+  width: min(24em, 80vw);
+  height: 0.8em;
+  padding: 0.16em;
+  overflow: hidden;
+  background: rgba(29, 15, 46, 0.72);
+  transform: skewX(-8deg);
+}
+
+#loading-bar i {
+  background: linear-gradient(90deg, #ff5a5f, #ffb52e);
+}
+
+#loading p {
+  font-size: 0.8em;
+  text-shadow: 0 0 0.5em var(--plum), 0 0 0.2em var(--plum);
+}
+
 /* ── The screens ───────────────────────────────────────────────────────── */
 
 .screen {
@@ -658,7 +740,7 @@ body:not([data-screen='play']) .match {
 }
 
 .logo {
-  font-size: clamp(3.2em, 15vh, 9em);
+  font-size: min(clamp(3.2em, 15vh, 9em), 17vw);
   font-weight: 900;
   line-height: 0.82;
   letter-spacing: -0.055em;
@@ -817,6 +899,16 @@ body:not([data-screen='play']) .match {
 
 .marks i.on {
   background: linear-gradient(90deg, #ff9a3c, #ffd84a);
+}
+
+.special-move {
+  max-width: 19em;
+}
+
+.special-move b {
+  margin-right: 0.6em;
+  color: #ffd84a;
+  text-transform: uppercase;
 }
 
 .initials {
