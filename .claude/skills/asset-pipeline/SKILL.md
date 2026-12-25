@@ -126,10 +126,11 @@ its `Cargo.toml` too, run `task media:scene`, and compare pictures from before a
 a value can also change its meaning. `app/src/game/view.c` finds nodes by name; change one only together
 with it.
 
-Models are packed by `tools/art/pack/`. `task media:build` then puts models and textures
-together into a few `.bin` files, and the site compresses those. So what counts for the
-budget in the `art-direction` skill is a pack's size after `brotli -q 11`. The sharp sky
-isn't in a pack and is sent as it is.
+Models are packed by `tools/art/pack/`, which also works out the tangents of what wears a
+normal map: left to the renderer, that takes most of the start. `task media:build` then
+puts models and textures together into a few `.bin` files, and the site compresses those.
+So what counts for the budget in the `art-direction` skill is a pack's size after `brotli
+-q 11`. The sharp sky isn't in a pack and is sent as it is.
 
 ## Sound
 
