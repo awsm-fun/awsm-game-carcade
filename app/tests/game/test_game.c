@@ -1684,6 +1684,45 @@ static void test_sound_hears_the_tram(void) {
     fixture_free(f);
 }
 
+// Where the crane's magnet is, when it grabs, and what hangs from it.
+static void test_sound_hears_the_crane(void) {
+    fixture *f = fixture_driving();
+    const int at = GAME_HUD_SOUND + GAME_SOUND_CRANE;
+    run(f, 1.0f / 60.0f);
+    sim_start(&(sim_setup){.arena = ARENA_DRYDOCK,
+                           .cars = {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+                           .length = 2 * 60 * SIM_HZ});
+    bool warned = false;
+    bool held[3] = {false, false, false};
+    for (int i = 0; i < 40 * 60; ++i) {
+        // One of them stands on its mark.
+        sim_match *match = (sim_match *)(uintptr_t)sim_get();
+        crane_now now;
+        CHECK(crane_look(match, &now));
+        if (now.warns && now.until > 0.1f && !crane_holds(match, 1)) {
+            b3Vec3 mark = b3Add(now.from, (b3Vec3){0.0f, 1.0f, 0.0f});
+            b3Body_SetTransform(match->cars[1].body, b3ToPos(mark), b3Quat_identity);
+            b3Body_SetLinearVelocity(match->cars[1].body, b3Vec3_zero);
+        }
+        run(f, 1.0f / 60.0f);
+        CHECK(crane_look(sim_get(), &now));
+        for (int axis = 0; axis < 3; ++axis) {
+            CHECK_NEAR(hud(f, at + GAME_SOUND_CRANE_AT + axis), (&now.magnet.x)[axis], 0.001);
+        }
+        CHECK_NEAR(hud(f, at + GAME_SOUND_CRANE_UNTIL), now.warns ? now.until : 0.0f, 0.001);
+        const int holds = (int)hud(f, at + GAME_SOUND_CRANE_HOLDS);
+        if (crane_holds(sim_get(), 1)) {
+            CHECK(holds == 2);
+        } else if (!now.carries) {
+            CHECK(holds == 0);
+        }
+        held[holds] = true;
+        warned = warned || now.warns;
+    }
+    CHECK(warned && held[0] && held[2]);
+    fixture_free(f);
+}
+
 static void test_sound_hears_a_wave_and_a_whirlpool(void) {
     fixture *f = fixture_driving();
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
@@ -1825,6 +1864,7 @@ int main(void) {
     test_sound_hears_the_road_burn();
     test_sound_hears_the_wheel();
     test_sound_hears_the_tram();
+    test_sound_hears_the_crane();
     test_sound_hears_a_wave_and_a_whirlpool();
     test_sound_knows_what_was_hit();
     test_sound_hears_the_rocket_behind_the_gum();

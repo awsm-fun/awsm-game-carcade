@@ -60,8 +60,9 @@ enum {
     GAME_SOUND_FIRE = GAME_SOUND_SHOT + GAME_SOUND_SHOTS * GAME_SOUND_SHOT_SIZE,
     GAME_SOUND_WHEEL = GAME_SOUND_FIRE + 4,  // GAME_SOUND_WHEEL_* of the Ferris wheel
     GAME_SOUND_ARENA = GAME_SOUND_WHEEL + 5, // ARENA_*
-    GAME_SOUND_TRAM,                         // GAME_SOUND_TRAM_*
-    GAME_SOUND_WAITS = GAME_SOUND_TRAM + 5, // 1: a match with others stands, and waits for them
+    GAME_SOUND_TRAM,                         // GAME_SOUND_TRAM_*, and in the Drydock:
+    GAME_SOUND_CRANE = GAME_SOUND_TRAM,      // GAME_SOUND_CRANE_*. No arena has both.
+    GAME_SOUND_WAITS = GAME_SOUND_TRAM + 5,  // 1: a match with others stands, and waits for them
     GAME_SOUND_COUNT,
 };
 
@@ -78,6 +79,12 @@ enum {
     GAME_SOUND_TRAM_TAIL,  // and of its end
     GAME_SOUND_TRAM_UNTIL, // seconds until its front comes in, negative after that
     GAME_SOUND_TRAM_SPEED, // m/s along X
+};
+
+enum {
+    GAME_SOUND_CRANE_AT,                              // three, the magnet
+    GAME_SOUND_CRANE_UNTIL = GAME_SOUND_CRANE_AT + 3, // seconds until it grabs, while it warns
+    GAME_SOUND_CRANE_HOLDS, // 0: the magnet is off, 1: it is on, 2: something hangs from it
 };
 
 // What something is made of: first the ARENA_SURFACE_*, then a car, then the ARENA_PROP_*.

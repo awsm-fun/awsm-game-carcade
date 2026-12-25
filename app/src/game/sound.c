@@ -6,6 +6,7 @@
 
 #include "game/online.h"
 #include "sim/cars.h"
+#include "sim/crane.h"
 #include "sim/special.h"
 #include "sim/tram.h"
 #include "sim/tuning.h"
@@ -169,6 +170,20 @@ static void put_tram(float *out, const sim_match *match) {
     out[GAME_SOUND_TRAM_SPEED] = now.way * tram->speed;
 }
 
+static void put_crane(float *out, const sim_match *match) {
+    crane_now now;
+    if (!crane_look(match, &now)) {
+        return;
+    }
+    put(&out[GAME_SOUND_CRANE_AT], now.magnet);
+    out[GAME_SOUND_CRANE_UNTIL] = now.warns ? now.until : 0.0f;
+    bool holds = false;
+    for (int i = 0; i < SIM_HELD; ++i) {
+        holds = holds || match->held[i].tag != 0;
+    }
+    out[GAME_SOUND_CRANE_HOLDS] = holds ? 2.0f : now.carries ? 1.0f : 0.0f;
+}
+
 void sound_step(float *out, const game_state *game, const view_camera *camera) {
     const sim_match *match = sim_get();
     for (int i = 0; i < GAME_SOUND_COUNT; ++i) {
@@ -185,6 +200,7 @@ void sound_step(float *out, const game_state *game, const view_camera *camera) {
     put_wheel(&out[GAME_SOUND_WHEEL], match);
     out[GAME_SOUND_ARENA] = (float)match->arena;
     put_tram(&out[GAME_SOUND_TRAM], match);
+    put_crane(&out[GAME_SOUND_CRANE], match);
     const agree_status online = online_status();
     out[GAME_SOUND_WAITS] = online.held || online.joining ? 1.0f : 0.0f;
     bool taken[SIM_SHOTS] = {0};

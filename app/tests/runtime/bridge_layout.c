@@ -371,6 +371,7 @@ int main(void) {
     entry("wheel", GAME_SOUND_WHEEL);
     entry("arena", GAME_SOUND_ARENA);
     entry("tram", GAME_SOUND_TRAM);
+    entry("crane", GAME_SOUND_CRANE);
     entry("waits", GAME_SOUND_WAITS);
     entry("count", GAME_SOUND_COUNT);
 
@@ -385,6 +386,11 @@ int main(void) {
     entry("tail", GAME_SOUND_TRAM_TAIL);
     entry("until", GAME_SOUND_TRAM_UNTIL);
     entry("speed", GAME_SOUND_TRAM_SPEED);
+
+    group("game_sound_crane");
+    entry("at", GAME_SOUND_CRANE_AT);
+    entry("until", GAME_SOUND_CRANE_UNTIL);
+    entry("holds", GAME_SOUND_CRANE_HOLDS);
 
     group("game_sound_car");
     entry("at", GAME_SOUND_CAR_AT);

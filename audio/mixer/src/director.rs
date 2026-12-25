@@ -10,8 +10,8 @@
 
 use crate::layout::{
     arena, car_special, game_cue, game_hud, game_hud_car, game_screen, game_sound, game_sound_car,
-    game_sound_of, game_sound_shot, game_sound_tram, game_sound_wheel, sim_event, sim_how,
-    sim_jackpot, sim_phase, sim_shot, sim_weapon, sim_wheel_news,
+    game_sound_crane, game_sound_of, game_sound_shot, game_sound_tram, game_sound_wheel, sim_event,
+    sim_how, sim_jackpot, sim_phase, sim_shot, sim_weapon, sim_wheel_news,
 };
 use crate::voices::{Family, Stage, Voice, V3};
 use dsp::settle;
@@ -98,6 +98,9 @@ mod level {
     pub const PLACE: f32 = 0.24;
     pub const WHEEL: f32 = 0.85;
     pub const TRAM: f32 = 0.9;
+    pub const CRANE: f32 = 0.9;
+    /// The horn at its mark.
+    pub const CRANE_WARNS: f32 = 0.65;
     pub const WATER: f32 = 0.8;
     pub const INTERFACE: f32 = 0.8;
     pub const MUSIC: f32 = 0.7;
@@ -122,6 +125,16 @@ const REACH_BLAST: Reach = Reach(30.0);
 const REACH_FLIGHT: Reach = Reach(11.0);
 const REACH_WHEEL: Reach = Reach(26.0);
 const REACH_TRAM: Reach = Reach(45.0);
+/// High above, and as wide as a truck.
+const REACH_CRANE: Reach = Reach(24.0);
+/// The horn is for those on the mark, and for whoever wants to push somebody onto it.
+const REACH_MARK: Reach = Reach(10.0);
+/// The mark is lit for so long, seconds.
+const CRANE_WARNS: f32 = 4.0;
+/// Metres from its middle: on the mark.
+const MARK_WIDE: f32 = 6.0;
+/// The magnet is on so long before it grabs, seconds.
+const MAGNET_KNOWS: f32 = 0.5;
 const REACH_WATER: Reach = Reach(16.0);
 /// Seconds before the tram comes in: the rails begin to sing.
 const RAILS_KNOW: f32 = 4.0;
@@ -246,6 +259,12 @@ pub struct Director {
     wheel_at: V3,
     wheel_news: [f32; 5],
     stills: f32,
+    /// Where the crane's magnet was, and how fast; its mark, as the last event had it; what it
+    /// held; and how often it grabbed and dropped.
+    magnet: Option<(V3, V3)>,
+    mark: Option<V3>,
+    holds: f32,
+    crane_news: [f32; 2],
     // What the interface has said already.
     count: i32,
     hot: bool,
@@ -267,6 +286,14 @@ const MUSIC: Voice = Voice {
 const WHEEL: Voice = Voice {
     family: Family::Wheel,
     index: 0,
+};
+const MAGNET: Voice = Voice {
+    family: Family::Crane,
+    index: 0,
+};
+const MARK: Voice = Voice {
+    family: Family::Crane,
+    index: 1,
 };
 const TRAM: Voice = Voice {
     family: Family::Tram,
@@ -318,6 +345,10 @@ impl Default for Director {
             wheel_at: [0.0; 3],
             wheel_news: [0.0; 5],
             stills: 0.0,
+            magnet: None,
+            mark: None,
+            holds: 0.0,
+            crane_news: [0.0; 2],
             count: 0,
             hot: false,
             low: 0,
@@ -417,7 +448,11 @@ impl Director {
         self.fly(stage, &sound[game_sound::SHOT as usize..]);
         self.burn(stage, &sound[game_sound::FIRE as usize..]);
         self.roll(stage, &sound[game_sound::WHEEL as usize..]);
-        self.pass(stage, &sound[game_sound::TRAM as usize..]);
+        if sound[game_sound::ARENA as usize] as u32 == arena::DRYDOCK {
+            self.swing(stage, &sound[game_sound::CRANE as usize..], dt);
+        } else {
+            self.pass(stage, &sound[game_sound::TRAM as usize..]);
+        }
         self.ambience(stage, sound[game_sound::ARENA as usize] as u32);
         self.music(stage, hud);
         if self.screen == game_screen::PLAY && !paused {
@@ -447,6 +482,8 @@ impl Director {
         stage.set(MUSIC, "gain", 0.0);
         stage.set(WHEEL, "gain", 0.0);
         stage.set(TRAM, "gain", 0.0);
+        stage.set(MAGNET, "gain", 0.0);
+        stage.set(MARK, "gain", 0.0);
         self.world = 0.0;
         self.events = 0.0;
         self.back = None;
@@ -491,6 +528,7 @@ impl Director {
             "gain",
             0.0,
         );
+        self.mark = None;
         self.shots = Default::default();
         self.hits = [(-1.0, 0.0); CARS];
         self.bullet = [-1.0; CARS];
@@ -522,6 +560,14 @@ impl Director {
         for param in ["bell", "comes", "rolls"] {
             stage.set(TRAM, param, 0.0);
         }
+        for param in ["runs", "lifts", "live", "holds"] {
+            stage.set(MAGNET, param, 0.0);
+        }
+        stage.set(MAGNET, "still", self.stills);
+        stage.set(MARK, "warns", 0.0);
+        stage.set(MARK, "still", self.stills);
+        self.magnet = None;
+        self.holds = 0.0;
         for index in 0..CARS {
             let water = Voice {
                 family: Family::Water,
@@ -874,6 +920,72 @@ impl Director {
         stage.set(TRAM, "rolls", on(inside) * speed.abs());
     }
 
+    /// The Drydock's crane: how fast its motors turn follows from where the magnet is.
+    fn swing(&mut self, stage: &mut impl Stage, crane: &[f32], dt: f32) {
+        let at = v3(&crane[game_sound_crane::AT as usize..]);
+        let until = crane[game_sound_crane::UNTIL as usize];
+        let holds = crane[game_sound_crane::HOLDS as usize];
+        let (was, mut velocity) = self.magnet.unwrap_or((at, [0.0; 3]));
+        // The match moves in steps and the page in frames: never quite as many as it should.
+        // On a fast screen two frames can come at the same time: the way counts with the next.
+        let mut from = was;
+        if dt > 0.0 {
+            let k = 1.0 - (-dt / 0.05).exp();
+            for (v, way) in velocity.iter_mut().zip(sub(at, was)) {
+                *v = settle(*v + k * (way / dt - *v));
+            }
+            from = at;
+        }
+        let paused = self.events <= 0.0;
+        self.magnet = (!paused).then_some((from, velocity));
+        let on = |x: f32| if paused { 0.0 } else { x };
+
+        let (gain, air, doppler) = self.hear(at, velocity, &REACH_CRANE);
+        stage.place(MAGNET, at);
+        stage.set(MAGNET, "air", air);
+        stage.set(MAGNET, "doppler", doppler);
+        stage.set(MAGNET, "gain", gain * level::CRANE * self.events);
+        stage.set(MAGNET, "runs", on(velocity[0].hypot(velocity[2])));
+        stage.set(MAGNET, "lifts", on(velocity[1]));
+        let live = holds > 0.0 || (until > 0.0 && until < MAGNET_KNOWS);
+        stage.set(MAGNET, "live", on(f32::from(live)));
+        stage.set(MAGNET, "holds", on(f32::from(holds > 1.0)));
+        if holds < self.holds && !paused {
+            self.crane_news[1] += 1.0;
+            stage.set(MAGNET, "drop", self.crane_news[1]);
+        }
+        self.holds = on(holds);
+
+        // Until an event says where the mark is: under the magnet.
+        let mark = self.mark.unwrap_or([at[0], 0.0, at[2]]);
+        let (gain, air, doppler) = self.hear(mark, [0.0; 3], &REACH_MARK);
+        stage.place(MARK, mark);
+        stage.set(MARK, "air", air);
+        stage.set(MARK, "doppler", doppler);
+        stage.set(MARK, "gain", gain * level::CRANE_WARNS * self.events);
+        let warns = until > 0.0;
+        let near = (1.0 - until / CRANE_WARNS).clamp(0.01, 1.0);
+        stage.set(MARK, "warns", on(if warns { near } else { 0.0 }));
+        let to = sub(mark, self.ear);
+        if warns && !paused && to[0].hypot(to[2]) < MARK_WIDE {
+            self.pressed = self.pressed.max(WARNING);
+            self.bows = self.bows.max(0.6);
+        }
+    }
+
+    fn grab(&mut self, stage: &mut impl Stage, cue: &Cue) {
+        if self.magnet.is_none() {
+            return;
+        }
+        self.crane_news[0] += 1.0;
+        let catch = cue.car() >= 0;
+        stage.set(MAGNET, "catch", f32::from(catch));
+        stage.set(MAGNET, "grab", self.crane_news[0]);
+        if cue.car() == self.watched as i32 {
+            self.bows = self.bows.max(0.8);
+        }
+    }
+
     fn ambience(&mut self, stage: &mut impl Stage, arena: u32) {
         let voice = Voice {
             family: Family::Place,
@@ -882,8 +994,12 @@ impl Director {
         let turn = self.ahead[0].atan2(-self.ahead[2]) / core::f32::consts::TAU;
         // Higher up it is further away.
         let sea = (0.85 - 0.05 * self.ear[1].max(0.0)).clamp(0.3, 1.0);
-        let street = arena == arena::NEON_MILE;
-        stage.set(voice, "street", f32::from(street));
+        let where_ = match arena {
+            arena::NEON_MILE => 1.0,
+            arena::DRYDOCK => 2.0,
+            _ => 0.0,
+        };
+        stage.set(voice, "where", where_);
         stage.set(voice, "turn", turn);
         stage.set(voice, "sea", sea);
         stage.set(voice, "gain", level::PLACE * self.world.max(0.0));
@@ -1160,6 +1276,8 @@ impl Director {
                 self.fire(stage, Fire::Clang, power, cue.at, held, &REACH_BLAST);
             }
             sim_event::WHEEL => self.wheel(stage, cue),
+            sim_event::CRANE => self.mark = Some(cue.at),
+            sim_event::GRAB => self.grab(stage, cue),
             sim_event::THROWN => {
                 self.fire(stage, Fire::Thrown, cue.value, cue.at, mine, &REACH_WEAPON)
             }
@@ -1447,12 +1565,19 @@ mod tests {
         // Whatever voice hears of it: also one that plays something lasting as well.
         let gains = |pause: bool, cue: &Cue| {
             let (mut d, mut s) = (Director::default(), Heard::default());
-            d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
-            d.frame(&mut s, &hud(game_screen::PLAY), 2.0);
+            // Where the crane is.
+            let [play, paused] = [game_screen::PLAY, game_screen::PAUSED].map(|screen| {
+                let mut hud = hud(screen);
+                let arena = (game_hud::SOUND + game_sound::ARENA) as usize;
+                hud[arena] = arena::DRYDOCK as f32;
+                hud
+            });
+            d.frame(&mut s, &play, 1.0);
+            d.frame(&mut s, &play, 2.0);
             if pause {
-                d.frame(&mut s, &hud(game_screen::PAUSED), 2.1);
+                d.frame(&mut s, &paused, 2.1);
             }
-            d.frame(&mut s, &hud(game_screen::PLAY), 3.0);
+            d.frame(&mut s, &play, 3.0);
             s.told.clear();
             d.cue(&mut s, cue);
             let told = std::mem::take(&mut s.told);
@@ -1476,6 +1601,7 @@ mod tests {
             Family::Weapon,
             Family::Interface,
             Family::Wheel,
+            Family::Crane,
         ] {
             assert!(families.contains(&(family as usize)), "{family:?}");
         }
@@ -2165,7 +2291,7 @@ mod tests {
         };
         is(&mut s, 0.0, 0.0, 0.0);
         assert_eq!((get(&s, "bell"), get(&s, "rolls")), (0.0, 0.0));
-        assert_eq!(s.get(Family::Place, 0, "street"), 1.0);
+        assert_eq!(s.get(Family::Place, 0, "where"), 1.0);
         let at = is(&mut s, 108.0, 2.0, -24.0);
         assert_eq!((at, get(&s, "bell"), get(&s, "rolls")), (60.0, 1.0, 0.0));
         assert_eq!(get(&s, "comes"), 0.5);
@@ -2179,6 +2305,96 @@ mod tests {
         assert!(higher > 1.05 && get(&s, "doppler") < 0.95);
         is(&mut s, 0.0, 0.0, 0.0);
         assert_eq!((get(&s, "comes"), get(&s, "rolls")), (0.0, 0.0));
+    }
+
+    fn crane(at: V3, until: f32, holds: f32) -> Vec<f32> {
+        let mut h = hud(game_screen::PLAY);
+        h[(game_hud::SOUND + game_sound::ARENA) as usize] = arena::DRYDOCK as f32;
+        let crane = (game_hud::SOUND + game_sound::CRANE) as usize;
+        h[crane..crane + 5].copy_from_slice(&[at[0], at[1], at[2], until, holds]);
+        h
+    }
+
+    /// The time goes on with every block for the loudspeakers, so that on a fast screen two
+    /// frames can come at the same time.
+    #[test]
+    fn the_crane_sounds_as_fast_as_it_is_on_every_screen() {
+        for (screen, blocks) in [(60.0, 375.0), (144.0, 100.0), (240.0, 100.0), (60.0, 47.0)] {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            let (mut sum, mut count) = (0.0, 0.0);
+            for i in 0..(3.0 * screen) as u32 {
+                let t = i as f32 / screen;
+                let x = 20.0 * (t * 60.0 + 0.01).floor() / 60.0; // 20 m/s in the match's steps
+                let now = 1.0 + (t * blocks).floor() / blocks;
+                d.frame(&mut s, &crane([x, 21.0, 0.0], 0.0, 0.0), now);
+                if t > 1.0 {
+                    sum += s.get(Family::Crane, 0, "runs");
+                    count += 1.0;
+                }
+            }
+            let mean = sum / count;
+            assert!((mean - 20.0).abs() < 1.0, "{screen} Hz: {mean} m/s");
+        }
+    }
+
+    #[test]
+    fn the_crane_warns_at_its_mark_and_works_where_its_magnet_is() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let magnet = |s: &Heard, what| s.get(Family::Crane, 0, what);
+        let mark = |s: &Heard, what| s.get(Family::Crane, 1, what);
+        let mut now = 1.0;
+        let mut goes = |d: &mut Director, s: &mut Heard, h: &[f32]| {
+            now += 1.0 / 60.0;
+            d.frame(s, h, now);
+        };
+        // It comes, ten metres a second.
+        for i in 0..60 {
+            let x = -20.0 + i as f32 / 6.0;
+            goes(&mut d, &mut s, &crane([x, 21.0, 0.0], 0.0, 0.0));
+        }
+        assert_eq!(s.get(Family::Place, 0, "where"), 2.0);
+        assert!(
+            (magnet(&s, "runs") - 10.0).abs() < 0.2,
+            "{}",
+            magnet(&s, "runs")
+        );
+        assert_eq!((magnet(&s, "live"), mark(&s, "warns")), (0.0, 0.0));
+        // The mark is not where the magnet is yet, and I don't stand on it.
+        let there = [0.0, 0.0, 30.0];
+        d.cue(&mut s, &cue(sim_event::CRANE, -1, 4.0, there));
+        goes(&mut d, &mut s, &crane([-10.0, 21.0, 0.0], 1.0, 0.0));
+        assert_eq!(s.places[&(Family::Crane as usize, 1)], there);
+        assert_eq!(mark(&s, "warns"), 0.75);
+        let (far, bows) = (mark(&s, "gain"), d.bows);
+        // But now I do: louder, and the music makes room.
+        d.cue(&mut s, &cue(sim_event::CRANE, -1, 4.0, [0.0; 3]));
+        goes(&mut d, &mut s, &crane([0.0, 21.0, 0.0], 0.2, 0.0));
+        assert!(mark(&s, "gain") > 2.0 * far && d.bows > bows + 0.5);
+        assert_eq!(magnet(&s, "live"), 1.0);
+        // It has me, and lets me fall.
+        d.cue(&mut s, &cue(sim_event::GRAB, 0, 0.0, [0.0; 3]));
+        assert_eq!((magnet(&s, "grab"), magnet(&s, "catch")), (1.0, 1.0));
+        goes(&mut d, &mut s, &crane([0.0, 5.0, 0.0], 0.0, 2.0));
+        assert_eq!((magnet(&s, "holds"), mark(&s, "warns")), (1.0, 0.0));
+        assert!(magnet(&s, "lifts") < 0.0);
+        let drops = magnet(&s, "drop");
+        goes(&mut d, &mut s, &crane([0.0, 7.0, 0.0], 0.0, 0.0));
+        assert_eq!(magnet(&s, "drop"), drops + 1.0);
+        assert_eq!((magnet(&s, "holds"), magnet(&s, "live")), (0.0, 0.0));
+        // Down on nobody, and in a pause all of it stands still. Nothing falls then.
+        d.cue(&mut s, &cue(sim_event::GRAB, -1, 0.0, [0.0; 3]));
+        assert_eq!((magnet(&s, "grab"), magnet(&s, "catch")), (2.0, 0.0));
+        goes(&mut d, &mut s, &crane([0.0, 7.0, 0.0], 0.0, 2.0));
+        let mut h = crane([0.0, 9.0, 0.0], 0.5, 0.0);
+        h[game_hud::SCREEN as usize] = game_screen::PAUSED as f32;
+        let stills = magnet(&s, "still");
+        goes(&mut d, &mut s, &h);
+        assert!(magnet(&s, "still") > stills);
+        assert_eq!(magnet(&s, "drop"), drops + 1.0);
+        for what in ["runs", "lifts", "live", "holds"] {
+            assert_eq!(magnet(&s, what), 0.0, "{what}");
+        }
+        assert_eq!(mark(&s, "warns"), 0.0);
     }
 
     #[test]
