@@ -452,16 +452,50 @@ def sheds(art):
         art.put("plain", mesh)
 
 
+LAMPS = [WEST + (i + 0.5) * (EAST - WEST) / 14 for i in range(14)]  # on the north wall
+
+
+def lamplight():
+    """What they shed on it, wider the further down."""
+    mesh, z = Mesh(), NORTH - 0.10
+    for x in LAMPS:
+        n = 6
+        for i in range(n):  # in strips, or its shape would show
+            u, v = i / n, (i + 1) / n
+            at = lambda side, wide, y: (x + (0.5 - side) * wide, y, z)
+            mesh.face([at(u, 9.5, 1.5), at(v, 9.5, 1.5), at(v, 2.2, 7.5), at(u, 2.2, 7.5)], (1.0, 0.62, 0.28), uvs=[(u, 1), (v, 1), (v, 0), (u, 0)])
+    return mesh
+
+
 def sea_wall(art):
-    """North: concrete against the sea, and the dock's name on it."""
-    z, n = NORTH, 14
+    """North: concrete against the sea, and the dock's name on it. It is in its own shade
+    all morning, so its lamps are still on."""
+    r, z, n = random.Random(9), NORTH, 14
+    wide = (EAST - WEST) / n
+
+    def dirty(mesh, color):
+        """Darker towards the ground."""
+        mesh.colors = [shade(color, (0.72 + 0.28 * min(1.0, p[1] / 2.2)) * r.uniform(0.94, 1.04)) for p in mesh.positions]
+        return mesh
+
+    # Berths are painted in a colour and have a number, where the dock's name isn't.
+    berths = {0: SLATE, 5: MOSS, 7: SLATE, 13: MOSS}
     for i in range(n):
-        a, b = WEST + (EAST - WEST) * i / n, WEST + (EAST - WEST) * (i + 1) / n
-        tone = 0.92 if i % 2 else 0.84
-        art["concrete"].add(grid((b, 0, z), (a - b, 0, 0), (0, 8.4, 0), 4, 4, shade(CONCRETE, tone), lambda p: (p[0], p[1])))
-        bar(art, b - 0.35, b + 0.35, 0, 8.4, z - 0.0, z + 0.2, shade(CONCRETE, 0.7), "z", "concrete")
+        a, b = WEST + wide * i, WEST + wide * (i + 1)
+        wall = grid((b, 0, z), (-wide, 0, 0), (0, 8.4, 0), 4, 5, uv=lambda p: (p[0], p[1]))
+        art["concrete"].add(dirty(wall, shade(CONCRETE, 1.1 if i % 2 else 1.0)))
+        bar(art, b - 0.35, b + 0.35, 0, 8.4, z - 0.02, z + 0.2, shade(CONCRETE, 0.7), "zxX", "concrete")
+        if i in berths:
+            panel = grid((b - 0.5, 1.9, z - 0.02), (1.0 - wide, 0, 0), (0, 5.8, 0), 4, 4, uv=lambda p: (p[0], p[1]))
+            art["paint"].add(dirty(panel, shade(berths[i], 1.1)))
+            art.put("paint", text(str(1 + sorted(berths).index(i)), 5.0, 0.0, FADED), ((a + b) / 2, 4.6, z - 0.05), quat(180))
+    for x in LAMPS:
+        bar(art, x - 0.35, x + 0.35, 7.55, 7.7, z - 0.45, z, INK)
+        bar(art, x - 0.27, x + 0.27, 7.47, 7.56, z - 0.40, z - 0.08, (1.0, 0.62, 0.25), "yzxX", "glow")
+    for y, thick in ((8.18, 0.11), (7.93, 0.07)):  # pipes, out of reach
+        art.put("steel", tube([(WEST, y, z - 0.16), (EAST, y, z - 0.16)], thick, shade(STEEL, 0.8), 6, caps=False))
     bar(art, WEST, EAST, 8.4, 9.0, z - 0.02, z + 1.6, shade(CONCRETE, 1.05), "zyY", "concrete")
-    bar(art, WEST, EAST, 1.1, 1.5, z - 0.01, z, IVORY, "z", "paint")
+    bar(art, WEST, EAST, 1.1, 1.5, z - 0.03, z, IVORY, "z", "paint")
     for x, words in ((40, "DRYDOCK 7"), (-48, "DRYDOCK 7")):
         art.put("paint", text(words, 3.4, 0.0, FADED), (x, 5.0, z - 0.09), quat(180))
 
@@ -579,16 +613,18 @@ def house(art):
         for (ax, az), (bx, bz) in (((x0, z0), (x0, z1)), ((x0, z1), (x1, z1)), ((x1, z1), (x1, z0)), ((x1, z0), (x0, z0))):
             along = (bx - ax, 0, bz - az)
             far = math.hypot(along[0], along[2])
-            art["steel"].add(grid((ax, y0, az), along, (0, y1 - y0, 0), 4, 2, shade(IVORY, 1.0 - 0.03 * (i % 2)), lambda v: (v[0] + v[2], v[1])))
-            nx, nz = -(bz - az) / far, (bx - ax) / far
             bridge = i == levels - 1
-            count = 1 if bridge else int(far / 3.4)
+            count = 1 if bridge else int(far / 2.4)
+            # Its corners are between the windows: behind one they would be in the dark.
+            art["steel"].add(grid((ax, y0, az), along, (0, y1 - y0, 0), max(4, count), 2, shade(IVORY, 1.0 - 0.03 * (i % 2)), lambda v: (v[0] + v[2], v[1])))
+            nx, nz = -(bz - az) / far, (bx - ax) / far
             for k in range(count):
                 t = (k + 0.5) / count
-                w, h, up = (far / 2 - 0.35, 0.62, 1.45) if bridge else (0.27, 0.27, 1.40)
+                w, h, up = (far / 2 - 0.35, 0.62, 1.45) if bridge else (0.55, 0.36, 1.40)
                 yaw = math.degrees(math.atan2(nx, nz))
                 at = (ax + along[0] * t + nx * 0.02, y0 + up, az + along[2] * t + nz * 0.02)
-                art.put("glass", beam((w, h, 0.012), 0, (0.07, 0.10, 0.12), faces="Z"), at, quat(yaw))
+                on = not bridge and (i * 5 + k * 3 + round(far)) % 7 == 0
+                art.put("lit" if on else "glass", beam((w, h, 0.012), 0, (0.62, 0.47, 0.28) if on else (0.07, 0.10, 0.12), faces="Z"), at, quat(yaw))
                 art.put("steel", beam((w + 0.08, 0.05, 0.03), 0, shade(IVORY, 0.7), faces="yYZ"), (at[0], y0 + up - h - 0.05, at[2]), quat(yaw))
                 for s in range(1, round(w / 0.8)) if bridge else ():
                     d = -w + 2 * w * s / round(w / 0.8)
@@ -816,8 +852,23 @@ def magnet():
     art, r = Art(8), 1.4  # as PLATE in crane.c
     art.put("steel", lathe([(0, 0), (r, 0), (r, 0.30), (r - 0.25, 0.5), (0, 0.5)][::-1], DARK, 28))
     art.put("paint", lathe([(r + 0.02, 0.05), (r + 0.02, 0.24)], YELLOW, 28))
+    art.put("steel", lathe([(0.85, 0.45), (0.6, 0.62)], DARK, 16))
     art.put("paint", beam((1.1, 0.18, 1.1), 0.04, YELLOW), (0, 0.75, 0))
+    for x in (-0.9, 0.9):  # where the cables are made fast
+        for z in (-0.9, 0.9):
+            art.put("steel", lathe([(0.13, 0.9), (0.13, 1.1), (0, 1.1)], DARK, 8), (x, 0, z))
     return art
+
+
+def pull():
+    """The light under it, in the colour of its marks: that is what holds a car."""
+    mesh, high, n = Mesh(), 2.2, 24
+    for i in range(n):
+        (px, pz), (qx, qz) = ((math.sin(a), math.cos(a)) for a in (math.tau * i / n, math.tau * (i + 1) / n))
+        for top, bottom in ((1.25, 1.9), (0.7, 1.1)):
+            mesh.face([(px * bottom, -high, pz * bottom), (qx * bottom, -high, qz * bottom), (qx * top, 0, qz * top), (px * top, 0, pz * top)], (1.0, 0.30, 0.05),
+                      uvs=[(0, 1), (1, 1), (1, 0), (0, 0)], normals=[(px, 0, pz), (qx, 0, qz), (qx, 0, qz), (px, 0, pz)])
+    return mesh
 
 
 def curtain():

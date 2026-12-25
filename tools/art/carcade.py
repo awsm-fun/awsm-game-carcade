@@ -269,6 +269,7 @@ def drydock():
     scene.mesh("dock_matte", together(near, MATTE), roughness=0.9)
     scene.mesh("dock_glow", art["glow"].add(near["lit"]), **glowing(shader, 1.6))
     scene.mesh("dock_rubber", port.old_rubber(), shader=shader["skid"], uniforms={"age": ("f32", 0.35)}, shadow=False)
+    scene.mesh("dock_lamplight", port.lamplight(), shader=shader["beam"], uniforms={"close": ("f32", 1.0), "wall": ("f32", 1.0)}, shadow=False)
     scene.mesh("harbour", together(distant, distant), roughness=1.0, shadow=False)
 
     for name, part in (("crane_bridge", port.bridge()), ("crane_trolley", port.trolley()), ("crane_magnet", port.magnet())):
@@ -277,6 +278,7 @@ def drydock():
             look = {"steel": surface(scene, "paint", 3.0, 0.5, worn=False), "paint": {"roughness": 0.5}, "glass": {"roughness": 0.08},
                     "lamp": {"shader": shader["alive"], "uniforms": {"lamp": ("f32", 14.0)}, "shadow": False}}[kind]
             scene.mesh(kind, mesh, group=name, **look)
+    scene.mesh("pull", port.pull(), group="crane_magnet", shader=shader["beam"], uniforms={"strength": ("f32", 1.5), "cover": ("f32", 0.35), "close": ("f32", 1.0)}, shadow=False)
     scene.mesh("crane_cables", port.cables(), template=True, shader=shader["rope"], uniforms={"whole": ("f32", port.CABLE), "long": ("f32", port.CABLE)})
     # Light on the ground, and a curtain of it that one sees over other cars.
     scene.group("crane_mark", template=True)

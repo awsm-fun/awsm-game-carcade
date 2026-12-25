@@ -154,12 +154,16 @@ return TransparentShadingOutput(vec4<f32>(mix(smoke, fire, glow) * alpha, alpha)
 
 # The light over a pickup. It only adds, and is gone where one looks through its edge.
 BEAM = """
-let up = material_uv(input, 0u).y;
+let uv = material_uv(input, 0u);
+let up = uv.y;
 let c = material_vertex_color(input, 0u).rgb;
 let facing = abs(dot(normalize(input.world_normal), input.surface_to_camera));
 // Not in the way when it stands between the camera and one's own car.
 let away = length(camera_from_raw(camera_raw).position - input.world_position);
-let left = pow(1.0 - up, 1.6) * pow(facing, 2.5) * smoothstep(5.0, 13.0, away);
+let open = max(smoothstep(5.0, 13.0, away), input.material.close);
+// Or it lies on a wall, and is as bright from everywhere.
+let side = mix(pow(facing, 2.5), pow(sin(3.1416 * clamp(uv.x, 0.0, 1.0)), 2.0), input.material.wall);
+let left = pow(1.0 - up, 1.6) * side * open;
 // In white air light alone is not to be seen: there it also covers what is behind it.
 let hides = left * input.material.cover;
 return TransparentShadingOutput(vec4<f32>(c * left * (0.40 * input.material.strength + hides), hides));
@@ -352,7 +356,8 @@ def add(scene):
                              ["vertex_color", "ibl"], ["normals"], vertex=ROPE_VERTEX),
         "shield": scene.shader("shield", SHIELD, [("color", "color3", [0.10, 0.75, 1.0]), ("strength", "f32", 3.0)], lit,
                                ["normals", "view_dir"], alpha="blend", double_sided=True),
-        "beam": scene.shader("beam", BEAM, [("strength", "f32", 1.0), ("cover", "f32", 0.0)], lit, ["normals", "view_dir"], alpha="blend", double_sided=True),
+        "beam": scene.shader("beam", BEAM, [("strength", "f32", 1.0), ("cover", "f32", 0.0), ("close", "f32", 0.0), ("wall", "f32", 0.0)], lit,
+                             ["normals", "view_dir"], alpha="blend", double_sided=True),
         "wave": scene.shader("wave", WAVE, [("whole", "f32", 1.0), ("reach", "f32", 1.0), ("high", "f32", 1.0), ("left", "f32", 1.0)],
                              lit, ["normals", "view_dir"], alpha="blend", double_sided=True, vertex=WAVE_VERTEX),
         "pool": scene.shader("pool", POOL, [("age", "f32", 0.5)], lit, ["normals", "view_dir"], alpha="blend", double_sided=True, vertex=POOL_VERTEX),
