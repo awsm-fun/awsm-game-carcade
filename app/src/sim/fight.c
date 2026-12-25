@@ -824,6 +824,7 @@ void fight_act(sim_match *m, int index, const sim_input *input, sim_events *even
     car->chain_left -= car->chain_left > 0 ? 1 : 0;
     for (int i = 0; i < SIM_CARS; ++i) {
         car->ram_wait[i] -= car->ram_wait[i] > 0 ? 1 : 0;
+        car->touched[i] -= car->touched[i] > 0 ? 1 : 0;
     }
 
     bool firing = (input->buttons & SIM_BUTTON_FIRE) != 0 && !car->jammed;
@@ -1014,6 +1015,7 @@ void fight_rams(sim_match *m, const b3Vec3 before[SIM_CARS], const sim_events *h
             if (sim_is_out(&m->cars[a]) || sim_is_out(&m->cars[b])) {
                 continue; // a burnt-out hull is only in the way
             }
+            m->cars[a].touched[b] = m->cars[b].touched[a] = 30;
             // Any shove counts, if it ends in the sea.
             m->cars[a].last_by = (int8_t)find_shover(m, a, b);
             m->cars[b].last_by = (int8_t)find_shover(m, b, a);
@@ -1025,6 +1027,34 @@ void fight_rams(sim_match *m, const b3Vec3 before[SIM_CARS], const sim_events *h
             if (car->last_by >= 0 && m->tick - car->last_tick < 90) {
                 fight_hurt(m, a, car->last_by, (hit->value - WALL_FROM) * WALL_DAMAGE, SIM_BY_WALL,
                            events);
+            }
+        }
+    }
+}
+
+// Two cars that race past each other and don't touch: this is the moment they are nearest.
+void fight_near_misses(sim_match *m, sim_events *events) {
+    for (int a = 0; a < SIM_CARS; ++a) {
+        for (int b = a + 1; b < SIM_CARS; ++b) {
+            sim_car *cars[] = {&m->cars[a], &m->cars[b]};
+            b3Vec3 off = b3Sub(cars[1]->position, cars[0]->position);
+            b3Vec3 past = b3Sub(cars[1]->velocity, cars[0]->velocity);
+            float now = b3Dot(off, past);
+            float then = b3Dot(b3MulAdd(off, -SIM_DT, past), past);
+            if (then >= 0.0f || now < 0.0f || b3Length(off) > CLOSE_BY ||
+                b3Length(past) < CLOSE_FAST || cars[0]->touched[b] > 0 || sim_is_out(cars[0]) ||
+                sim_is_out(cars[1])) {
+                continue;
+            }
+            cars[0]->touched[b] = cars[1]->touched[a] = 30; // that was it: not twice in a turn
+            for (int i = 0; i < 2; ++i) {
+                cars[i]->turbo = b3MinFloat(cars[i]->turbo + TURBO_CLOSE, 1.0f);
+                sim_emit(m, events,
+                         (sim_event){.type = SIM_EVENT_CLOSE,
+                                     .car = (int8_t)(i == 0 ? a : b),
+                                     .other = (int8_t)(i == 0 ? b : a),
+                                     .where = cars[i]->position,
+                                     .value = b3Length(off)});
             }
         }
     }

@@ -349,6 +349,52 @@ static void test_the_last_find_better_things(void) {
     CHECK(found > 20 && found < 65); // about one in ten
 }
 
+// Car 1 comes at car 0, `beside` metres off its line. What car 0 gets for it, in turbo.
+static float comes_by(float beside, float speed) {
+    duel(20.0f, 0);
+    put(1, beside, 20.0f, 0.0f);
+    car(0)->turbo = car(1)->turbo = 0.0f;
+    b3Body_SetLinearVelocity(car(1)->body, (b3Vec3){0.0f, 0.0f, -speed});
+    car(1)->rotation = b3MakeQuatFromAxisAngle(b3Vec3_axisY, B3_PI);
+    b3Body_SetTransform(car(1)->body, b3Body_GetPosition(car(1)->body), car(1)->rotation);
+    run(90);
+    return car(0)->turbo;
+}
+
+static void test_near_misses(void) {
+    float rest = comes_by(9.0f, 28.0f); // that isn't near
+    CHECK(seen[SIM_EVENT_CLOSE] == 0);
+    float near = comes_by(2.8f, 28.0f);
+    CHECK(seen[SIM_EVENT_CLOSE] == 2 && seen[SIM_EVENT_HIT] == 0); // both, and once
+    CHECK_NEAR(near - rest, TURBO_CLOSE, 0.01f);
+    comes_by(2.8f, 10.0f); // no art
+    CHECK(seen[SIM_EVENT_CLOSE] == 0);
+    comes_by(1.6f, 28.0f); // a scrape is no miss
+    CHECK(seen[SIM_EVENT_HIT] > 0 && seen[SIM_EVENT_CLOSE] == 0);
+}
+
+// Both drive at each other, and one of them turns in at the last moment.
+static void test_a_near_miss_in_a_turn(void) {
+    int passes = 0;
+    for (int turn = 20; turn < 60; ++turn) {
+        for (int side = -1; side <= 1; side += 2) {
+            duel(40.0f, 0);
+            put(1, 3.0f, 40.0f, B3_PI);
+            run(20);
+            forget();
+            b3Body_SetLinearVelocity(car(0)->body, (b3Vec3){0.0f, 0.0f, 12.0f});
+            b3Body_SetLinearVelocity(car(1)->body, (b3Vec3){0.0f, 0.0f, -16.0f});
+            in[0].drive = in[1].drive = 127;
+            run(turn);
+            in[0].steer = (int8_t)(127 * side);
+            run(100 - turn);
+            passes += seen[SIM_EVENT_CLOSE] > 0;
+            CHECK(seen[SIM_EVENT_CLOSE] == 0 || seen[SIM_EVENT_CLOSE] == 2);
+        }
+    }
+    CHECK(passes > 10);
+}
+
 // Nothing loose stands on a pickup: one would see neither.
 static void test_pickups_stand_free(void) {
     const arena_spec *arena = arena_get_spec(ARENA_BOARDWALK);
@@ -757,5 +803,7 @@ int main(void) {
     test_clock();
     test_pickups();
     test_the_last_find_better_things();
+    test_near_misses();
+    test_a_near_miss_in_a_turn();
     return check_report();
 }

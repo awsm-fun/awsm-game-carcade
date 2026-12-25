@@ -46,6 +46,9 @@ static constexpr int HOP_WAIT = 120;        // ticks
 static constexpr float TURBO_USE = 0.42f;   // of the meter, a second
 static constexpr float TURBO_SLIDE = 0.24f; // back, a second of sliding
 static constexpr float TURBO_AIR = 0.20f;
+static constexpr float TURBO_CLOSE = 0.15f; // at once, for a near miss
+static constexpr float CLOSE_BY = 3.6f;     // m, from one car's middle to the other's
+static constexpr float CLOSE_FAST = 18.0f;  // m/s, between the two
 static constexpr float TURBO_REST = 0.035f;
 
 // ── Back on the wheels ──

@@ -172,6 +172,7 @@ export const LAYOUT = {
     SWALLOW: 32,
     CHEW: 33,
     SPIT: 34,
+    CLOSE: 35,
   },
   // sim_wheel_news: what there is to say about the Ferris wheel
   sim_wheel_news: { HURT: 0, BREAKS: 1, LANDS: 2, CRASHES: 3, SPLASHES: 4 },

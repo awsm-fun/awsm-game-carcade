@@ -295,6 +295,7 @@ void sim_step(const sim_input inputs[SIM_CARS], sim_events *events) {
         car_read(&match->cars[i]);
     }
     fight_rams(match, before, &hits, events);
+    fight_near_misses(match, events);
     tram_hit(match, events);
     boss_hit(match, events);
     fight_move(match, events);

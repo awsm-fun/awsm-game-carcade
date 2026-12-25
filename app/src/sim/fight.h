@@ -16,6 +16,7 @@ void fight_act(sim_match *match, int index, const sim_input *input, sim_events *
 // `before` is how fast each car went into the tick.
 void fight_rams(sim_match *match, const b3Vec3 before[SIM_CARS], const sim_events *hits,
                 sim_events *events);
+void fight_near_misses(sim_match *match, sim_events *events);
 void fight_move(sim_match *match, sim_events *events);
 
 // Takes `amount` off car `victim`, and wrecks it at 0. `by`: a car, or -1.

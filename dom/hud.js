@@ -439,6 +439,9 @@ export class MatchHud {
       case EVENT.PARRY:
         if (who === me && value > 0) this.shout('Return to sender', 'good', 1200);
         break;
+      case EVENT.CLOSE:
+        if (who === me) this.shout('Close', 'good', 800, 'turbo');
+        break;
       case EVENT.HURT:
         if (who !== me) break;
         this.#parts.hurt.style.setProperty('--much', Math.min(1, 0.25 + value / 40).toFixed(2));

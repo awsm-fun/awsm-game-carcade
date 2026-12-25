@@ -580,6 +580,7 @@ int main(void) {
     entry("swallow", SIM_EVENT_SWALLOW);
     entry("chew", SIM_EVENT_CHEW);
     entry("spit", SIM_EVENT_SPIT);
+    entry("close", SIM_EVENT_CLOSE);
 
     group("sim_wheel_news");
     entry("hurt", SIM_WHEEL_HURT);
