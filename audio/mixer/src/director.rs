@@ -29,6 +29,10 @@ const FIRE: usize = SHOTS;
 const SOUND: f32 = 343.0;
 /// How far behind the car you listen, m.
 const BEHIND: f32 = 2.5;
+/// How far a warning pushes the engines down: 3 dB.
+const WARNING: f32 = 0.3;
+/// How long a blow that hurt you covers everything else, seconds.
+const AFTER_A_HIT: f32 = 0.45;
 /// How long it takes until the world is back after a pause or `leave`, seconds.
 const RETURN: f32 = 0.25;
 
@@ -237,6 +241,8 @@ pub struct Director {
     low: u8,
     threat: bool,
     threat_at: f32,
+    /// When to say that there is little health left.
+    low_at: Option<f32>,
     leads: i32,
     lead_at: f32,
     over: bool,
@@ -303,6 +309,7 @@ impl Default for Director {
             low: 0,
             threat: false,
             threat_at: -10.0,
+            low_at: None,
             leads: -1,
             lead_at: -10.0,
             over: false,
@@ -341,6 +348,7 @@ impl Director {
             self.count = 0;
             self.hot = false;
             self.low = 0;
+            self.low_at = None;
             self.threat = false;
             self.leads = -1;
             self.over = false;
@@ -923,8 +931,16 @@ impl Director {
         } else {
             2
         };
-        if low > self.low {
+        // The hit that did it is louder than any word: only when it has rung out.
+        if low == 0 {
+            self.low_at = None;
+        } else if low > self.low {
+            self.low_at = Some(self.now + AFTER_A_HIT);
+        }
+        if self.low_at.is_some_and(|at| self.now >= at) {
+            self.low_at = None;
             self.say(stage, Say::Low, 1.0 - health);
+            self.pressed = self.pressed.max(WARNING);
         }
         self.low = low;
 
@@ -932,6 +948,7 @@ impl Director {
         if threat && !self.threat && self.now - self.threat_at > 1.5 {
             self.threat_at = self.now;
             self.say(stage, Say::Threat, 1.0);
+            self.pressed = self.pressed.max(WARNING);
         }
         self.threat = threat;
 
@@ -1734,6 +1751,56 @@ mod tests {
     }
 
     #[test]
+    fn a_warning_waits_for_the_hit_and_the_engines_make_room() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let mut h = hud(game_screen::PLAY);
+        d.frame(&mut s, &h, 10.0);
+        let engine = s.get(Family::Engine, 0, "gain");
+        let said = s.triggers(Family::Interface);
+        h[game_hud::HEALTH as usize] = 0.3;
+        d.frame(&mut s, &h, 10.1);
+        d.frame(&mut s, &h, 10.4);
+        assert_eq!(s.triggers(Family::Interface), said, "the hit still rings");
+        d.frame(&mut s, &h, 10.6);
+        assert_eq!(s.triggers(Family::Interface), said + 1.0);
+        assert_eq!(s.get(Family::Interface, 1, "kind"), Say::Low as u32 as f32);
+        d.frame(&mut s, &h, 10.62);
+        assert!(s.get(Family::Engine, 0, "gain") < 0.8 * engine);
+        for i in 0..100 {
+            d.frame(&mut s, &h, 10.64 + 0.02 * i as f32);
+        }
+        assert_eq!(s.triggers(Family::Interface), said + 1.0);
+        assert!(s.get(Family::Engine, 0, "gain") > 0.95 * engine);
+
+        // Mended before it was said: then it isn't true any more.
+        h[game_hud::HEALTH as usize] = 1.0;
+        d.frame(&mut s, &h, 13.0);
+        h[game_hud::HEALTH as usize] = 0.3;
+        d.frame(&mut s, &h, 13.1);
+        h[game_hud::HEALTH as usize] = 1.0;
+        d.frame(&mut s, &h, 13.2);
+        d.frame(&mut s, &h, 14.0);
+        assert_eq!(s.triggers(Family::Interface), said + 1.0);
+
+        // Something follows you: said at once, and the engines step back for that as well.
+        assert!(s.get(Family::Engine, 0, "gain") > 0.99 * engine);
+        h[game_hud::THREAT as usize] = 1.0;
+        d.frame(&mut s, &h, 15.0);
+        assert_eq!(s.triggers(Family::Interface), said + 2.0);
+        assert_eq!(
+            s.get(Family::Interface, 1, "kind"),
+            Say::Threat as u32 as f32
+        );
+        d.frame(&mut s, &h, 15.02);
+        assert!(s.get(Family::Engine, 0, "gain") < 0.8 * engine);
+        for i in 0..100 {
+            d.frame(&mut s, &h, 15.04 + 0.02 * i as f32);
+        }
+        assert_eq!(s.triggers(Family::Interface), said + 2.0);
+        assert!(s.get(Family::Engine, 0, "gain") > 0.95 * engine);
+    }
+
+    #[test]
     fn who_comes_back_to_the_page_isnt_told_the_same_again() {
         let (mut d, mut s) = (Director::default(), Heard::default());
         let mut h = hud(game_screen::PLAY);
@@ -1743,6 +1810,7 @@ mod tests {
         h[game_hud::LEADER as usize] = 0.0;
         h[game_hud::THREAT as usize] = 1.0;
         d.frame(&mut s, &h, 10.0);
+        d.frame(&mut s, &h, 11.0);
         assert_eq!(s.triggers(Family::Interface), 4.0);
         d.leave(&mut s);
         d.frame(&mut s, &h, 20.0);
