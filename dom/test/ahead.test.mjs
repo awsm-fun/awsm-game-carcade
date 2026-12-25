@@ -46,5 +46,5 @@ test('which arena may be next', () => {
   assert.deepEqual(nextArenas(hud, false), [ARENA.NEON_MILE]);
   hud[HUD.NEXT_ARENA] = -1;
   assert.deepEqual(nextArenas(hud, false), []);
-  assert.deepEqual(nextArenas(hud, true), [ARENA.BOARDWALK, ARENA.NEON_MILE]);
+  assert.deepEqual(nextArenas(hud, true), [ARENA.BOARDWALK, ARENA.NEON_MILE, ARENA.DRYDOCK]);
 });
