@@ -148,6 +148,7 @@ typedef enum sim_how {
     SIM_BY_POOL,
     SIM_BY_ROOF,
     SIM_BY_COMPACTOR,
+    SIM_BY_BOLT, // lightning
     SIM_HOWS,
 } sim_how;
 
@@ -198,6 +199,9 @@ typedef enum sim_event_type {
     SIM_EVENT_CRANE,   // its mark lights up: value = seconds until it grabs at `where`
     SIM_EVENT_GRAB,    // it has a car now, or (car = -1) came down on none
     SIM_EVENT_DROP,    // a car falls off it
+    SIM_EVENT_STORM,   // it is announced: value = seconds until it blows, normal = where to
+    SIM_EVENT_CHARGE,  // it is on this car now, the highest: value = seconds until it strikes
+    SIM_EVENT_BOLT,    // lightning strikes a car, or (car = -1) the tower
     SIM_EVENT_TYPES,
 } sim_event_type;
 
@@ -254,6 +258,7 @@ typedef struct sim_bot {
     int16_t node;   // where it is on the map, or -1
     uint8_t leaves; // which way it goes off the crane's mark, or 0
     bool direct;    // it drives straight at what it wants
+    uint8_t leap;   // the jump it is about to take, + 1, or 0
     float wander;   // how far off it steers, now
     b3Vec3 aim;     // where it drives to
 } sim_bot;
@@ -469,8 +474,9 @@ typedef struct sim_match {
     b3BodyId tram;      // null: there is none in this arena
     b3BodyId magnet;    // the crane's; the same
     uint8_t crane_mark; // which one it takes from, this time
-    bool crane_rests;   // it stands still, in the garage
+    bool crane_rests;   // it stands still, in the garage, and there is no storm either
     sim_held held[SIM_HELD];
+    int8_t bolt; // whom the lightning is on, -1: the tower, -2: it isn't there. See storm.h
 } sim_match;
 
 typedef struct sim_setup {
@@ -481,7 +487,8 @@ typedef struct sim_setup {
     uint32_t length; // ticks; 0: no countdown, no clock, no end
     uint8_t boss;    // SIM_BOSS_*
     // Only for the garage: where each car starts, null for the arena's own places, and whether
-    // the special moves are ready at once. The crane rests then: it would come for them.
+    // the special moves are ready at once. The crane and the storm rest then: they would
+    // come for them.
     const arena_place *places;
     bool ready;
 } sim_setup;

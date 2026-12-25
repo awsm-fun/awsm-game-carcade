@@ -533,6 +533,21 @@ static void test_compactor(void) {
     run(90);
     CHECK(seen[SIM_EVENT_SPIT] == 0 && car(1)->grounded > 0);
 
+    // Into the water with its mouth full: both are gone, and its victim's wreck is its own.
+    duel(CAR_MULCH, 5.5f);
+    press(0, SIM_BUTTON_SPECIAL);
+    run(20);
+    CHECK(car(1)->inside == 0);
+    b3Vec3 deep = car(0)->position;
+    deep.y = arena_get_spec(match()->arena)->fall - 0.5f;
+    uint8_t phase = match()->phase;
+    match()->phase = SIM_PHASE_PLAY;
+    car_place(car(0), deep, car(0)->rotation);
+    run(30);
+    CHECK(car(0)->deaths == 1 && car(1)->deaths == 1);
+    CHECK(car(0)->wrecks == 1 && car(0)->score == 150 - 50 && car(1)->score == 0);
+    match()->phase = phase;
+
     // Two of them, mouth to mouth: one is quicker, and it ends well.
     meet(CAR_MULCH, CAR_MULCH, 6.0f);
     car(1)->special = 1.0f;

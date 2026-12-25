@@ -289,6 +289,17 @@ body:not([data-screen='play']) .match {
   grid-area: 1 / 1;
 }
 
+.match-bolt {
+  position: absolute;
+  top: 7.2em;
+  left: 50%;
+  transform: translateX(-50%) skewX(-8deg);
+  padding: 0.3em 1em;
+  background: #fff6c2;
+  color: #1d0f2e;
+  white-space: nowrap;
+}
+
 .match-threat {
   position: absolute;
   width: 0;
@@ -648,6 +659,12 @@ body:not([data-screen='play']) .match {
   --sun: #fffaf0;
   --sky: linear-gradient(180deg, #4d5a66 0%, #7f8b92 40%, #b9bdb9 64%, #dcd6c8 74%);
   --sea: linear-gradient(180deg, #8b8f8e 0%, #4a4a58 26%, var(--plum) 76%);
+}
+
+#loading[data-scene='gladeport'] {
+  --sun: #ffd27a;
+  --sky: linear-gradient(180deg, #0b1614 0%, #16302a 38%, #35463a 55%, #b8742c 66%, #f2b04a 74%);
+  --sea: linear-gradient(180deg, #7a4a1e 0%, #241d10 26%, #0c0f0a 76%);
 }
 
 /* The sun, low over the horizon, and what lies below it. */

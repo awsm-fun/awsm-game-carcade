@@ -6,7 +6,7 @@ export const LAYOUT = {
   // GAME_MENU_*
   game_menu: { PLAY: 1, PAUSE: 2, RESUME: 3, RESTART: 4, TITLE: 5, GARAGE: 6, NEXT: 7, SHAKE: 16, CAMERA: 17, WIDE: 18, ARENA: 19, CAR: 20, DISTANCE: 21, HEIGHT: 22, STEADY: 23, REVERSED: 24 },
   // ARENA_*
-  arena: { BOARDWALK: 0, PROVING: 1, NEON_MILE: 2, DRYDOCK: 3 },
+  arena: { BOARDWALK: 0, PROVING: 1, NEON_MILE: 2, DRYDOCK: 3, GLADEPORT: 4 },
   // GAME_HUD_*: where each number is
   game_hud: {
     SCREEN: 0,
@@ -45,6 +45,7 @@ export const LAYOUT = {
     BOSS: 246,
     BOSS_HERE: 247,
     BOSS_HIT: 248,
+    BOLT: 249,
   },
   // GAME_HUD_CAR_*: the same for each car
   game_hud_car: {
@@ -176,6 +177,9 @@ export const LAYOUT = {
     CRANE: 36,
     GRAB: 37,
     DROP: 38,
+    STORM: 39,
+    CHARGE: 40,
+    BOLT: 41,
   },
   // sim_wheel_news: what there is to say about the Ferris wheel
   sim_wheel_news: { HURT: 0, BREAKS: 1, LANDS: 2, CRASHES: 3, SPLASHES: 4 },

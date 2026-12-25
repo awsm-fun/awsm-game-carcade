@@ -1,7 +1,7 @@
 // hud.js — what lies over the picture during a match: health, turbo, weapons,
 // scores, the clock, marks on the rivals, and short loud words for what just
 // happened. It reads the game's numbers (layout.js) and never decides anything.
-import { BOSS, CAR, CUE, EVENT, HUD, PHASE, PICKUP, WHEEL } from './layout.js';
+import { ARENA, BOSS, CAR, CUE, EVENT, HUD, PHASE, PICKUP, WHEEL } from './layout.js';
 import { arenaName } from './settings.js';
 
 // Who sits where: a colour and a shape, so that nobody depends on colour alone.
@@ -23,7 +23,13 @@ const WEAPON_ICONS = [
   'M12 21v-7 M9 14V7l3-4l3 4v7z M4 6l2 2 M20 6l-2 2 M3 12h2 M21 12h-2',
 ];
 // How a rival was wrecked (sim_how).
-const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the deep', 'pipped', 'hooked', 'flattened', 'fried', 'wheeled away', 'met the tram', 'wiped out', 'pulled under', 'celebrated', 'compacted'];
+const HOW = ['shot down', 'rocketed', 'hunted down', 'pinballed', 'gummed up', 'zapped', 'remote-controlled', 'fireworked', 'blown up', 'rammed', 'into the wall', 'into the deep', 'pipped', 'hooked', 'flattened', 'fried', 'wheeled away', 'met the tram', 'wiped out', 'pulled under', 'celebrated', 'compacted', 'struck down'];
+const FELL = HOW.indexOf('into the deep');
+
+// What happened to a car, and in Gladeport there is no deep to fall into.
+export function howLine(by, arena) {
+  return by === FELL && arena === ARENA.GLADEPORT ? 'into the mud' : (HOW[by] ?? 'wrecked');
+}
 // Who waits at the end of an arena, in the order of SIM_BOSS_*: how often it must be
 // hit, what to say then, and what helps whoever doesn't find out how.
 export const BOSSES = [
@@ -120,6 +126,13 @@ function make(parent, className, html = '') {
   return element;
 }
 
+// What to do about the lightning that is on you, `left` seconds before it strikes. In its
+// last half second it goes nowhere else (STORM_SETTLES in app/src/sim/tuning.h).
+export function boltLine(left) {
+  if (!(left > 0)) return '';
+  return left > 0.5 ? `Lightning in ${Math.ceil(left)}: get down` : 'Hold on';
+}
+
 // Whether somebody gets nowhere with a boss: HINT_AFTER seconds of play without a hit.
 export class Stuck {
   #since = null; // what the clock said at the last hit, or when the play began
@@ -155,6 +168,7 @@ export class MatchHud {
     );
     p.clock = make(root, 'match-clock');
     p.boss = make(root, 'match-boss', '<span></span><b></b>');
+    p.bolt = make(root, 'match-bolt');
     p.feed = make(root, 'match-feed');
     p.banner = make(root, 'match-banner');
     p.banner.setAttribute('aria-live', 'polite');
@@ -276,6 +290,10 @@ export class MatchHud {
     this.#fill(heat, hud[HUD.HEAT]);
     heat.classList.toggle('jammed', hud[HUD.JAMMED] === 1);
 
+    const bolt = boltLine(hud[HUD.BOLT]);
+    p.bolt.hidden = bolt === '';
+    this.#say(p.bolt, bolt);
+
     p.threat.hidden = hud[HUD.THREAT] !== 1;
     if (!p.threat.hidden) this.#placeAround(p.threat, hud[HUD.THREAT_AT], 0.62);
 
@@ -392,7 +410,7 @@ export class MatchHud {
         }
         break;
       case EVENT.WRECK: {
-        const how = HOW[value] ?? 'wrecked';
+        const how = howLine(value, hud[HUD.ARENA]);
         if (who === me) {
           this.shout('Wrecked', 'bad', 2200, other >= 0 ? `by ${nameOf(hud, other)}` : how);
         } else if (other === me) {
@@ -434,6 +452,12 @@ export class MatchHud {
         if (other === BOSS.FALLS) this.shout(boss.beaten, 'jackpot', 2600, `${boss.name} is beaten`);
         break;
       }
+      case EVENT.STORM:
+        this.shout('Here comes the wind', 'jackpot', 2600, 'mind your jumps, and stay low');
+        break;
+      case EVENT.BOLT:
+        if (who === me) this.shout('Struck', 'bad', 1600, 'and charged');
+        break;
       case EVENT.HOOK:
         if (other === me) this.shout('Hooked', 'bad', 1200, `by ${nameOf(hud, who)}`);
         else if (who === me && other >= 0) this.shout('Got you', 'good', 1100, 'again to let go');

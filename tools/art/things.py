@@ -494,6 +494,16 @@ def turbo(pipes, size=1.0, pitch=90):
     return mesh
 
 
+def effects(scene, shader, table, smoke=None):
+    for name, layers in table.items():
+        scene.group(name, template=True)
+        for i, (count, reach, how, values) in enumerate(layers):
+            typed = {k: v if isinstance(v, tuple) else ("f32", float(v)) for k, v in values.items()}
+            if smoke:
+                typed |= {"dark_side": color3(*smoke[0]), "light_side": color3(*smoke[1])}
+            scene.mesh(f"layer{i}", particles(count, reach, i + len(name), **how), group=name, shader=shader["fx"], uniforms=typed, shadow=False)
+
+
 def add(scene, shader, surface, smoke=None, cover=0.0):
     """`surface(name)`: a material of carcade.py's. `smoke`: the colours of its dark and
     its light side, if this isn't golden hour. `cover`: how much the light over a pickup hides."""
@@ -559,13 +569,7 @@ def add(scene, shader, surface, smoke=None, cover=0.0):
     show("pickup_jackpot", pickup((1.0, 0.30, 0.10), slot_machine(), 1.45))
     show("crown", crown())
 
-    for name, layers in EFFECTS.items():
-        scene.group(name, template=True)
-        for i, (count, reach, how, values) in enumerate(layers):
-            typed = {k: v if isinstance(v, tuple) else ("f32", float(v)) for k, v in values.items()}
-            if smoke:
-                typed |= {"dark_side": color3(*smoke[0]), "light_side": color3(*smoke[1])}
-            scene.mesh(f"layer{i}", particles(count, reach, i + len(name), **how), group=name, shader=shader["fx"], uniforms=typed, shadow=False)
+    effects(scene, shader, EFFECTS, smoke)
     scene.mesh("fx_tracer", tube([(0, 0, -1.7), (0, 0, 1.0), (0, 0, 1.7)], [0.004, 0.028, 0.006], (1.0, 0.62, 0.22), 6), template=True,
                shader=shader["glow"], uniforms={"strength": ("f32", 14.0)}, shadow=False)
     bubble = ball(1.0, (1, 1, 1), sides=40)

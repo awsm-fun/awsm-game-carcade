@@ -1482,6 +1482,17 @@ impl Director {
                 self.fire(stage, kind, 1.0, cue.at, near, &REACH_WEAPON);
             }
             sim_event::CLOSE => self.missed(stage, cue),
+            // Until the storm has a voice of its own: a crackle on whom the lightning is
+            // on, and a bang where it strikes.
+            sim_event::CHARGE => self.fire(stage, Fire::Zap, 1.0, cue.at, mine, &REACH_WEAPON),
+            sim_event::BOLT => {
+                self.fire(stage, Fire::Zap, 0.0, cue.at, mine, &REACH_BLAST);
+                self.fire(stage, Fire::Explosion, 6.0, cue.at, false, &REACH_BLAST);
+                let far = length(sub(cue.at, self.ear));
+                let press = 0.6 * (1.0 - far / 60.0).max(0.0);
+                self.pressed = self.pressed.max(press);
+                self.bows = self.bows.max(press);
+            }
             sim_event::REELS if self.screen == game_screen::PLAY => {
                 self.say(stage, Say::Reels, cue.value);
             }
@@ -3055,7 +3066,7 @@ mod tests {
     }
 
     #[test]
-    fn every_special_move_is_heard() {
+    fn special_moves_water_and_weather_are_heard() {
         let at = [6.0, 0.0, 0.0];
         for (event, other, kind) in [
             (sim_event::SPECIAL, car_special::SUNROOF, Fire::Roof),
@@ -3067,6 +3078,8 @@ mod tests {
             (sim_event::THROWN, 3, Fire::Thrown),
             (sim_event::BURST, 0, Fire::Burst),
             (sim_event::EXPLODE, sim_how::ROOF, Fire::Stars),
+            (sim_event::CHARGE, u32::MAX, Fire::Zap),
+            (sim_event::BOLT, u32::MAX, Fire::Explosion),
         ] {
             let (mut d, mut s) = (Director::default(), Heard::default());
             d.frame(&mut s, &hud(game_screen::PLAY), 1.0);

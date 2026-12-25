@@ -78,6 +78,33 @@ static const walls WALLS[] = {
                 {-74.0f, 0.05f, -20.0f, 180.0f}, // and in the south
             },
     },
+    {
+        .arena = ARENA_GLADEPORT,
+        .west = -78.0f,
+        .east = 72.0f,
+        .south = -58.0f,
+        .north = 58.0f,
+        .count = 16,
+        .from =
+            {
+                {27.6f, 0.05f, -38.0f, -20.0f},  // over the airliner's wings
+                {6.6f, 8.0f, 19.5f, 160.0f},     // the same way back
+                {-6.0f, 5.05f, 51.0f, 90.0f},    // off the hangar, east
+                {-48.0f, 0.05f, 51.0f, 90.0f},   // up to it, and all along its roof
+                {36.0f, 0.05f, 52.0f, 90.0f},    // over the pad, into the corner
+                {65.0f, 0.05f, 24.0f, 0.0f},     // up to it the other way
+                {34.0f, 0.05f, -45.0f, 90.0f},   // up the bank at the runway's end
+                {-38.0f, 0.05f, -45.0f, -90.0f}, // and at the other one
+                {-64.0f, 0.05f, 38.0f, 180.0f},  // over the terminal
+                {-64.0f, 0.05f, -42.0f, 0.0f},   // the same way back
+                {41.9f, 0.05f, -23.3f, 20.0f},   // the hills
+                {66.0f, 0.05f, -18.0f, 0.0f},
+                {66.0f, 0.05f, 22.0f, 180.0f},
+                {32.0f, 0.05f, 45.0f, 0.0f},    // flat into the wall
+                {-54.0f, 4.55f, 0.0f, 90.0f},   // the bridge for passengers
+                {50.0f, 0.05f, -36.0f, 135.0f}, // into a corner
+            },
+    },
 };
 
 static void test_nobody_gets_out(const walls *w) {
@@ -95,6 +122,10 @@ static void test_nobody_gets_out(const walls *w) {
                     sim_start(&setup);
                     sim_match *m = (sim_match *)(uintptr_t)sim_get();
                     b3World_SetGravity(m->world, (b3Vec3){0.0f, -SIM_GRAVITY * GRAVITY[g], 0.0f});
+                    const arena_storm *storm = &arena_get_spec(w->arena)->storm;
+                    if (storm->every > 0) { // it blows, one way or the other
+                        m->tick = (uint32_t)(storm->every * (1 + hop % 2) - storm->blows);
+                    }
                     bool left[SIM_CARS] = {0};
                     int special = 1 + hop * 13 % 120; // not always as long before the hop
                     for (int c = 0; c < SIM_CARS; ++c) {

@@ -24,6 +24,7 @@ tasks:
       - sh tools/art/bake_sky.sh
       - sh tools/art/bake_sky.sh blue
       - sh tools/art/bake_sky.sh white
+      - sh tools/art/bake_sky.sh storm
 
   scene:
     desc: Build the scenes the game loads into media/live/bundle/ (needs Blender, and media:surfaces and media:sky once)

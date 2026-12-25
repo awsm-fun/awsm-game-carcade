@@ -19,6 +19,7 @@
 #include "sim/crane.h"
 #include "sim/drive.h"
 #include "sim/runaway.h"
+#include "sim/storm.h"
 #include "sim/tram.h"
 #include "sim/tuning.h"
 #include "sim/wheel.h"
@@ -227,7 +228,7 @@ static void test_play_while_loading(void) {
     game_headless_scene(f->bridge, false);
     run(f, 0.1f);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->cars[1].bot.skill == 3);
-    CHECK((int)hud(f, GAME_HUD_STAGE) == 1 && (int)hud(f, GAME_HUD_STAGES) == 3); // a whole run
+    CHECK((int)hud(f, GAME_HUD_STAGE) == 1 && (int)hud(f, GAME_HUD_STAGES) == 4); // a whole run
     // Only that once: the next scene opens on the title.
     headless_menu(f->bridge, GAME_MENU_TITLE, 0);
     run(f, 0.1f);
@@ -290,7 +291,7 @@ static void finish(fixture *f, int score) {
 }
 
 static void check_stage(const fixture *f, int stage, int score, int next) {
-    CHECK((int)hud(f, GAME_HUD_STAGE) == stage && (int)hud(f, GAME_HUD_STAGES) == 3);
+    CHECK((int)hud(f, GAME_HUD_STAGE) == stage && (int)hud(f, GAME_HUD_STAGES) == 4);
     CHECK((int)hud(f, GAME_HUD_RUN_SCORE) == score && (int)hud(f, GAME_HUD_NEXT_ARENA) == next);
 }
 
@@ -349,18 +350,26 @@ static void test_arcade(void) {
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_DRYDOCK);
     CHECK(sim_get()->cars[0].score == 0 && sim_get()->cars[3].bot.skill == 2);
     CHECK((int)hud(f, GAME_HUD_CARS + GAME_HUD_CAR_SCORE) == 0); // each stage from nothing
-    check_stage(f, 2, 400, ARENA_NEON_MILE);
+    check_stage(f, 2, 400, ARENA_GLADEPORT);
 
     // Nobody waits there: straight to the results, and on.
     CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_NONE);
     finish(f, 150);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
-    check_stage(f, 2, 550, ARENA_NEON_MILE);
+    check_stage(f, 2, 550, ARENA_GLADEPORT);
+    headless_menu(f->bridge, GAME_MENU_NEXT, 0);
+    run(f, 0.1f);
+    answer(f, "gladeport", "gladeport");
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_GLADEPORT);
+    check_stage(f, 3, 550, ARENA_NEON_MILE);
+    finish(f, 50);
+    CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
+    check_stage(f, 3, 600, ARENA_NEON_MILE);
     headless_menu(f->bridge, GAME_MENU_NEXT, 0);
     run(f, 0.1f);
     answer(f, "neon_mile", "neon_mile");
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_NEON_MILE);
-    check_stage(f, 3, 550, -1);
+    check_stage(f, 4, 600, -1);
 
     // Here it is the front of the tram, and the signs that stop it.
     CHECK((int)hud(f, GAME_HUD_BOSS) == SIM_BOSS_RUNAWAY && hud(f, GAME_HUD_BOSS_HERE) == 0.0f);
@@ -389,7 +398,7 @@ static void test_arcade(void) {
     CHECK(boss_parts(f) == BOSS_LIVES);
     finish(f, 50);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
-    check_stage(f, 3, 850, -1);
+    check_stage(f, 4, 900, -1);
     headless_menu(f->bridge, GAME_MENU_NEXT, 0); // that was all
     run(f, 0.1f);
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_RESULTS);
@@ -447,7 +456,7 @@ static void test_a_stage_that_does_not_load(void) {
     answer(f, "drydock", nullptr);
     answer(f, "scene", "scene");
     CHECK((int)hud(f, GAME_HUD_SCREEN) == GAME_SCREEN_PLAY && sim_get()->arena == ARENA_BOARDWALK);
-    check_stage(f, 2, 300, ARENA_NEON_MILE);
+    check_stage(f, 2, 300, ARENA_GLADEPORT);
     CHECK(f->outbox.reloads == 2);
     fixture_free(f);
 }
@@ -1102,7 +1111,9 @@ static void test_the_garage_shows_the_move(int arena) {
         headless_menu(f->bridge, GAME_MENU_ARENA, (uint32_t)arena);
         headless_menu(f->bridge, GAME_MENU_PLAY, 1);
         run(f, 0.1f);
-        const char *scene = arena == ARENA_DRYDOCK ? "drydock" : "neon_mile";
+        const char *scene = arena == ARENA_DRYDOCK     ? "drydock"
+                            : arena == ARENA_GLADEPORT ? "gladeport"
+                                                       : "neon_mile";
         answer(f, scene, scene);
     }
     headless_menu(f->bridge, GAME_MENU_GARAGE, 0);
@@ -1493,6 +1504,90 @@ static void test_sound_hears_a_car_fall_into_the_sea(void) {
     CHECK(me(f)->wrecked > 0);
     CHECK_NEAR(sound_of_car(f, GAME_SOUND_CAR_SUNK), 1.0, 0.0);
     CHECK_NEAR(hud(f, GAME_HUD_CARS + GAME_HUD_CAR_HEALTH), 0.0, 0.0);
+    fixture_free(f);
+}
+
+// The windsocks hang in a calm and stand out downwind in a storm. Lightning is drawn before
+// it strikes and when it does.
+static void test_the_storm_is_drawn(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_GLADEPORT);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "gladeport", "gladeport");
+    CHECK(sim_get()->arena == ARENA_GLADEPORT);
+    int calm = 0, blown = 0, crackled = 0;
+    for (int i = 0; i < 380; ++i) { // the first storm is over after 35 s
+        run(f, 0.1f);
+        storm_now now;
+        CHECK(storm_look(sim_get(), &now));
+        const runtime_slot *sock = runtime_get_slot(&f->runtime, SLOT_SOCKS);
+        CHECK(sock->active);
+        b3Quat turn = {{sock->rotation.x, sock->rotation.y, sock->rotation.z}, sock->rotation.w};
+        b3Vec3 points = b3RotateVector(turn, b3Vec3_axisZ);
+        calm += !now.warns && !now.blows && points.y < -0.8f;
+        blown += now.blows && b3Dot(points, now.way) > 0.9f;
+        bool zaps = false;
+        for (int e = 0; e < GAME_EFFECTS; ++e) {
+            const runtime_slot *effect =
+                runtime_get_slot(&f->runtime, (uint32_t)(SLOT_EFFECTS + e));
+            zaps |= effect->active && effect->position.y > 9.0f; // over the tower or a car
+        }
+        crackled += now.strikes >= 0.0f && zaps;
+    }
+    CHECK(calm > 100 && blown > 60 && crackled > 8);
+    fixture_free(f);
+}
+
+// Whom the lightning is on can change after the fact when a match with others is played
+// again. So the warning follows the match, and doesn't wait for an event.
+static void test_the_lightning_warns_whom_it_is_on(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_GLADEPORT);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "gladeport", "gladeport");
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    int me = f->runtime.game.me;
+    CHECK(hud(f, GAME_HUD_BOLT) == 0.0f);
+    match->tick = arena_get_spec(ARENA_GLADEPORT)->storm.every - 25u; // it has settled
+    match->bolt = (int8_t)me;
+    run(f, 0.05f);
+    CHECK_NEAR(hud(f, GAME_HUD_BOLT), 0.36, 0.05);
+    match->bolt = (int8_t)((me + 1) % SIM_CARS);
+    run(f, 0.05f);
+    CHECK(hud(f, GAME_HUD_BOLT) == 0.0f);
+    match->bolt = (int8_t)me;
+    run(f, 0.05f);
+    CHECK(hud(f, GAME_HUD_BOLT) > 0.0f);
+    run(f, 0.5f); // and after it has struck
+    CHECK(hud(f, GAME_HUD_BOLT) == 0.0f);
+    fixture_free(f);
+}
+
+// The whole sky lights up when it strikes, but not for whoever asked for less motion.
+static void test_the_flash_can_be_turned_off(void) {
+    fixture *f = fixture_new();
+    headless_menu(f->bridge, GAME_MENU_ARENA, ARENA_GLADEPORT);
+    headless_menu(f->bridge, GAME_MENU_PLAY, 1);
+    run(f, 0.1f);
+    answer(f, "gladeport", "gladeport");
+    sim_match *match = (sim_match *)(uintptr_t)sim_get();
+    uint32_t every = arena_get_spec(ARENA_GLADEPORT)->storm.every;
+    for (uint32_t calm = 0; calm < 2; ++calm) {
+        headless_menu(f->bridge, GAME_MENU_SHAKE, calm ? 0 : 100);
+        run(f, 0.1f);
+        uint32_t bolts = f->outbox.cues_by_id[SIM_EVENT_BOLT];
+        match->tick = every * (calm + 1) - 10u;
+        float brightest = 0.0f;
+        for (int i = 0; i < 30; ++i) {
+            run(f, 1.0f / (float)APP_STEP_HZ);
+            brightest = fmaxf(brightest, f->runtime.game.flash);
+        }
+        CHECK(f->outbox.cues_by_id[SIM_EVENT_BOLT] == bolts + 1);
+        CHECK(calm ? brightest == 0.0f : brightest > 0.9f);
+        CHECK(f->runtime.game.flash == 0.0f); // and soon it is dark again
+    }
     fixture_free(f);
 }
 
@@ -1945,6 +2040,9 @@ int main(void) {
     test_the_wheel_turns();
     test_the_tram_is_drawn();
     test_the_crane_is_drawn();
+    test_the_storm_is_drawn();
+    test_the_flash_can_be_turned_off();
+    test_the_lightning_warns_whom_it_is_on();
     test_the_other_weapons_are_drawn();
     test_nothing_is_lost_on_the_way();
     test_the_mouse_fights();
@@ -1962,6 +2060,7 @@ int main(void) {
     test_the_garage_shows_the_move(ARENA_BOARDWALK);
     test_the_garage_shows_the_move(ARENA_NEON_MILE);
     test_the_garage_shows_the_move(ARENA_DRYDOCK);
+    test_the_garage_shows_the_move(ARENA_GLADEPORT);
     test_the_camera_looks_at_who_did_it();
     test_everything_that_moves_is_drawn();
     test_a_new_match_puts_the_old_one_away();

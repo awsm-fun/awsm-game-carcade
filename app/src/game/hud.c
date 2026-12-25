@@ -8,6 +8,7 @@
 #include "sim/cars.h"
 #include "sim/fight.h"
 #include "sim/special.h"
+#include "sim/storm.h"
 #include "sim/tuning.h"
 #include "sim/wheel.h"
 
@@ -113,6 +114,10 @@ void hud_step(runtime_state *runtime, const game_state *game) {
     if (fight_remote(match, game->me) != nullptr) {
         // The next press sets it off, however many more there are.
         hud[GAME_HUD_AMMO + SIM_WEAPON_REMOTE] = -1.0f - (float)me->ammo[SIM_WEAPON_REMOTE];
+    }
+    storm_now storm;
+    if (storm_look(match, &storm) && storm.strikes > 0.0f && storm_target(match) == game->me) {
+        hud[GAME_HUD_BOLT] = storm.strikes;
     }
     const sim_shot *threat = find_threat(match, game->me);
     if (threat != nullptr) {

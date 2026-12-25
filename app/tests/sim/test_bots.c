@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "runtime/check.h"
+#include "sim/drive.h"
 #include "sim/nav.h"
 #include "sim/sim.h"
 
@@ -114,9 +115,9 @@ static void print_cars(const tally *t) {
 
 static void print(const tally *t, int skill) {
     static const char *const HOW[] = {
-        "gun",   "rocket", "seeker", "pinball", "gum",  "zapper",   "remote", "skyrocket",
-        "blast", "ram",    "wall",   "fall",    "pip",  "hook",     "ball",   "fire",
-        "wheel", "tram",   "wave",   "pool",    "roof", "compactor"};
+        "gun",   "rocket", "seeker", "pinball", "gum",  "zapper",    "remote", "skyrocket",
+        "blast", "ram",    "wall",   "fall",    "pip",  "hook",      "ball",   "fire",
+        "wheel", "tram",   "wave",   "pool",    "roof", "compactor", "bolt"};
     static_assert(sizeof HOW / sizeof HOW[0] == SIM_HOWS);
     double n = t->matches;
     printf("skill %d, %d matches: %.1f wrecks a match (%.1f without a rival's help):", skill,
@@ -154,6 +155,48 @@ static void test_the_map(uint8_t which) {
             }
         }
         CHECK(reach > nav_count() / 2);
+    }
+}
+
+// They take the jumps that the arena knows when what they want is behind one, and most of
+// them get across.
+static void test_they_jump(uint8_t which) {
+    const arena_spec *arena = arena_get_spec(which);
+    for (int i = 0; i < arena->leap_count; ++i) {
+        const arena_leap *leap = &arena->leaps[i];
+        b3Vec3 edge = {leap->edge[0], 0.0f, leap->edge[2]};
+        b3Vec3 there = {leap->there[0], leap->there[1], leap->there[2]};
+        b3Vec3 way = b3Normalize((b3Vec3){there.x - edge.x, 0.0f, there.z - edge.z});
+        int jumped = 0, across = 0;
+        for (uint8_t kind = 0; kind < CAR_KINDS; ++kind) {
+            sim_start(&(sim_setup){.arena = which, .seed = 5, .cars = {kind}, .bots = {3}});
+            sim_match *m = (sim_match *)(uintptr_t)sim_get();
+            for (int p = 0; p < m->pickup_count; ++p) {
+                m->pickups[p].wait = UINT16_MAX; // nothing to do but to go for the rival
+            }
+            b3Vec3 start = b3MulSub(edge, leap->run - 6.0f, way);
+            start.y = 0.05f;
+            car_place(&m->cars[0], start, arena_yaw(b3Atan2(way.x, way.z)));
+            for (int c = 1; c < SIM_CARS; ++c) {
+                b3Vec3 at = b3MulAdd(there, 3.0f * (float)c, way);
+                car_place(&m->cars[c], at, arena_yaw(0.0f));
+            }
+            bool jumps = false, lands = false;
+            sim_input none[SIM_CARS] = {0};
+            sim_events events;
+            for (int t = 0; t < 8 * SIM_HZ && !lands && m->cars[0].wrecked == 0; ++t) {
+                sim_step(none, &events);
+                const sim_car *car = &m->cars[0];
+                float past = b3Dot(b3Sub(car->position, edge), way);
+                jumps |= car->bot.leap == i + 1 && car->grounded == 0 && past > 0.0f;
+                lands = jumps && car->grounded >= 2;
+            }
+            jumped += jumps;
+            across += lands;
+        }
+        printf("%s, jump %d: %d of %d cars take it, %d get across\n", arena->name, i, jumped,
+               CAR_KINDS, across);
+        CHECK(jumped >= CAR_KINDS - 1 && across >= jumped - 1);
     }
 }
 
@@ -242,12 +285,14 @@ static void test_held_bots_come_back(void) {
 }
 
 int main(int argc, char **argv) {
-    static const uint8_t PLAYED[] = {ARENA_BOARDWALK, ARENA_NEON_MILE, ARENA_DRYDOCK};
+    static const uint8_t PLAYED[] = {ARENA_BOARDWALK, ARENA_NEON_MILE, ARENA_DRYDOCK,
+                                     ARENA_GLADEPORT};
     test_held_bots_come_back();
     constexpr int MATCHES = 24; // at each skill. Fewer say little: matches differ a lot
     int matches = argc > 1 ? atoi(argv[1]) : MATCHES;
     for (size_t i = 0; i < sizeof PLAYED; ++i) {
         test_the_map(PLAYED[i]);
+        test_they_jump(PLAYED[i]);
         test_matches(PLAYED[i], matches);
     }
     return check_report();

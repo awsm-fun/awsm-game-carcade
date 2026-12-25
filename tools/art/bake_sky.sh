@@ -1,7 +1,7 @@
 #!/bin/sh
 # From tools/art/sky.py to what the renderer loads, in media/original/sky/. With
-# `blue` or `white`: from blue_sky.py or white_sky.py, as blue_*.ktx2 or white_*.ktx2,
-# with smaller reflections.
+# `blue`, `white` or `storm`: from blue_sky.py and so on, as blue_*.ktx2 and so on, with
+# smaller reflections.
 #
 # the sky you see, its reflections and its light. Needs Blender, filament's cmgen, and the renderer's
 # awsm-renderer-env-bake, which is not on crates.io:

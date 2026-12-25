@@ -5,7 +5,7 @@ server is in [MULTIPLAYER.md](MULTIPLAYER.md), and why the game is the way it is
 [GAME.md](GAME.md). The runtime's finer points are in
 [TEMPLATE.md](TEMPLATE.md), the document of the template it grew from.
 
-The game is a match against three bots or three other people, with eight cars and three
+The game is a match against three bots or three other people, with eight cars and four
 arenas.
 
 ## The idea
@@ -290,6 +290,14 @@ times in seven over the empty dock. The mark lights up four seconds before. Whic
 is belongs to the match, so it is saved and goes back with everything else. What it holds hangs on ropes in the physics: whoever is carried can swing, aim and
 shoot, and can be shot. A car that it drops into the dock has fallen, and the points go to
 whoever hit that car last.
+
+Gladeport has a storm (`storm.c`). When it blows, and where to, follows from the tick. The
+wind carries off whoever is in the air, and no one else. Before it is over, lightning crackles
+around the highest car for three seconds and then strikes it: it goes on to another one that is
+higher, until it settles half a second before the end, so whoever gets down in time is spared.
+If nobody is up high it strikes the tower. Whom it is on belongs to the match, so it is saved
+and goes back with everything else, and the page asks every step. In the garage neither the
+crane nor the storm does anything.
 
 An arena can have a boss, which comes in Arcade when its three minutes are over: two more
 minutes in the same place, with the same rivals and everyone's points. A boss is a short

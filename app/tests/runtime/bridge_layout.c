@@ -298,6 +298,7 @@ int main(void) {
     entry("proving", ARENA_PROVING);
     entry("neon_mile", ARENA_NEON_MILE);
     entry("drydock", ARENA_DRYDOCK);
+    entry("gladeport", ARENA_GLADEPORT);
 
     group("game_hud");
     entry("screen", GAME_HUD_SCREEN);
@@ -336,6 +337,7 @@ int main(void) {
     entry("boss", GAME_HUD_BOSS);
     entry("boss_here", GAME_HUD_BOSS_HERE);
     entry("boss_hit", GAME_HUD_BOSS_HIT);
+    entry("bolt", GAME_HUD_BOLT);
     entry("count", GAME_HUD_COUNT);
 
     group("game_hud_car");
@@ -626,6 +628,9 @@ int main(void) {
     entry("crane", SIM_EVENT_CRANE);
     entry("grab", SIM_EVENT_GRAB);
     entry("drop", SIM_EVENT_DROP);
+    entry("storm", SIM_EVENT_STORM);
+    entry("charge", SIM_EVENT_CHARGE);
+    entry("bolt", SIM_EVENT_BOLT);
 
     group("sim_wheel_news");
     entry("hurt", SIM_WHEEL_HURT);
