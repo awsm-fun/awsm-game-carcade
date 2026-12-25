@@ -14,6 +14,7 @@ workspace = true
 
 [dependencies]
 awsm-audio-worklet.workspace = true
+claw.workspace = true
 dsp.workspace = true
 engine.workspace = true
 flight.workspace = true
@@ -23,6 +24,7 @@ master.workspace = true
 music.workspace = true
 place.workspace = true
 road.workspace = true
+runaway.workspace = true
 tram.workspace = true
 crane.workspace = true
 water.workspace = true

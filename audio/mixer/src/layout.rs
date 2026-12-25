@@ -17,6 +17,10 @@ pub mod game_hud {
     pub const THREAT: u32 = 25;
     pub const CARS: u32 = 32;
     pub const SOUND: u32 = 76;
+    pub const BOSS: u32 = 246;
+    pub const BOSS_HERE: u32 = 247;
+    pub const BOSS_HIT: u32 = 248;
+    pub const COUNT: u32 = 249;
 }
 pub mod game_hud_car {
     pub const HEALTH: u32 = 1;
@@ -86,6 +90,7 @@ pub mod sim_event {
     pub const LAUNCH: u32 = 8;
     pub const BOUNCE: u32 = 9;
     pub const EXPLODE: u32 = 10;
+    pub const HURT: u32 = 11;
     pub const SAVED: u32 = 12;
     pub const PARRY: u32 = 13;
     pub const WRECK: u32 = 14;
@@ -105,8 +110,25 @@ pub mod sim_event {
     pub const TRAM: u32 = 28;
     pub const THROWN: u32 = 29;
     pub const BURST: u32 = 30;
+    pub const BOSS: u32 = 31;
     pub const CRANE: u32 = 36;
     pub const GRAB: u32 = 37;
+}
+pub mod sim_boss {
+    pub const CLAW: u32 = 1;
+    pub const RUNAWAY: u32 = 2;
+}
+pub mod sim_boss_state {
+    pub const AIMS: u32 = 1;
+    pub const CHARGES: u32 = 2;
+    pub const LIFTS: u32 = 5;
+    pub const CARRIES: u32 = 6;
+}
+pub mod sim_boss_news {
+    pub const SLAMS: u32 = 1;
+    pub const DROPS: u32 = 2;
+    pub const HURT: u32 = 3;
+    pub const FALLS: u32 = 4;
 }
 pub mod sim_wheel_news {
     pub const HURT: u32 = 0;
@@ -135,7 +157,14 @@ pub mod game_sound {
     pub const TRAM: u32 = 151;
     pub const CRANE: u32 = 151;
     pub const WAITS: u32 = 156;
-    pub const COUNT: u32 = 157;
+    pub const BOSS: u32 = 157;
+    pub const COUNT: u32 = 165;
+}
+pub mod game_sound_boss {
+    pub const STATE: u32 = 0;
+    pub const AT: u32 = 1;
+    pub const VELOCITY: u32 = 4;
+    pub const LEFT: u32 = 7;
 }
 pub mod game_sound_crane {
     pub const AT: u32 = 0;

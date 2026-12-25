@@ -18,6 +18,8 @@ pub enum Family {
     Wheel,
     Tram,
     Water,
+    Claw,
+    Runaway,
     Crane,
 }
 
@@ -58,7 +60,7 @@ const fn spec<P: Processor>(
     }
 }
 
-pub const FAMILIES: [FamilySpec; 12] = [
+pub const FAMILIES: [FamilySpec; 14] = [
     // One for each car.
     spec::<engine::Engine>(Family::Engine, "engine", 4, Bus::Engines, true),
     spec::<road::Road>(Family::Road, "road", 4, Bus::Effects, true),
@@ -74,6 +76,9 @@ pub const FAMILIES: [FamilySpec; 12] = [
     spec::<tram::Tram>(Family::Tram, "tram", 1, Bus::Effects, true),
     // One for each car: its wave or its whirlpool.
     spec::<water::Water>(Family::Water, "water", 4, Bus::Effects, true),
+    // The bosses.
+    spec::<claw::Claw>(Family::Claw, "claw", 1, Bus::Effects, true),
+    spec::<runaway::Runaway>(Family::Runaway, "runaway", 1, Bus::Effects, true),
     // Its magnet, and the horn at its mark.
     spec::<crane::Crane>(Family::Crane, "crane", 2, Bus::Effects, true),
 ];

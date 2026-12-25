@@ -2,8 +2,8 @@
 
 use crate::director::Cue;
 use crate::layout::{
-    arena, game_hud, game_hud_car, game_sound, game_sound_car, game_sound_shot, sim_phase,
-    sim_weapon,
+    arena, game_hud, game_hud_car, game_sound, game_sound_boss, game_sound_car, game_sound_shot,
+    sim_boss, sim_boss_state, sim_phase, sim_weapon,
 };
 use crate::mixer::message;
 use crate::voices::V3;
@@ -18,7 +18,7 @@ pub fn shot_at(shot: usize, number: u32) -> usize {
 
 /// A match that runs: I am car 0 and look along +Z, the others are 20 m away.
 pub fn hud(screen: u32) -> Vec<f32> {
-    let mut hud = vec![0.0; (game_hud::SOUND + game_sound::COUNT) as usize];
+    let mut hud = vec![0.0; game_hud::COUNT as usize];
     hud[game_hud::SCREEN as usize] = screen as f32;
     hud[game_hud::PHASE as usize] = sim_phase::PLAY as f32;
     hud[game_hud::CLOCK as usize] = 100.0;
@@ -42,7 +42,7 @@ pub fn hud(screen: u32) -> Vec<f32> {
 }
 
 /// The same with everybody busy: they pull, slide and scrape, and one of each weapon flies,
-/// and the tram comes by.
+/// the tram comes by, and a boss is there.
 pub fn busy(screen: u32) -> Vec<f32> {
     let mut hud = hud(screen);
     for car in 0..4 {
@@ -62,6 +62,14 @@ pub fn busy(screen: u32) -> Vec<f32> {
     // The tram is beside me.
     let tram = (game_hud::SOUND + game_sound::TRAM) as usize;
     hud[tram..tram + 5].copy_from_slice(&[60.0, -10.0, 14.0, -3.0, -24.0]);
+    // And the claw comes down on me.
+    hud[game_hud::BOSS as usize] = sim_boss::CLAW as f32;
+    hud[game_hud::BOSS_HERE as usize] = 1.0;
+    let boss = (game_hud::SOUND + game_sound::BOSS) as usize;
+    hud[boss + game_sound_boss::STATE as usize] = sim_boss_state::AIMS as f32;
+    hud[boss + game_sound_boss::AT as usize + 1] = 6.0;
+    hud[boss + game_sound_boss::VELOCITY as usize] = 18.0;
+    hud[boss + game_sound_boss::LEFT as usize] = 0.4;
     let flying = [
         sim_weapon::ROCKET,
         sim_weapon::SEEKER,

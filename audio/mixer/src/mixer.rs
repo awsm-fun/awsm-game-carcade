@@ -63,6 +63,8 @@ fn make(family: Family, sr: f32) -> Box<dyn Runs> {
         Family::Tram => Box::new(tram::Tram::new(sr)),
         Family::Crane => Box::new(crane::Crane::new(sr)),
         Family::Water => Box::new(water::Water::new(sr)),
+        Family::Claw => Box::new(claw::Claw::new(sr)),
+        Family::Runaway => Box::new(runaway::Runaway::new(sr)),
     }
 }
 
@@ -323,7 +325,7 @@ mod tests {
     use super::*;
     use crate::layout::{game_cue, game_hud, game_screen, game_sound};
     use crate::layout::{game_sound_car, game_sound_shot};
-    use crate::layout::{sim_event, sim_shot, sim_weapon};
+    use crate::layout::{sim_boss, sim_event, sim_shot, sim_weapon};
     use crate::scene::{busy, car_at, cue, cue_message, frame_message, hang, hud, shot_at};
 
     fn hears(at: V3) -> (f32, f32) {
@@ -493,6 +495,9 @@ mod tests {
             } else if frame == 6 * EVENTS {
                 hud = busy(game_screen::PLAY);
             }
+            // One boss after the other.
+            let bosses = [sim_boss::CLAW, sim_boss::RUNAWAY];
+            hud[game_hud::BOSS as usize] = bosses[frame / 3 / EVENTS % 2] as f32;
             mixer.tell(&frame_message(&hud));
             let near = [3.0, 0.0, 4.0];
             let mut happens = |kind: u32, value: f32, other: i32, made_of: u32| {
