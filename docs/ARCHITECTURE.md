@@ -384,7 +384,8 @@ flowchart LR
   is quieter and duller, and what comes nearer sounds higher.
 - **An event sounds once.** The match may compute the same steps again; only the events that
   reach the page make a sound. What can't wait hangs on nothing that has to be agreed on: the
-  bang of a wreck is its explosion, the splash of a fall is the car itself, in the sea.
+  bang of a wreck is its explosion, the splash of a fall is the car itself, in the sea. Only the
+  crowd waits for the wreck itself: people need a moment anyway.
 - **Without sound the game goes on.** It starts with the first key or click, as browsers want
   it, and a failure is one line in the console.
 

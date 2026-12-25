@@ -258,6 +258,10 @@ pub struct Director {
     /// When each car last hit something, and how hard.
     hits: [(f32, f32); CARS],
     prop_hit: (f32, f32),
+    /// How often the people who watch had something to shout about.
+    cheers: f32,
+    /// The best of what they saw since the last block, `joy` and `much`: it hears one of them.
+    seen: Option<(f32, f32)>,
     /// The same for what came off a car: a panel, a bumper, a wheel.
     piece_hits: [(f32, f32); 3],
     /// Where the last bolt ended, when, and how many jumps it had made.
@@ -306,6 +310,10 @@ pub struct Director {
 const GUNS: usize = 4;
 const MUSIC: Voice = Voice {
     family: Family::Music,
+    index: 0,
+};
+const PLACE: Voice = Voice {
+    family: Family::Place,
     index: 0,
 };
 const WHEEL: Voice = Voice {
@@ -367,6 +375,8 @@ impl Default for Director {
             hops: [0.0; CARS],
             hits: [(-1.0, 0.0); CARS],
             prop_hit: (-1.0, 0.0),
+            cheers: 0.0,
+            seen: None,
             piece_hits: [(-1.0, 0.0); 3],
             bolt: ([0.0; 3], -1.0, 0),
             chain: [0.0; CARS],
@@ -1131,6 +1141,11 @@ impl Director {
             stage.set(CLAW, "worn", cue.value);
         }
         stage.set(voice, trigger, self.boss_news[news]);
+        if news == sim_boss_news::FALLS as usize {
+            // On the title it is only something to see.
+            let play = self.screen == game_screen::PLAY;
+            self.crowd(stage, 1.0, if play { 1.0 } else { 0.5 });
+        }
         if trigger == "slam" && claw && cue.car() >= 0 {
             self.boss_news[5] += 1.0;
             stage.set(CLAW, "catch", self.boss_news[5]);
@@ -1141,10 +1156,7 @@ impl Director {
     }
 
     fn ambience(&mut self, stage: &mut impl Stage, arena: u32) {
-        let voice = Voice {
-            family: Family::Place,
-            index: 0,
-        };
+        let voice = PLACE;
         let turn = self.ahead[0].atan2(-self.ahead[2]) / core::f32::consts::TAU;
         // Higher up it is further away.
         let sea = (0.85 - 0.05 * self.ear[1].max(0.0)).clamp(0.3, 1.0);
@@ -1156,7 +1168,8 @@ impl Director {
         stage.set(voice, "where", where_);
         stage.set(voice, "turn", turn);
         stage.set(voice, "sea", sea);
-        stage.set(voice, "gain", level::PLACE * self.world.max(0.0));
+        stage.set(voice, "gain", level::PLACE * self.events);
+        stage.set(voice, "soft", if self.paused { 0.0 } else { self.softly });
     }
 
     /// The band knows which screen this is and how long the match still lasts.
@@ -1497,9 +1510,43 @@ impl Director {
             {
                 self.say(stage, Say::Go, 1.0);
             }
-            // Not sim_event::WRECK: its bang is an EXPLODE, its splash is in `car`.
+            sim_event::PHASE
+                if self.screen == game_screen::PLAY && cue.value as u32 == sim_phase::OVER =>
+            {
+                self.crowd(stage, 1.0, 1.0);
+            }
+            // Its bang is an EXPLODE, its splash is in `car`. Here is what people think of it.
+            sim_event::WRECK => {
+                let by = cue.other();
+                if by < 0 || by == car {
+                    self.crowd(stage, 0.0, 0.7);
+                } else if by == self.me as i32 && self.screen == game_screen::PLAY {
+                    // Their praise is for you, not for the one who wrecked you and whom you watch.
+                    self.crowd(stage, 1.0, 0.85);
+                } else {
+                    self.crowd(stage, 1.0, 0.5);
+                }
+            }
             _ => {}
         }
+    }
+
+    /// The voices have played what they were told.
+    pub fn played(&mut self) {
+        self.seen = None;
+    }
+
+    /// The people who watch. `joy`: 0 they sigh, 1 they cheer.
+    fn crowd(&mut self, stage: &mut impl Stage, joy: f32, much: f32) {
+        let new = (joy, much);
+        let (joy, much) = self.seen.filter(|seen| *seen > new).unwrap_or(new);
+        self.seen = Some((joy, much));
+        self.cheers += 1.0;
+        stage.set(PLACE, "joy", joy);
+        stage.set(PLACE, "much", much);
+        // It can be what ends a pause, before the next frame says so.
+        stage.set(PLACE, "gain", level::PLACE * self.events);
+        stage.set(PLACE, "trigger", self.cheers);
     }
 
     fn shot(&mut self, stage: &mut impl Stage, cue: &Cue, mine: bool) {
@@ -1818,6 +1865,7 @@ mod tests {
             Family::Road,
             Family::Impact,
             Family::Weapon,
+            Family::Place, // the people in it
             Family::Interface,
             Family::Wheel,
             Family::Claw,
@@ -2161,6 +2209,35 @@ mod tests {
         says.more[game_cue::OTHER as usize] = sim_boss_news::SLAMS as f32;
         d.cue(&mut s, &says);
         assert_eq!(s.get(Family::Claw, 0, "catch"), 1.0);
+    }
+
+    #[test]
+    fn people_cheer_for_a_wreck_and_sigh_for_a_bad_driver() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        d.frame(&mut s, &hud(game_screen::PLAY), 1.0);
+        let mut wreck = |car: i32, by: i32, times: f32| {
+            d.cue(
+                &mut s,
+                &with(sim_event::WRECK, car, by, 0.0, [9.0, 0.0, 0.0]),
+            );
+            d.played();
+            assert_eq!(s.get(Family::Place, 0, "trigger"), times);
+            ["joy", "much"].map(|param| s.get(Family::Place, 0, param))
+        };
+        let [rivals, mine] = [wreck(1, 2, 1.0), wreck(1, 0, 2.0)];
+        assert!(rivals[0] == 1.0 && mine[0] == 1.0 && mine[1] > rivals[1]);
+        assert_eq!(wreck(3, -1, 3.0)[0], 0.0);
+        assert_eq!(wreck(2, 2, 4.0)[0], 0.0);
+        // The most for the end, and for a boss that falls.
+        let ends = sim_phase::OVER as f32;
+        d.cue(&mut s, &cue(sim_event::PHASE, -1, ends, [0.0; 3]));
+        assert_eq!(s.get(Family::Place, 0, "trigger"), 5.0);
+        assert_eq!(s.get(Family::Place, 0, "much"), 1.0);
+        let h = with_boss(game_screen::PLAY, sim_boss::CLAW, 0, 0.0);
+        d.frame(&mut s, &h, 1.1);
+        let falls = sim_boss_news::FALLS as i32;
+        d.cue(&mut s, &with(sim_event::BOSS, -1, falls, 1.0, [0.0; 3]));
+        assert_eq!(s.get(Family::Place, 0, "trigger"), 6.0);
     }
 
     #[test]
@@ -2824,6 +2901,31 @@ mod tests {
                 d.frame(&mut s, &h, 2.0 + i as f32);
             }
             assert_eq!(place(&s)[..], h[at..at + 3], "after {before}");
+        }
+    }
+
+    #[test]
+    fn the_loudest_cheers_are_mine() {
+        // Car 1 wrecked me, and I watch it. On the title a bot drives the car I would have.
+        for (screen, watched, by, praise) in [
+            (game_screen::PLAY, 0, 0, true),
+            (game_screen::PLAY, 1, 0, true), // my last rocket still got one
+            (game_screen::PLAY, 1, 1, false),
+            (game_screen::TITLE, 0, 0, false),
+            (game_screen::RESULTS, 0, 0, false),
+        ] {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            let mut h = hud(screen);
+            h[(game_hud::SOUND + game_sound::WATCHED) as usize] = watched as f32;
+            d.frame(&mut s, &h, 1.0);
+            d.cue(&mut s, &with(sim_event::WRECK, 2, by, 0.0, [9.0, 0.0, 0.0]));
+            assert_eq!(
+                s.get(Family::Place, 0, "trigger"),
+                1.0,
+                "a wreck is a wreck"
+            );
+            let much = s.get(Family::Place, 0, "much");
+            assert_eq!(much > 0.6, praise, "screen {screen}, {by} did it: {much}");
         }
     }
 
