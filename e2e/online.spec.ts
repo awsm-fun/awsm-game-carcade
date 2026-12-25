@@ -136,10 +136,10 @@ test('a cheat hacks jumps and damage', async ({ match, say }) => {
 test('the lobby restarts during a match', async ({ match, say }) => {
   const players = await four(match);
   await sleep(3000);
-  const before = await players[0]!.settled();
+  const before = await players[0]!.settledNow();
   await match.lobby.stop();
   await sleep(4000);
-  expect((await players[0]!.settled()) - before).toBeGreaterThan(180); // three of the four seconds
+  expect((await players[0]!.settledNow()) - before).toBeGreaterThan(180); // three of four seconds or more
   await match.lobby.start();
   await expect.poll(async () => (await fetch(`http://127.0.0.1:${match.lobby.port}/health`)).ok).toBe(true);
   await sleep(18_000); // the most that anyone waits before calling again

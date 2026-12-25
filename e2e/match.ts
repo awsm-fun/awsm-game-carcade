@@ -54,9 +54,16 @@ export class Player {
     await expect(this.page.locator('body')).toHaveAttribute('data-ready', 'yes', { timeout: 30_000 });
   }
 
-  // How far it has settled, in blocks.
+  // How far it has settled, in ticks. It says so once a second.
   async settled() {
     return (await this.seen()).health.at(-1)?.settled ?? 0;
+  }
+
+  // The same, from the next time it says so.
+  async settledNow() {
+    const before = (await this.seen()).health.length;
+    await expect.poll(async () => (await this.seen()).health.length, { intervals: [50] }).toBeGreaterThan(before);
+    return this.settled();
   }
 }
 
