@@ -1,21 +1,25 @@
 # carcade
 
-Four ridiculous cars, big weapons, and no game server: a car combat game for the
-browser, played straight between the players.
+Eight ridiculous cars, big weapons, and no game server: a car combat game for the
+browser, played straight between the players. [Play it](https://awsm.fun/games/carcade/).
 
-**It is early.** Play Arcade, against three bots: three minutes on a pier at golden hour, three
-on a hotel strip after the rain with a tram that doesn't stop, and the points add up. Or play
-five minutes against whoever is online, or friends you send a link. There are eight cars, each with a special move of its own: the Marlin, a muscle car;
-Zest, a furious city car; Repo, a rusty tow truck; Comet, a supercar with a rocket at its back;
-Big Kahuna, a surfers' van that brings its own wave; Riptide, a lifeguard's buggy that
-pulls you under; Stretch, a limousine with fireworks under its roof; and Mulch, a dustcart
-that swallows cars. There is a machine gun, seven weapons to pick up, a slot machine that turns
-the match upside down, and water to push each other into. A band plays along. Under it is what
-that needs: C game code, WebGPU drawing in a thread of its own, sound made while you play, and
-physics that every browser computes the same way and can rewind.
+Play Arcade, against three bots: three minutes on a pier at golden hour, three on a hotel
+strip after the rain with a tram that doesn't stop, each with a boss at the end. Or play five
+minutes against whoever is online, or friends you send a link.
+
+Every car has a special move of its own: the Marlin, a muscle car; Zest, a furious city car;
+Repo, a rusty tow truck; Comet, a supercar with a rocket at its back; Big Kahuna, a surfers'
+van that brings its own wave; Riptide, a lifeguard's buggy that pulls you under; Stretch, a
+limousine with fireworks under its roof; and Mulch, a dustcart that swallows cars. There is a
+machine gun, seven weapons to pick up, a slot machine that turns the match upside down, and
+water to push each other into. A band plays along.
+
+Under it is what that needs: C game code, WebGPU drawing in a thread of its own, sound made
+while you play, and physics that every browser computes the same way and can rewind.
 
 | Read | About |
 | --- | --- |
+| [docs/GAME.md](docs/GAME.md) | What makes it fun, and the rules of thumb behind it |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The threads, the memory they share, and what happens in a frame |
 | [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) | How four browsers agree on one match without a server |
 | [docs/TEMPLATE.md](docs/TEMPLATE.md) | The runtime in depth, from the template this grew from. Its game and numbers aren't carcade's |
@@ -112,7 +116,7 @@ has no build step and no npm dependencies.
 
 ## Deploying
 
-There are two parts. Only the lobby has been deployed so far.
+There are two parts. If both change, the lobby goes first.
 
 - **The game:** `main-site` publishes it like its siblings. `task cdn:publish -- carcade`
   there builds this repo and uploads `dist/`, with the card in `meta.json`, to
