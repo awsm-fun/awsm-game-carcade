@@ -38,6 +38,10 @@ const FIXED_PAD = { 9: KEY.PAUSE, 14: KEY.WEAPON_PREVIOUS, 15: KEY.WEAPON_NEXT }
 const NOT_KEYS = /^(Escape|KeyP|KeyF|Digit[123]|Tab|Enter|ContextMenu|F\d+|(Control|Alt|Meta|OS).*|.*Lock|)$/;
 const NOT_PAD = [6, 7, 8, 9, 10, 11, 14, 15, 16];
 
+// What counts at once if it is held when a match appears. Nothing that also presses a
+// button in a menu: that press was for the menu.
+export const DRIVING = [KEY.FORWARD, KEY.BACK, KEY.LEFT, KEY.RIGHT, KEY.TURBO];
+
 // What the runtime reads: code → KEY, and button → KEY.
 export const KEY_CODES = {};
 export const PAD_BUTTONS = {};

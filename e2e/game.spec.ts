@@ -493,6 +493,51 @@ test('Gladeport comes last, and can be played', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+// Only the key pressed last repeats, so nothing tells the game of the first one again.
+test('who is on the gas already when the match begins drives off', async ({ page }) => {
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  const arena = page.getByRole('button', { name: /^Arena/ });
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+
+  await page.goto(GAME);
+  const SPEED = await page.evaluate(async (path) => (await import(path)).HUD.SPEED as number, './layout.js');
+  await screen('title');
+  for (let i = 0; i < 3; i++) await arena.click(); // one that isn't loaded yet
+  await play.click();
+  await expect(page.locator('#loading')).not.toHaveClass(/done/);
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('KeyD');
+  await page.keyboard.up('KeyD');
+  await expect(play).toBeFocused(); // the menu under the loading screen stays as it is
+  await screen('play');
+  await expect(page.locator('.match-clock')).toHaveText(/2:5\d/, { timeout: 15_000 });
+  await expect.poll(() => page.evaluate((i) => (window as any).__awsm.hud[i] as number, SPEED)).toBeGreaterThan(5);
+  await page.keyboard.up('KeyW');
+});
+
+test('steering while an arena loads does not choose another car', async ({ page }) => {
+  const screen = (name: string) => expect(page.locator('body')).toHaveAttribute('data-screen', name, { timeout: 45_000 });
+  const arena = page.getByRole('button', { name: /^Arena/ });
+
+  await page.goto(GAME);
+  await screen('title');
+  for (let i = 0; i < 3; i++) await arena.click();
+  await page.getByRole('button', { name: 'Garage Marlin' }).click();
+  await screen('garage');
+  await page.keyboard.press('Enter'); // drive it
+  await expect(page.locator('#loading')).not.toHaveClass(/done/);
+  for (let i = 0; i < 4; i++) await page.keyboard.down('KeyD'); // it repeats
+  await page.keyboard.up('KeyD');
+  await page.keyboard.press('Escape'); // nor does it lead back
+  await screen('play');
+  await expect(page.locator('.match-clock')).toHaveText(/2:5\d/, { timeout: 15_000 });
+  await page.keyboard.press('Escape');
+  await screen('pause');
+  await page.getByRole('button', { name: 'Leave' }).click();
+  await screen('title');
+  await expect(page.getByRole('button', { name: 'Garage Marlin' })).toBeVisible();
+});
+
 // Choosing a car with the keys and with the mouse, driving it, and finding it again later.
 test('the garage: another car, and it is remembered', async ({ page }) => {
   const problems: string[] = [];

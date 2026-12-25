@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Gamepads, readSticks, stick } from '../runtime/gamepad.js';
-import { Held } from '../runtime/held.js';
+import { DRIVING, KEY_CODES, Keys } from '../keys.js';
+import { KEY } from '../runtime/bridge.js';
+import { Held, KeysDown } from '../runtime/held.js';
 
 const recorder = () => {
   const log = [];
@@ -36,6 +38,32 @@ test('a key held while the game loads counts from its next repeat', () => {
   listening = true;
   held.press('go', 'KeyW');
   assert.deepEqual(log, [['go', true]]);
+});
+
+test('the gas held since the menu counts when the match appears, whatever was pressed after it', () => {
+  new Keys({ get: () => null, set: () => {} }); // fills KEY_CODES
+  const { log, held } = recorder();
+  const keys = new KeysDown();
+  for (const code of ['KeyW', 'Space', 'Escape', 'KeyD', 'KeyJ']) keys.down({ code, key: code });
+  keys.up({ code: 'KeyD' });
+  keys.press(held, KEY_CODES, DRIVING);
+  assert.deepEqual(log, [`${KEY.FORWARD}+`], 'and nothing that pressed a button in the menu');
+  keys.press(held, KEY_CODES, DRIVING);
+  held.release(KEY.FORWARD, 'KeyW');
+  assert.deepEqual(log, [`${KEY.FORWARD}+`, `${KEY.FORWARD}-`]);
+});
+
+test('a key whose end nobody hears of does not drive for ever', () => {
+  new Keys({ get: () => null, set: () => {} });
+  const { log, held } = recorder();
+  const keys = new KeysDown();
+  keys.down({ code: 'KeyW', key: 'w' });
+  keys.down({ code: 'MetaLeft', key: 'Meta', metaKey: true });
+  keys.press(held, KEY_CODES, DRIVING);
+  keys.down({ code: 'KeyW', key: 'w' });
+  keys.clear(); // the window lost the focus
+  keys.press(held, KEY_CODES, DRIVING);
+  assert.deepEqual(log, []);
 });
 
 test('losing the focus lets go of everything', () => {

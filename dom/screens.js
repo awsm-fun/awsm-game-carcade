@@ -4,6 +4,7 @@
 import { BUTTON } from './audio.js';
 import { HUD, CAR, MENU, SCREEN } from './layout.js';
 import { SPECIALS, car, mark, nameOf, standings } from './hud.js';
+import { DRIVING } from './keys.js';
 import { isFullscreen, toggleFullscreen } from './runtime/kit/fullscreen.js';
 import { addScore, readScores } from './scores.js';
 import { ARENAS, arenaName } from './settings.js';
@@ -50,6 +51,10 @@ function stepper(label, values, index, changed) {
 // The graphics settings or About lie over everything: keys are for them.
 export const windowOpen = () =>
   document.querySelector('.settings-overlay:not([hidden]), .about-overlay:not([hidden])') !== null;
+
+// An arena is loading, over the title or the garage that asked for it. Nobody sees that
+// one any more: whoever holds a key means the car.
+const loading = () => !document.getElementById('loading').classList.contains('done');
 
 export class Screens {
   #root;
@@ -140,6 +145,7 @@ export class Screens {
     this.#root.replaceChildren();
     if (name === null) {
       document.getElementById('view').focus({ preventScroll: true });
+      this.#page.takeUp(DRIVING);
       return;
     }
     if (typeof this.#together[`_${name}`] === 'function') this.#together[`_${name}`]();
@@ -521,6 +527,12 @@ export class Screens {
   // While a screen is open, its keys are its own and not the game's.
   #key(event) {
     if (event.ctrlKey || event.metaKey || event.altKey || windowOpen()) return;
+    if (loading()) {
+      if (event.code === 'KeyF') return; // fullscreen
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const typing = event.target instanceof HTMLInputElement;
     if (event.repeat && !typing && (event.code === 'Space' || event.code === 'Enter')) event.preventDefault();
     if (event.key === 'Escape' || (event.code === 'KeyP' && !typing)) {
@@ -567,7 +579,7 @@ export class Screens {
     }
     const before = this.#pad;
     this.#pad = now;
-    if (this.#open === null || now === before || windowOpen()) return;
+    if (this.#open === null || now === before || windowOpen() || loading()) return;
     if (now === 'up') this.#move(-1);
     else if (now === 'down') this.#move(1);
     else if (this.#open === 'garage' && (now === 'left' || now === 'right')) {

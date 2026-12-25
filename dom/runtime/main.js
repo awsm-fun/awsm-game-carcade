@@ -55,7 +55,7 @@ import {
 import { BUTTON_CANCELLED, Bridge, POINTER, RECORD, frameClockUs } from './bridge.js';
 import { installAbout } from './about.js';
 import { Gamepads } from './gamepad.js';
-import { Held } from './held.js';
+import { Held, KeysDown } from './held.js';
 import { fatal, loadingBytes, loadingDone, loadingLog, loadingStart } from './loading.js';
 import { Settings, resetSettingsIfAsked } from './kit/settings.js';
 import { Tuner } from './kit/tune.js';
@@ -160,6 +160,9 @@ const page = {
   sendSticks: () => false,
   // Lets go of everything that is held: what the keys mean has changed.
   letGo: () => {},
+  // The game is at the keyboard again: `actions` count at once if their keys are down
+  // already, without waiting for a repeat that may never come.
+  takeUp: () => {},
   // While true no gamepad reaches the game: a menu lies over a match that goes on.
   quiet: false,
   // This browser's memory, under the game's own prefix. A browser that forbids it
@@ -459,6 +462,8 @@ function main() {
   page.sendSticks = sendSticks;
   page.hold = (action, down, source) => (down ? held.press(action, source) : held.release(action, source));
   page.letGo = () => held.releaseAll();
+  const keysDown = new KeysDown();
+  page.takeUp = (actions) => keysDown.press(held, KEY_CODES, actions);
 
   // Take the keyboard from the start, so W/A/S/D work without a click first.
   // In an iframe the browser ignores this without a user gesture: then the
@@ -466,6 +471,9 @@ function main() {
   // the first press on the canvas takes the keyboard (see pointerdown).
   window.focus();
 
+  // First of all, because a menu keeps its keys to itself.
+  window.addEventListener('keydown', (event) => keysDown.down(event), true);
+  window.addEventListener('keyup', (event) => keysDown.up(event), true);
   window.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return; // leave shortcuts alone
     // Settings or About is open: Escape and the rest are for it.
@@ -487,9 +495,13 @@ function main() {
   });
 
   // Keys released while the page is not focused never send keyup.
-  window.addEventListener('blur', () => held.releaseAll());
+  window.addEventListener('blur', () => {
+    keysDown.clear();
+    held.releaseAll();
+  });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
+    keysDown.clear();
     held.releaseAll();
     // No frame will ask the gamepad again, and a match with others goes on.
     gamepads.poll([], performance.now());
