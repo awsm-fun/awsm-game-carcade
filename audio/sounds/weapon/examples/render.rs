@@ -51,6 +51,7 @@ fn main() {
         "chew",
         "spit",
         "shut",
+        "close",
     ];
     for (kind, name) in kinds.iter().enumerate() {
         match *name {
@@ -61,6 +62,12 @@ fn main() {
                         &format!("weapon-explosion-{wide}"),
                         &fire(kind, wide, 1.0, 4.0),
                     );
+                }
+            }
+            "close" => {
+                for speed in [20, 35, 50] {
+                    let name = format!("weapon-close-{speed}");
+                    save(&folder, &name, &fire(kind, speed as f32 / 50.0, 1.0, 1.2));
                 }
             }
             "bounce" => {

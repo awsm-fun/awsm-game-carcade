@@ -118,6 +118,7 @@ pub mod sim_event {
     pub const SWALLOW: u32 = 32;
     pub const CHEW: u32 = 33;
     pub const SPIT: u32 = 34;
+    pub const CLOSE: u32 = 35;
     pub const CRANE: u32 = 36;
     pub const GRAB: u32 = 37;
 }
