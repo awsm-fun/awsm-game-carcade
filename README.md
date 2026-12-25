@@ -107,9 +107,8 @@ flowchart LR
 
 ## Dependencies
 
-`renderer/vendored/awsm-renderer-kit` is a copy of the kit's v0.1.9 crates set to
-awsm-renderer 0.49, because no kit release supports that yet. Remove it when one
-does (see its README). `glam` stays at the version awsm-renderer uses.
+awsm-renderer and awsm-renderer-kit go up together: each kit release is built for
+one renderer. `glam` stays at the version awsm-renderer uses.
 
 `app/vendored/monocypher` is [Monocypher](https://monocypher.org) 4.0.2's
 Ed25519, unmodified, to check other players' signatures.
@@ -126,6 +125,10 @@ There are two parts. If both change, the lobby goes first.
   `cdn.awsm.fun/games/carcade/`.
 - **The lobby:** `task lobby:deploy` here, to `carcade-lobby.awsm.fun`. It needs the
   same `.env` as the other AWSM repos (`.env.example`).
+
+To show the game to somebody before that, `task preview` puts a build online at an
+address of its own and prints the link. Previews are deleted after about two weeks. They
+play against bots only: the lobby lets nobody in but the page on `cdn.awsm.fun`.
 
 The GitHub Pages workflow (`.github/workflows/deploy.yml`) only runs when
 started by hand, and can't build until it has somewhere to get `media/` from.

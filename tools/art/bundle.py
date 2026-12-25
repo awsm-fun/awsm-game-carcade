@@ -109,8 +109,9 @@ def lean(mesh, mapped, lit):
 
 
 def tipped(n):
-    """The renderer (0.49) turns a normal around that looks to -Z and has a 0 in x or y, so
-    that wall is lit from behind. Half a degree off, and it is right."""
+    """Up to awsm-renderer 0.49.2 a normal that looks to -Z and has a 0 in x or y was turned
+    around, and that wall lit from behind. Half a degree off was right, and nobody sees it.
+    Not needed any more: it can go when every arena is exported anew."""
     if n[2] >= 0:
         return n
     return unit(tuple(c if abs(c) > 0.01 else 0.01 for c in n[:2]) + (n[2],))
