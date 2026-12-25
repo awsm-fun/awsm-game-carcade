@@ -1558,6 +1558,38 @@ static void test_sound_hears_the_wheel(void) {
     fixture_free(f);
 }
 
+static void test_sound_hears_the_tram(void) {
+    fixture *f = fixture_driving();
+    const arena_tram *tram = &arena_get_spec(ARENA_NEON_MILE)->tram;
+    const int at = GAME_HUD_SOUND + GAME_SOUND_TRAM;
+    run(f, 1.0f / 60.0f);
+    CHECK_NEAR(hud(f, GAME_HUD_SOUND + GAME_SOUND_ARENA), ARENA_BOARDWALK, 0.0);
+    CHECK_NEAR(hud(f, at + GAME_SOUND_TRAM_SPEED), 0.0, 0.0);
+    sim_start(&(sim_setup){.arena = ARENA_NEON_MILE,
+                           .cars = {CAR_MARLIN, CAR_ZEST, CAR_REPO, CAR_COMET},
+                           .length = 2 * 60 * SIM_HZ});
+    bool came[2] = {false, false};
+    for (int i = 0; i < 60 * 60; ++i) {
+        run(f, 1.0f / 60.0f);
+        tram_now now;
+        CHECK(tram_look(sim_get(), &now));
+        float speed = hud(f, at + GAME_SOUND_TRAM_SPEED);
+        CHECK_NEAR(speed, now.announced ? now.way * tram->speed : 0.0f, 0.0);
+        if (now.announced) {
+            // Its end follows its front, and it comes from the gate.
+            float nose = hud(f, at + GAME_SOUND_TRAM_NOSE);
+            CHECK_NEAR(now.way * (nose - hud(f, at + GAME_SOUND_TRAM_TAIL)), 2.0f * tram->half[0],
+                       0.01);
+            float in = now.way * (nose - hud(f, at + GAME_SOUND_TRAM_GATE));
+            CHECK_NEAR(in, -tram->speed * hud(f, at + GAME_SOUND_TRAM_UNTIL), 0.01);
+            came[now.way > 0.0f] = true;
+        }
+    }
+    CHECK(came[0] && came[1]);
+    CHECK_NEAR(hud(f, GAME_HUD_SOUND + GAME_SOUND_ARENA), ARENA_NEON_MILE, 0.0);
+    fixture_free(f);
+}
+
 static void test_sound_knows_what_was_hit(void) {
     fixture *f = fixture_driving();
     sim_match *match = (sim_match *)(uintptr_t)sim_get();
@@ -1661,6 +1693,7 @@ int main(void) {
     test_sound_hears_the_afterburner();
     test_sound_hears_the_road_burn();
     test_sound_hears_the_wheel();
+    test_sound_hears_the_tram();
     test_sound_knows_what_was_hit();
     test_sound_hears_the_rocket_behind_the_gum();
     return check_report();

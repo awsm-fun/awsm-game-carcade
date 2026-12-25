@@ -55,14 +55,25 @@ enum {
     GAME_SOUND_SHOT = GAME_SOUND_CARS + SIM_CARS * GAME_SOUND_CAR_SIZE, // the first one's
     // The nearest burning road: where, three, and how much of it burns there, 0 .. 1.
     GAME_SOUND_FIRE = GAME_SOUND_SHOT + GAME_SOUND_SHOTS * GAME_SOUND_SHOT_SIZE,
-    GAME_SOUND_WHEEL = GAME_SOUND_FIRE + 4, // GAME_SOUND_WHEEL_* of the Ferris wheel
-    GAME_SOUND_COUNT = GAME_SOUND_WHEEL + 5,
+    GAME_SOUND_WHEEL = GAME_SOUND_FIRE + 4,  // GAME_SOUND_WHEEL_* of the Ferris wheel
+    GAME_SOUND_ARENA = GAME_SOUND_WHEEL + 5, // ARENA_*
+    GAME_SOUND_TRAM,                         // GAME_SOUND_TRAM_*
+    GAME_SOUND_COUNT = GAME_SOUND_TRAM + 5,
 };
 
 enum {
-    GAME_SOUND_WHEEL_AT,                             // its middle, three
+    GAME_SOUND_WHEEL_AT,                              // its middle, three
     GAME_SOUND_WHEEL_THERE = GAME_SOUND_WHEEL_AT + 3, // 0: not in this arena, or gone
-    GAME_SOUND_WHEEL_ROLLS,                          // m/s over the ground; 0 in the air and in the sea
+    GAME_SOUND_WHEEL_ROLLS, // m/s over the ground; 0 in the air and in the sea
+};
+
+// All 0 while no tram is announced. It runs along X, through the middle.
+enum {
+    GAME_SOUND_TRAM_GATE,  // x where it comes in
+    GAME_SOUND_TRAM_NOSE,  // x of its front
+    GAME_SOUND_TRAM_TAIL,  // and of its end
+    GAME_SOUND_TRAM_UNTIL, // seconds until its front comes in, negative after that
+    GAME_SOUND_TRAM_SPEED, // m/s along X
 };
 
 // What something is made of: first the ARENA_SURFACE_*, then a car, then the ARENA_PROP_*.

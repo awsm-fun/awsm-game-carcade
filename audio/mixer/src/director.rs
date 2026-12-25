@@ -9,9 +9,9 @@
 //! least left to say, and if it is quieter itself, it isn't played.
 
 use crate::layout::{
-    car_special, game_cue, game_hud, game_hud_car, game_screen, game_sound, game_sound_car,
-    game_sound_of, game_sound_shot, game_sound_wheel, sim_event, sim_how, sim_jackpot, sim_phase,
-    sim_shot, sim_weapon, sim_wheel_news,
+    arena, car_special, game_cue, game_hud, game_hud_car, game_screen, game_sound, game_sound_car,
+    game_sound_of, game_sound_shot, game_sound_tram, game_sound_wheel, sim_event, sim_how,
+    sim_jackpot, sim_phase, sim_shot, sim_weapon, sim_wheel_news,
 };
 use crate::voices::{Family, Stage, Voice, V3};
 use dsp::settle;
@@ -90,6 +90,7 @@ mod level {
     pub const FLIGHT: f32 = 0.8;
     pub const PLACE: f32 = 0.24;
     pub const WHEEL: f32 = 0.85;
+    pub const TRAM: f32 = 0.9;
     pub const INTERFACE: f32 = 0.8;
     pub const MUSIC: f32 = 0.7;
     pub const MUSIC_TITLE: f32 = 1.1;
@@ -110,6 +111,9 @@ const REACH_WEAPON: Reach = Reach(18.0);
 const REACH_BLAST: Reach = Reach(30.0);
 const REACH_FLIGHT: Reach = Reach(11.0);
 const REACH_WHEEL: Reach = Reach(26.0);
+const REACH_TRAM: Reach = Reach(45.0);
+/// Seconds before the tram comes in: the rails begin to sing.
+const RAILS_KNOW: f32 = 4.0;
 /// The Ferris wheel is big: so much nearer than its middle it begins, m.
 const WHEEL_SIZE: f32 = 9.0;
 
@@ -241,6 +245,10 @@ const WHEEL: Voice = Voice {
     family: Family::Wheel,
     index: 0,
 };
+const TRAM: Voice = Voice {
+    family: Family::Tram,
+    index: 0,
+};
 /// Seconds: points count double, and the music knows it.
 const LAST_MINUTE: f32 = crate::layout::sim_points::DOUBLE_FOR as f32;
 /// The slot machine's among the interface's voices.
@@ -370,7 +378,8 @@ impl Director {
         self.fly(stage, &sound[game_sound::SHOT as usize..]);
         self.burn(stage, &sound[game_sound::FIRE as usize..]);
         self.roll(stage, &sound[game_sound::WHEEL as usize..]);
-        self.ambience(stage);
+        self.pass(stage, &sound[game_sound::TRAM as usize..]);
+        self.ambience(stage, sound[game_sound::ARENA as usize] as u32);
         self.music(stage, hud);
         if self.screen == game_screen::PLAY {
             self.warn(stage, hud);
@@ -398,6 +407,7 @@ impl Director {
         }
         stage.set(MUSIC, "gain", 0.0);
         stage.set(WHEEL, "gain", 0.0);
+        stage.set(TRAM, "gain", 0.0);
         self.world = 0.0;
         self.events = 0.0;
         self.back = None;
@@ -469,6 +479,10 @@ impl Director {
         self.stills += 1.0;
         stage.set(WHEEL, "still", self.stills);
         stage.set(WHEEL, "rolls", 0.0);
+        stage.set(TRAM, "still", self.stills);
+        for param in ["bell", "comes", "rolls"] {
+            stage.set(TRAM, param, 0.0);
+        }
         // The triggers go on counting: a worklet hears a change, not a number.
         for slot in self.impacts.iter_mut().chain(self.weapons.iter_mut()) {
             slot.until = 0.0;
@@ -732,7 +746,48 @@ impl Director {
         }
     }
 
-    fn ambience(&mut self, stage: &mut impl Stage) {
+    /// The tram, from its bell to its last axle. All of it follows from where it is: no
+    /// event has to arrive for it.
+    fn pass(&mut self, stage: &mut impl Stage, tram: &[f32]) {
+        let get = |i: u32| tram[i as usize];
+        let (speed, until) = (get(game_sound_tram::SPEED), get(game_sound_tram::UNTIL));
+        let coming = speed != 0.0 && until > 0.0;
+        let inside = speed != 0.0 && until <= 0.0;
+        // It is long: you hear what is nearest of it. Before that, the gate.
+        let (nose, tail) = (get(game_sound_tram::NOSE), get(game_sound_tram::TAIL));
+        let x = if inside {
+            self.ear[0].clamp(nose.min(tail), nose.max(tail))
+        } else {
+            get(game_sound_tram::GATE)
+        };
+        let runs = coming || inside;
+        if runs && self.events > 0.0 {
+            let at = [x, 1.5, 0.0];
+            let velocity = [if inside { speed } else { 0.0 }, 0.0, 0.0];
+            let (gain, air, doppler) = self.hear(at, velocity, &REACH_TRAM);
+            stage.place(TRAM, add_scaled(at, 0.03, velocity));
+            stage.set(TRAM, "into", -until);
+            stage.set(TRAM, "air", air);
+            stage.set(TRAM, "doppler", doppler);
+            // Its bell and its horn are warnings, at once. Its roar comes softly by itself.
+            stage.set(TRAM, "gain", gain * level::TRAM * self.events);
+            if inside {
+                let far = length(sub(at, self.ear));
+                self.bows = self.bows.max(0.6 * (1.0 - dsp::ramp(far, 10.0, 40.0)));
+            }
+        }
+        let on = |yes: bool| f32::from(yes && self.events > 0.0);
+        let comes = if inside {
+            1.0
+        } else {
+            1.0 - until / RAILS_KNOW
+        };
+        stage.set(TRAM, "bell", on(coming));
+        stage.set(TRAM, "comes", on(runs) * comes.max(0.0));
+        stage.set(TRAM, "rolls", on(inside) * speed.abs());
+    }
+
+    fn ambience(&mut self, stage: &mut impl Stage, arena: u32) {
         let voice = Voice {
             family: Family::Place,
             index: 0,
@@ -740,6 +795,8 @@ impl Director {
         let turn = self.ahead[0].atan2(-self.ahead[2]) / core::f32::consts::TAU;
         // Higher up it is further away.
         let sea = (0.85 - 0.05 * self.ear[1].max(0.0)).clamp(0.3, 1.0);
+        let street = arena == arena::NEON_MILE;
+        stage.set(voice, "street", f32::from(street));
         stage.set(voice, "turn", turn);
         stage.set(voice, "sea", sea);
         stage.set(voice, "gain", level::PLACE * self.world.max(0.0));
@@ -1823,6 +1880,67 @@ mod tests {
         );
         assert!(s.get(Family::Wheel, 0, "still") > stills);
         assert_eq!(s.get(Family::Wheel, 0, "rolls"), 0.0);
+    }
+
+    #[test]
+    fn the_trams_warnings_are_as_loud_as_ever_right_after_a_pause() {
+        // No event tells of its bell and its horn.
+        let gain = |pause: bool| {
+            let (mut d, mut s) = (Director::default(), Heard::default());
+            let mut h = hud(game_screen::PLAY);
+            let tram = (game_hud::SOUND + game_sound::TRAM) as usize;
+            h[tram..tram + 5].copy_from_slice(&[60.0, 108.0, 132.0, 2.0, -24.0]);
+            d.frame(&mut s, &h, 1.0);
+            if pause {
+                h[game_hud::SCREEN as usize] = game_screen::PAUSED as f32;
+                d.frame(&mut s, &h, 1.5);
+                h[game_hud::SCREEN as usize] = game_screen::PLAY as f32;
+            }
+            d.frame(&mut s, &h, 2.0);
+            let get = |what| s.get(Family::Tram, 0, what);
+            (get("gain"), get("bell"))
+        };
+        assert!(gain(false).0 > 0.0);
+        assert_eq!(gain(false), gain(true));
+    }
+
+    #[test]
+    fn the_tram_rings_at_its_gate_and_passes_where_it_is_nearest() {
+        let (mut d, mut s) = (Director::default(), Heard::default());
+        let get = |s: &Heard, what| s.get(Family::Tram, 0, what);
+        let mut now = 1.0;
+        // Along X, in front of me: from the gate at 60, 24 m long.
+        let mut is = |s: &mut Heard, nose: f32, until: f32, speed: f32| {
+            let mut h = hud(game_screen::PLAY);
+            // Some metres beside the rails, and I stand still.
+            for z in [2, 5] {
+                h[game_hud::SOUND as usize + z] -= 6.0;
+            }
+            h[(game_hud::SOUND + game_sound::ARENA) as usize] = arena::NEON_MILE as f32;
+            let tram = (game_hud::SOUND + game_sound::TRAM) as usize;
+            h[tram..tram + 5].copy_from_slice(&[60.0, nose, nose + 24.0, until, speed]);
+            now += 0.1;
+            d.frame(s, &h, now);
+            s.places
+                .get(&(Family::Tram as usize, 0))
+                .map_or(0.0, |at| at[0])
+        };
+        is(&mut s, 0.0, 0.0, 0.0);
+        assert_eq!((get(&s, "bell"), get(&s, "rolls")), (0.0, 0.0));
+        assert_eq!(s.get(Family::Place, 0, "street"), 1.0);
+        let at = is(&mut s, 108.0, 2.0, -24.0);
+        assert_eq!((at, get(&s, "bell"), get(&s, "rolls")), (60.0, 1.0, 0.0));
+        assert_eq!(get(&s, "comes"), 0.5);
+        let at = is(&mut s, 40.0, -0.8, -24.0);
+        assert!((at - 40.0).abs() < 1.0, "{at}");
+        assert_eq!((get(&s, "bell"), get(&s, "rolls")), (0.0, 24.0));
+        let (far, higher) = (get(&s, "gain"), get(&s, "doppler"));
+        let at = is(&mut s, -12.0, -3.0, -24.0);
+        assert!(at.abs() < 1.0 && get(&s, "gain") > 1.4 * far, "{at}");
+        is(&mut s, -60.0, -5.0, -24.0);
+        assert!(higher > 1.05 && get(&s, "doppler") < 0.95);
+        is(&mut s, 0.0, 0.0, 0.0);
+        assert_eq!((get(&s, "comes"), get(&s, "rolls")), (0.0, 0.0));
     }
 
     #[test]

@@ -100,6 +100,7 @@ pub mod sim_event {
     pub const JACKPOT: u32 = 25;
     pub const BALL: u32 = 26;
     pub const WHEEL: u32 = 27;
+    pub const TRAM: u32 = 28;
 }
 pub mod sim_wheel_news {
     pub const HURT: u32 = 0;
@@ -107,6 +108,9 @@ pub mod sim_wheel_news {
     pub const LANDS: u32 = 2;
     pub const CRASHES: u32 = 3;
     pub const SPLASHES: u32 = 4;
+}
+pub mod arena {
+    pub const NEON_MILE: u32 = 2;
 }
 pub mod car {
     pub const KINDS: u32 = 8;
@@ -120,7 +124,16 @@ pub mod game_sound {
     pub const SHOTS: u32 = 6;
     pub const FIRE: u32 = 137;
     pub const WHEEL: u32 = 141;
-    pub const COUNT: u32 = 146;
+    pub const ARENA: u32 = 146;
+    pub const TRAM: u32 = 147;
+    pub const COUNT: u32 = 152;
+}
+pub mod game_sound_tram {
+    pub const GATE: u32 = 0;
+    pub const NOSE: u32 = 1;
+    pub const TAIL: u32 = 2;
+    pub const UNTIL: u32 = 3;
+    pub const SPEED: u32 = 4;
 }
 pub mod game_sound_wheel {
     pub const AT: u32 = 0;

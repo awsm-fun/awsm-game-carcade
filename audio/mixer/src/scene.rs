@@ -40,7 +40,8 @@ pub fn hud(screen: u32) -> Vec<f32> {
     hud
 }
 
-/// The same with everybody busy: they pull, slide and scrape, and one of each weapon flies.
+/// The same with everybody busy: they pull, slide and scrape, and one of each weapon flies,
+/// and the tram comes by.
 pub fn busy(screen: u32) -> Vec<f32> {
     let mut hud = hud(screen);
     for car in 0..4 {
@@ -56,6 +57,9 @@ pub fn busy(screen: u32) -> Vec<f32> {
         set(game_sound_car::SCRAPE, 5.0 * far);
         set(game_sound_car::SCRAPE_ON, far);
     }
+    // The tram is beside me.
+    let tram = (game_hud::SOUND + game_sound::TRAM) as usize;
+    hud[tram..tram + 5].copy_from_slice(&[60.0, -10.0, 14.0, -3.0, -24.0]);
     let flying = [
         sim_weapon::ROCKET,
         sim_weapon::SEEKER,

@@ -1,4 +1,6 @@
-//! The pier when nobody shoots: the sea all around and under it, and gulls.
+//! The place when nobody shoots.
+//!
+//! **The pier:** the sea all around and under it, and gulls.
 //!
 //! * **Sea:** far surf is one long breath, never quite still. Under the boards water slaps
 //!   at the posts, one here, one there.
@@ -9,11 +11,23 @@
 //! Aims at a gain of 1: the sea -30 dB rms, both ears different, most of it 100 .. 1600 Hz,
 //! breathing by 6 dB in 7 to 12 s. A gull peaks 8 dB over it, at 1 .. 4 kHz, and there are
 //! never more than two at once.
+//!
+//! **The street** after rain, at night:
+//!
+//! * **City:** far away and everywhere, a breath of traffic. Now and then one car goes by
+//!   behind the houses, its tyres hissing on the wet road.
+//! * **Neon:** two signs hum, twice as high as the mains, one with a loose contact. Like the
+//!   gulls they stay where they are when you turn.
+//! * **Drops** still fall from the awnings.
+//!
+//! Aims at a gain of 1: the same -30 dB rms, so that no arena is louder than the other; most
+//! of it under 400 Hz, the signs 6 to 10 dB under the city.
 
 use dsp::*;
 
 #[repr(usize)]
 enum P {
+    Street,
     Sea,
     Gulls,
     Turn,
@@ -48,14 +62,16 @@ pub struct Place {
     slap_hz: [f32; 2],
     gulls: [Gull; 2],
     quiet: f32, // until the next gull
+    street: Street,
     out: Out,
 }
 
 impl Processor for Place {
     const PARAMS: &'static [ParamDesc] = &[
-        ParamDesc::new("sea", 0.0, 1.0, 0.7), // how near the edge you are
-        ParamDesc::new("gulls", 0.0, 1.0, 1.0), // how many: none, some
-        ParamDesc::new("turn", -1.0, 1.0, 0.0), // where you look, in turns
+        ParamDesc::new("street", 0.0, 1.0, 0.0), // 0 the pier, 1 a street
+        ParamDesc::new("sea", 0.0, 1.0, 0.7),    // how near the edge you are
+        ParamDesc::new("gulls", 0.0, 1.0, 1.0),  // how many: none, some
+        ParamDesc::new("turn", -1.0, 1.0, 0.0),  // where you look, in turns
         ParamDesc::new("air", 0.0, 1.0, 0.0),
         ParamDesc::new("gain", 0.0, 4.0, 1.0),
     ];
@@ -74,6 +90,7 @@ impl Processor for Place {
             slap_hz: [300.0; 2],
             gulls: Default::default(),
             quiet: 3.0,
+            street: Street::default(),
             out: Out::default(),
         }
     }
@@ -90,6 +107,17 @@ impl Processor for Place {
         }
         self.out.set(p(P::Air), p(P::Gain) * LOUD, frames, sr);
         let dt = frames as f32 / sr;
+        if p(P::Street) > 0.5 {
+            let turned = p(P::Turn);
+            let [left, right] = output else { return };
+            for (left, right) in left.chunks_mut(SLICE).zip(right.chunks_mut(SLICE)) {
+                self.street.run(left, right, turned, &mut self.rng, sr);
+                for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                    (*l, *r) = self.out.run(*l, *r);
+                }
+            }
+            return;
+        }
         let sea = p(P::Sea).clamp(0.0, 1.0);
 
         // Three swells that never line up.
@@ -131,8 +159,7 @@ impl Processor for Place {
                 if !g.call(&mut cry[..left.len()], &mut self.rng, sr) {
                     continue;
                 }
-                let side = sin1((g.side - turned).rem_euclid(1.0)); // -1 left, 1 right
-                let (l, r) = ((0.5 * (1.0 - side)).sqrt(), (0.5 * (1.0 + side)).sqrt());
+                let (l, r) = ears(g.side, turned);
                 for i in 0..left.len() {
                     cries[0][i] += l * cry[i];
                     cries[1][i] += r * cry[i];
@@ -163,6 +190,122 @@ impl Processor for Place {
                 left[i] = a;
                 right[i] = b;
             }
+        }
+    }
+}
+
+/// A neon sign.
+#[derive(Clone, Copy, Default)]
+struct Sign {
+    phase: f32,
+    /// 1: lit. A loose contact makes it stutter.
+    lit: f32,
+    off: f32, // seconds until it is lit again
+    buzz: Svf,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Street {
+    breath: [f32; 2],
+    far: [[OnePole; 2]; 2],
+    passes: f32, // where in passing a car is, 0 .. 1; under 0: seconds until it comes
+    lasts: f32,
+    way: f32,
+    side: f32,
+    wet: Svf,
+    signs: [Sign; 2],
+    drop: Fade,
+    drop_at: (f32, f32), // phase, Hz
+    drop_side: f32,
+}
+
+/// How much of a sound from there each ear gets. `side`: turns, in the world.
+fn ears(side: f32, turned: f32) -> (f32, f32) {
+    let side = sin1((side - turned).rem_euclid(1.0)); // -1 left, 1 right
+    ((0.5 * (1.0 - side)).sqrt(), (0.5 * (1.0 + side)).sqrt())
+}
+
+impl Street {
+    fn run(&mut self, left: &mut [f32], right: &mut [f32], turned: f32, rng: &mut Rng, sr: f32) {
+        let dt = left.len() as f32 / sr;
+        let mut swell = 0.0;
+        for (b, every) in self.breath.iter_mut().zip([9.1, 14.3]) {
+            turn(b, dt / every);
+            swell += 0.5 + 0.5 * sin1(*b);
+        }
+        let city = 0.55 + 0.25 * swell;
+        let far_k = [OnePole::k(210.0, sr), OnePole::k(420.0, sr)];
+
+        // A car behind the houses.
+        if self.passes < 0.0 {
+            self.passes = (self.passes + dt).min(0.0);
+        } else {
+            if self.lasts > 0.0 {
+                self.passes += dt / self.lasts;
+            }
+            if self.passes >= 1.0 || self.lasts == 0.0 {
+                self.passes = -rng.range(4.0, 13.0);
+                self.lasts = rng.range(2.6, 4.5);
+                self.side = rng.uni();
+                self.way = if rng.uni() < 0.5 { -0.3 } else { 0.3 };
+            }
+        }
+        let t = self.passes.max(0.0);
+        let hiss = 0.055 * (smooth(t, 0.0, 0.5) * (1.0 - smooth(t, 0.5, 1.0))).powi(2);
+        let hiss_k = SvfK::new(lerp(1250.0, 950.0, t), 0.6, sr);
+        let hiss_at = ears(self.side + self.way * (t - 0.5), turned);
+
+        // The signs.
+        let mut hum = [0.0; 2];
+        let mut hum_at = [(0.0, 0.0); 2];
+        for (i, sign) in self.signs.iter_mut().enumerate() {
+            sign.off -= dt;
+            let loose = i == 1;
+            if loose && rng.happens(if sign.lit > 0.5 { 0.25 } else { 6.0 }, dt) {
+                sign.off = rng.range(0.02, 0.12);
+            }
+            let lit = if sign.off > 0.0 { 0.0 } else { 1.0 };
+            sign.lit += toward(0.003, left.len(), sr) * (lit - sign.lit);
+            hum[i] = 0.030 * sign.lit;
+            hum_at[i] = ears([0.13, 0.61][i], turned);
+        }
+        let buzz_k = SvfK::new(1900.0, 0.8, sr);
+
+        if rng.happens(0.9, dt) {
+            self.drop = Fade::new(rng.range(0.01, 0.05), 0.05, sr);
+            self.drop_at = (0.0, rng.range(900.0, 2100.0));
+            self.drop_side = rng.uni();
+        }
+        let drop_at = ears(self.drop_side, turned);
+
+        for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+            let mut out = [0.0; 2];
+            for (e, out) in out.iter_mut().enumerate() {
+                let far = self.far[e][0].low(rng.bi(), far_k[0]);
+                *out = 0.62 * city * self.far[e][1].low(far, far_k[1]);
+            }
+            if hiss > 0.0 {
+                let y = hiss * self.wet.run(rng.bi(), &hiss_k).band;
+                out[0] += hiss_at.0 * y;
+                out[1] += hiss_at.1 * y;
+            }
+            for (i, sign) in self.signs.iter_mut().enumerate() {
+                turn(&mut sign.phase, [120.0, 120.4][i] / sr);
+                // The gas lights up anew in every half wave: a hum with a sharp edge.
+                let edge = soft(12.0 * (sin1(sign.phase) - 0.88));
+                let y =
+                    hum[i] * (0.55 * sin1(sign.phase) + 2.6 * sign.buzz.run(edge, &buzz_k).band);
+                out[0] += hum_at[i].0 * y;
+                out[1] += hum_at[i].1 * y;
+            }
+            if self.drop.level > 0.0 {
+                turn(&mut self.drop_at.0, self.drop_at.1 / sr);
+                self.drop_at.1 *= 1.0 + 9.0 / sr;
+                let y = self.drop.step() * sin1(self.drop_at.0);
+                out[0] += drop_at.0 * y;
+                out[1] += drop_at.1 * y;
+            }
+            (*l, *r) = (out[0], out[1]);
         }
     }
 }
@@ -280,5 +423,17 @@ mod tests {
         });
         let (before, after) = (report(&s[..20_000]).peak, report(&s[47_000..49_000]).peak);
         assert!(after < before - 25.0, "{after} {before}");
+    }
+
+    /// Another arena must not turn the volume up.
+    #[test]
+    fn the_street_is_as_quiet_as_the_pier_and_lower() {
+        let [pier, street] = [0.0, 1.0].map(|x| {
+            report(&run::<Place>(30.0, |_, v| {
+                v[param::<Place>("street")] = x;
+            }))
+        });
+        assert!((pier.rms - street.rms).abs() < 3.0);
+        assert!(street.centre < 0.6 * pier.centre);
     }
 }

@@ -9,7 +9,8 @@
 #   sounds/flight     what is in the air: rocket, seeker, pinball, remote, skyrocket
 #   sounds/interface  countdown, points, warnings, menus
 #   sounds/music      the band: title, match, last minute
-#   sounds/place      the sea and the gulls
+#   sounds/place      the sea and the gulls, or a street at night
+#   sounds/tram       Neon Mile's tram
 #   sounds/wheel      the Ferris wheel, when it breaks loose
 #   sounds/master     the last thing before the speakers: nothing gets louder than it may
 #   sounds/dsp        what they share: noise, filters, resonators; and the measuring
@@ -18,7 +19,7 @@
 # `cargo build --release -p engine --features module`.
 #
 # It is one node and not one for each voice: a node with parameters costs the browser about
-# a third of a percent of a core even when it is silent, and there are 40 voices.
+# a third of a percent of a core even when it is silent, and there are 41 voices.
 [workspace]
 members = ["mixer", "sounds/*"]
 default-members = ["mixer"]
@@ -41,6 +42,7 @@ music = { path = "sounds/music" }
 master = { path = "sounds/master" }
 place = { path = "sounds/place" }
 road = { path = "sounds/road" }
+tram = { path = "sounds/tram" }
 weapon = { path = "sounds/weapon" }
 wheel = { path = "sounds/wheel" }
 
